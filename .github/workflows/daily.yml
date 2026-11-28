@@ -32,8 +32,8 @@ jobs:
     # 狀態檔只屬於 main，從其他分支手動執行時不做任何事。
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-26.04
-    # 各步驟的逾時加總（55 分）不超過 job 的逾時，最後的 commit 與失敗通知才有時間執行。
-    timeout-minutes: 65
+    # 各步驟的逾時加總（70 分）不超過 job 的逾時，最後的 commit 與失敗通知才有時間執行。
+    timeout-minutes: 80
     permissions:
       contents: write
     outputs:
@@ -86,7 +86,7 @@ jobs:
       - name: 翻譯
         id: translate
         continue-on-error: true
-        timeout-minutes: 10
+        timeout-minutes: 25
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}

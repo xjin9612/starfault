@@ -23,7 +23,7 @@ fallback_models = ["gemini-3.5-flash"]
 # 每次請求送出的文字則數，上限 100。Gemini 免費方案一次送多則時常回應 503，所以設為 1。
 batch_size = 1
 # 每次執行最多翻譯幾則文字，上限 5000；0 表示不翻譯。
-max_per_run = 60
+max_per_run = 200
 # 兩次請求之間等待的秒數，避免超過每分鐘的請求上限。0 以上。
 request_interval_seconds = 4
 
