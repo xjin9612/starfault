@@ -120,6 +120,15 @@ button { font: inherit; color: inherit; }
 .kpi dd { margin: 0; font-size: 28px; line-height: 36px; font-weight: 700; letter-spacing: -.01em; }
 .kpi dd.acc { color: var(--accent); }
 .kpi dd.warn { color: var(--warn); }
+/* 數字的連結延伸覆蓋整張卡片 */
+.kpi:has(.kpi-link) { position: relative; }
+.kpi:has(.kpi-link:hover) { border-color: var(--accent); }
+.kpi:has(.kpi-link:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+.kpi-link { color: inherit; text-decoration: underline; text-decoration-color: var(--border); text-underline-offset: 4px; }
+.kpi-link:hover { text-decoration-color: currentColor; }
+.kpi-link:focus-visible { outline: none; }
+.kpi-link::after { content: ""; position: absolute; inset: 0; border-radius: var(--radius-md); }
+button.kpi-link { padding: 0; border: 0; background: none; font: inherit; cursor: pointer; }
 .kpi dd small { font-size: 14px; color: var(--muted); font-weight: 500; margin-left: 6px; letter-spacing: 0; }
 
 .view-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin: 20px 0 12px; flex-wrap: wrap; }
@@ -252,14 +261,14 @@ button { font: inherit; color: inherit; }
 .sec-empty { margin: 0; padding: 16px; border: 1px dashed var(--control-border); border-radius: var(--radius-md); color: var(--muted); font-size: 14px; }
 
 /* ===== 圖表：近 30 天每日新 CVE ===== */
-.chart-panel { margin-top: 28px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 16px 18px 12px; }
+.chart-panel { margin-top: 16px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 16px 18px 12px; }
 .chart-panel h3 { margin: 0; font-size: 18px; }
 .chart-panel > p { margin: 2px 0 10px; font-size: 14px; color: var(--muted); }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; list-style: none; margin: 0 0 8px; padding: 0; font-size: 14px; }
 .legend li { display: inline-flex; align-items: center; gap: 6px; }
 .legend .sw { width: 12px; height: 12px; border-radius: 3px; flex: none; }
 .chart-wrap { position: relative; }
-.chart { display: block; width: 100%; height: 220px; overflow: visible; }
+.chart { display: block; width: 100%; height: 160px; overflow: visible; }
 .chart:focus-visible { outline-offset: 4px; }
 .chart .grid-line { stroke: var(--border); stroke-width: 1; }
 .chart .axis { fill: var(--muted); font-size: 12px; font-family: var(--font-sans); }
@@ -405,7 +414,7 @@ button { font: inherit; color: inherit; }
   .rows { grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .d-head h2 { font-size: 22px; line-height: 30px; }
   .d-side { grid-template-columns: 1fr; }
-  .chart { height: 180px; }
+  .chart { height: 140px; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .card, .row, .seg button, .tab, .btn, .gh-link { transition: border-color .12s, background-color .12s, color .12s; }

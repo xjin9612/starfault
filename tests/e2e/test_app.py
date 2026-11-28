@@ -50,6 +50,15 @@ def _rows(pg: Page) -> int:
     return pg.locator("#view .rows > li").count()
 
 
+def _kpis(pg: Page) -> list[str]:
+    """數字列的數字，不含連結裡給螢幕閱讀器的說明。"""
+    values: list[str] = pg.evaluate(
+        "[...document.querySelectorAll('.kpi dd')].map(dd =>"
+        " (dd.querySelector('.kpi-link')?.firstChild ?? dd).textContent.trim())"
+    )
+    return values
+
+
 def _click(pg: Page, selector: str, url: str) -> None:
     pg.click(selector)
     expect(pg).to_have_url(re.compile(re.escape(url) + "$"))
@@ -76,7 +85,7 @@ def test_today(open_page: OpenPage, base_url: str) -> None:
     pg = open_page()
     _go(pg, base_url)
     # KEV 近 7 天、EPSS 近 7 天、Critical、今天新增。
-    assert pg.locator(".kpi dd").all_inner_texts() == ["4", "5", "9", "61"]
+    assert _kpis(pg) == ["4", "5", "9", "61"]
     assert "2026-11-25 11:20" in pg.inner_text("#hdrInfo")
     assert "2026-11-25" in pg.inner_text(".view-head")
     assert pg.locator(".sec").count() == 3
@@ -85,8 +94,14 @@ def test_today(open_page: OpenPage, base_url: str) -> None:
     assert (
         "查看全部 4 筆" in heads[0] and "查看全部 5 筆" in heads[1] and "查看全部 9 筆" in heads[2]
     )
-    # 來源正常時沒有停更提醒。
+    # 來源正常時沒有停更提醒；清單只有標題，推播規則寫在規則頁。
     assert pg.locator(".notice").count() == 0
+    assert pg.locator(".sec > p").count() == 0
+    # 圖表在數字列之後、三個清單之前。
+    order = pg.evaluate(
+        "[...document.querySelectorAll('.kpis, .chart-panel, .sections')].map(e => e.className)"
+    )
+    assert order == ["kpis", "chart-panel", "sections"]
     due = pg.inner_text(".sec:nth-child(1)")
     assert "剩 3 天" in due and "（今天）" in due
 
@@ -108,6 +123,64 @@ def test_today_links_match_the_lists(
     assert _rows(pg) == rows
 
 
+@pytest.mark.parametrize(
+    ("kpi", "url", "rows"),
+    [
+        (1, "#/kev?range=7", 4),
+        (2, "#/cves?reason=epss&range=7", 5),
+        (3, "#/cves?reason=critical&range=7", 9),
+    ],
+)
+def test_kpi_numbers_open_their_lists(
+    open_page: OpenPage, base_url: str, kpi: int, url: str, rows: int
+) -> None:
+    pg = open_page()
+    _go(pg, base_url)
+    # 整張卡片可點：在標籤的位置按下也會開啟清單。
+    box = pg.locator(f".kpi:nth-child({kpi}) dt").bounding_box()
+    assert box is not None
+    pg.mouse.click(box["x"] + 4, box["y"] + box["height"] / 2)
+    expect(pg).to_have_url(re.compile(re.escape(url) + "$"))
+    _ready(pg)
+    assert _rows(pg) == rows
+
+
+@pytest.mark.parametrize(
+    "link", [".kpi:nth-child(1) .kpi-link", ".sec:nth-child(1) .sec-head a"], ids=["kpi", "see-all"]
+)
+def test_back_focuses_the_link_that_was_clicked(
+    open_page: OpenPage, base_url: str, link: str
+) -> None:
+    """數字與「查看全部」連到同一個網址，返回時焦點回到按下的那一個。"""
+    pg = open_page()
+    _go(pg, base_url)
+    _click(pg, link, "#/kev?range=7")
+    pg.go_back()
+    _ready(pg)
+    assert pg.evaluate(f"document.activeElement === document.querySelector('{link}')")
+
+
+def test_today_heading_comes_first(open_page: OpenPage, base_url: str) -> None:
+    """換頁後焦點在 h2，往下 Tab 依序經過數字列、圖表與清單。"""
+    pg = open_page()
+    _go(pg, base_url + "#/kev")
+    _click(pg, '.tab[href="#/"]', "#/")
+    assert pg.evaluate("document.activeElement.tagName") == "H2"
+    assert pg.evaluate("document.querySelector('#view h2, #view h3').tagName") == "H2"
+    pg.keyboard.press("Tab")
+    assert pg.evaluate("!!document.activeElement.closest('.kpi')")
+
+
+def test_new_today_shows_today_in_the_chart(open_page: OpenPage, base_url: str) -> None:
+    pg = open_page()
+    _go(pg, base_url)
+    pg.click(".kpi:nth-child(4) .kpi-link")
+    assert pg.evaluate("document.activeElement.id") == "chart"
+    expect(pg.locator("#chartTip")).to_contain_text("2026-11-25")
+    assert "尚未結束" in pg.inner_text("#chartTip")
+    assert pg.url.endswith("/zh/")
+
+
 def test_today_follows_the_site_timezone(open_page: OpenPage, base_url: str) -> None:
     """UTC 還是 11-25、台灣已經是 11-26：今天與近 7 天依台灣日期，不等網站重新產生。"""
     pg = open_page()
@@ -115,7 +188,9 @@ def test_today_follows_the_site_timezone(open_page: OpenPage, base_url: str) -> 
     _go(pg, base_url)
     assert "2026-11-26" in pg.inner_text(".view-head")
     # Critical 少了 7 天前發布的那筆；今天還沒有每日紀錄。
-    assert pg.locator(".kpi dd").all_inner_texts() == ["4", "5", "8", "0"]
+    assert _kpis(pg) == ["4", "5", "8", "0"]
+    # 0 不做成連結。
+    assert pg.locator(".kpi:nth-child(4) .kpi-link").count() == 0
     assert "期限已過" in pg.inner_text(".sec:nth-child(1)")
 
 

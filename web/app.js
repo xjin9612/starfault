@@ -260,21 +260,23 @@ function countsFor(cves, kev, daily) {
   };
 }
 function kpisHtml(meta, c) {
+  const link = (n, href, sr) => n ? `<a class="kpi-link" href="${href}">${fmt(n)}<span class="sr">${esc(sr)}</span></a>` : fmt(n);
+  const today = c.new_today ? `<button type="button" class="kpi-link" data-chart-today>${fmt(c.new_today)}<span class="sr">${esc(t('kpi.todayLink'))}</span></button>` : fmt(0);
   return `<dl class="kpis" aria-label="${t('kpis.label')}">
-    <div class="kpi"><dt>${t('kpi.kev')}</dt><dd class="${c.kev_7d ? 'warn' : ''}">${fmt(c.kev_7d)}</dd></div>
-    <div class="kpi"><dt>${esc(t('kpi.epss', { th: pctText(meta.thresholds.epss) }))}</dt><dd class="${c.epss_7d ? 'acc' : ''}">${fmt(c.epss_7d)}</dd></div>
-    <div class="kpi"><dt>${esc(t('kpi.critical', { th: meta.thresholds.cvss.toFixed(1) }))}</dt><dd>${fmt(c.critical_7d)}</dd></div>
-    <div class="kpi"><dt>${t('kpi.today')}</dt><dd>${fmt(c.new_today)}</dd></div>
+    <div class="kpi"><dt>${t('kpi.kev')}</dt><dd class="${c.kev_7d ? 'warn' : ''}">${link(c.kev_7d, '#/kev?range=7', t('kpi.kevLink'))}</dd></div>
+    <div class="kpi"><dt>${esc(t('kpi.epss', { th: pctText(meta.thresholds.epss) }))}</dt><dd class="${c.epss_7d ? 'acc' : ''}">${link(c.epss_7d, '#/cves?reason=epss&range=7', t('kpi.epssLink'))}</dd></div>
+    <div class="kpi"><dt>${esc(t('kpi.critical', { th: meta.thresholds.cvss.toFixed(1) }))}</dt><dd>${link(c.critical_7d, '#/cves?reason=critical&range=7', t('kpi.criticalLink'))}</dd></div>
+    <div class="kpi"><dt>${t('kpi.today')}</dt><dd>${today}</dd></div>
   </dl>`;
 }
 function sectionHtml(key, items, more, focus) {
-  const th = { th: pctText(META.thresholds.epss), cvss: META.thresholds.cvss.toFixed(1), days: META.thresholds.epss_window_days };
+  const th = { th: pctText(META.thresholds.epss), cvss: META.thresholds.cvss.toFixed(1) };
   const list = items.length
     ? `<ol class="rows">${items.slice(0, SECTION_MAX).map(r => rowHtml(r, focus)).join('')}</ol>`
     : `<p class="sec-empty">${esc(t(`sec.${key}.empty`, th))}</p>`;
   const link = items.length ? `<a href="${more}">${esc(t('sec.more', { n: fmt(items.length) }))}</a>` : '';
   return `<section class="sec" aria-labelledby="sec-${key}"><div class="sec-head"><h3 id="sec-${key}">${esc(t(`sec.${key}`, th))}</h3>${link}</div>
-    <p>${esc(t(`sec.${key}.desc`, th))}</p>${list}</section>`;
+    ${list}</section>`;
 }
 async function viewToday(route, meta, cves, kevAll) {
   const since = addDays(TODAY, -(RECENT_DAYS - 1));
@@ -284,12 +286,12 @@ async function viewToday(route, meta, cves, kevAll) {
   const daily = await getData('daily');
   const kpis = kpisHtml(meta, countsFor(cves, kevAll, daily));
   const head = `<div class="view-head"><h2 tabindex="-1">${t('today.title')}</h2><p>${esc(t('today.desc', { date: TODAY }))}</p></div>`;
-  if (!cves.length && !daily.days.length) return staleHtml(meta) + kpis + head + emptyHtml('quiet', t('empty.zero'), t('empty.zeroText'));
-  return staleHtml(meta) + kpis + head + `<div class="sections">
+  if (!cves.length && !daily.days.length) return staleHtml(meta) + head + kpis + emptyHtml('quiet', t('empty.zero'), t('empty.zeroText'));
+  return staleHtml(meta) + head + kpis + chartPanelHtml(daily.days) + `<div class="sections">
       ${sectionHtml('kev', kev, '#/kev?range=7', 'kev')}
       ${sectionHtml('epss', epss, '#/cves?reason=epss&range=7', 'all')}
       ${sectionHtml('critical', crit, '#/cves?reason=critical&range=7', 'all')}
-    </div>${chartPanelHtml(daily.days)}`;
+    </div>`;
 }
 
 /* ===== 圖表：近 30 天每日新 CVE，依嚴重度堆疊 ===== */
@@ -316,7 +318,7 @@ function drawChart() {
   const wrap = $('#chartWrap');
   if (!wrap || !CHART_DAYS.length) return;
   const days = CHART_DAYS;
-  const W = wrap.clientWidth, H = matchMedia('(max-width: 720px)').matches ? 180 : 220;
+  const W = wrap.clientWidth, H = matchMedia('(max-width: 720px)').matches ? 140 : 160;
   const padL = 36, padB = 22, padT = 6;
   const max = Math.max(...days.map(d => d.total));
   const step = max > 300 ? 100 : 50;
@@ -585,7 +587,8 @@ function afterPaint(mode, isSkeleton) {
     if (isSkeleton) return;
     const st = entry();
     window.scrollTo(0, st.scrollY || 0);
-    const target = st.focusHref && [...view.querySelectorAll('a[href]')].find(a => a.getAttribute('href') === st.focusHref);
+    const same = st.focusHref ? [...view.querySelectorAll('a[href]')].filter(a => a.getAttribute('href') === st.focusHref) : [];
+    const target = same[st.focusIdx] || same[0];
     if (target) target.focus({ preventScroll: true });
     requestAnimationFrame(() => window.scrollTo(0, st.scrollY || 0));
   } else if (mode === 'new') {
@@ -625,7 +628,11 @@ window.addEventListener('resize', () => { measureSticky(); clearTimeout(resizeTi
  * ===================================================================== */
 document.addEventListener('click', e => {
   const a = e.target.closest('a[href^="#/"]');
-  if (a && !e.defaultPrevented && !e.metaKey && !e.ctrlKey && !e.shiftKey && e.button === 0) entry().focusHref = a.getAttribute('href');
+  if (!a || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+  const href = a.getAttribute('href');
+  // 同一頁可能有多個連到同一網址的連結（例如數字與「查看全部」），記下是第幾個
+  entry().focusHref = href;
+  entry().focusIdx = Math.max(0, [...$('#view').querySelectorAll('a[href]')].filter(x => x.getAttribute('href') === href).indexOf(a));
 }, true);
 let scrollTick = false;
 window.addEventListener('scroll', () => {
@@ -667,6 +674,9 @@ document.addEventListener('click', e => {
     updateList(r => { for (const [k, vals] of Object.entries(FILTERS[r.name])) if (k !== 'sort') r[k] = vals[0]; }, `[data-f="${first}"][data-v="${FILTERS[currentRoute.name][first][0]}"]`);
   } else if (b.hasAttribute('data-back')) {
     history.back();
+  } else if (b.hasAttribute('data-chart-today')) {
+    chartSel = CHART_DAYS.findIndex(d => d.date === TODAY);
+    $('#chart')?.focus();
   } else if (b.hasAttribute('data-retry')) {
     render('update');
   }
