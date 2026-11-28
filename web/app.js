@@ -11,6 +11,8 @@ const SKELETON_DELAY = 150;   // 載入超過這個毫秒數才顯示骨架，�
 const RECENT_DAYS = 7;        // 今日頁的三個清單看近 7 天
 const SECTION_MAX = 5;        // 今日頁每個清單最多幾筆
 const MAX_RESULTS = 8;        // 搜尋下拉最多幾筆
+const PAGE_SIZE = 100;        // 關注 CVE 與 KEV 清單一開始與每次多顯示的筆數
+const AUTO_LOAD_MAX = PAGE_SIZE * 4; // 捲到底自動載入到這個筆數為止，之後只用按鈕，頁尾才捲得到
 const STALE = { cve: 3, kev: 3 };  // 超過幾小時沒更新算「停更」
 const EPSS_STALE_DAYS = 2;    // EPSS 資料日期比今天早超過幾天算「停更」（正常是昨天）
 
@@ -397,6 +399,48 @@ function summaryHtml(route, n) {
   const cond = listConditions(route);
   return `<p class="summary-line">${esc(t('summary', { cond: cond.length ? cond.join(sep()) + sep() : '', n: fmt(n) }))}</p>`;
 }
+function moreListHtml(route, items, focus, label) {
+  const shown = items.slice(0, entry().shown || PAGE_SIZE);
+  route.more = { items, focus };
+  return `<ol class="rows" aria-label="${label}">${shown.map(r => rowHtml(r, focus)).join('')}</ol>
+    <div class="list-more" id="listMore">${listMoreHtml(shown.length, items.length)}</div>`;
+}
+const listMoreHtml = (shown, total) => shown < total
+  ? `<p class="list-status">${esc(t('list.progress', { shown: fmt(shown), n: fmt(total) }))}</p><button type="button" class="btn" id="moreBtn">${esc(t('list.more', { n: fmt(total - shown) }))}</button>`
+  : total > PAGE_SIZE ? `<p class="list-status">${esc(t('list.allShown', { n: fmt(total) }))}</p>` : '';
+
+// 新的列接在清單後面，不重繪已顯示的列，焦點與捲動位置不受影響。
+// 按鈕給鍵盤與螢幕閱讀器使用：瀏覽模式移動閱讀位置時不一定捲動頁面，自動載入不一定會觸發。
+let moreIO = null;
+let loadMore = null;
+function watchMore(more) {
+  moreIO?.disconnect();
+  moreIO = null;
+  const list = $('#view ol.rows'), box = $('#listMore');
+  if (!list || !box) return;
+  loadMore = () => {
+    const from = list.children.length;
+    if (from >= more.items.length) return false;
+    const batch = more.items.slice(from, from + PAGE_SIZE);
+    list.insertAdjacentHTML('beforeend', batch.map(r => rowHtml(r, more.focus)).join(''));
+    const shown = from + batch.length;
+    entry().shown = shown;
+    box.innerHTML = listMoreHtml(shown, more.items.length);
+    $('#live').textContent = box.querySelector('.list-status')?.textContent || '';
+    return true;
+  };
+  if (!('IntersectionObserver' in window)) return;
+  moreIO = new IntersectionObserver(records => {
+    // 焦點在按鈕上時不自動載入：重建按鈕會讓焦點掉回 body
+    if (!records.some(r => r.isIntersecting) || document.activeElement?.id === 'moreBtn') return;
+    if (list.children.length >= AUTO_LOAD_MAX || !loadMore()) { moreIO.disconnect(); return; }
+    // 接上後按鈕仍在範圍內時不會再觸發，重新觀察以取得新的初始判定
+    moreIO.unobserve(box);
+    moreIO.observe(box);
+  }, { rootMargin: '0px 0px 400px 0px' });
+  moreIO.observe(box);
+}
+
 async function viewCves(route, meta, cves) {
   const head = `<div class="view-head"><h2 tabindex="-1">${t('cves.title')}</h2><p>${esc(t('cves.desc', { th: pctText(meta.thresholds.epss), cvss: meta.thresholds.cvss.toFixed(1) }))}</p></div>`;
   if (!cves.length) return head + emptyHtml('quiet', t('empty.zero'), t('empty.zeroText'));
@@ -408,7 +452,7 @@ async function viewCves(route, meta, cves) {
   if (route.sort === 'epss') list.sort((a, b) => (b.epss?.s ?? -1) - (a.epss?.s ?? -1) || byNew(a, b));
   else if (route.sort === 'cvss') list.sort((a, b) => (b.cvss?.score ?? -1) - (a.cvss?.score ?? -1) || byNew(a, b));
   else list.sort(byNew);
-  const body = list.length ? `<ol class="rows" aria-label="${t('cves.label')}">${list.map(r => rowHtml(r)).join('')}</ol>`
+  const body = list.length ? moreListHtml(route, list, 'all', t('cves.label'))
     : emptyHtml('filter', t('empty.none'), t('empty.noneText'), `<button type="button" class="btn" data-clear>${t('filter.clear')}</button>`);
   return head + filtersHtml(route, ['reason', 'range', 'sev']) + summaryHtml(route, list.length) + body;
 }
@@ -422,7 +466,7 @@ async function viewKev(route, meta, cves, kev) {
     const pastLast = r => r.kev.due < TODAY ? 1 : 0;
     list.sort((a, b) => pastLast(a) - pastLast(b) || (pastLast(a) ? b.kev.due.localeCompare(a.kev.due) : a.kev.due.localeCompare(b.kev.due)) || a.id.localeCompare(b.id));
   } else list.sort((a, b) => b.kev.added.localeCompare(a.kev.added) || a.id.localeCompare(b.id));
-  const body = list.length ? `<ol class="rows" aria-label="${t('kev.label')}">${list.map(r => rowHtml(r, 'kev')).join('')}</ol>`
+  const body = list.length ? moreListHtml(route, list, 'kev', t('kev.label'))
     : emptyHtml('filter', t('empty.none'), t('empty.noneText'), `<button type="button" class="btn" data-clear>${t('filter.clear')}</button>`);
   return head + filtersHtml(route, ['range', 'flag']) + summaryHtml(route, list.length) + body;
 }
@@ -580,6 +624,8 @@ async function render(mode = 'update') {
   measureSticky();
   drawChart();
   afterPaint(mode, false);
+  if (route.more) watchMore(route.more);
+  else { moreIO?.disconnect(); moreIO = null; }
 }
 function afterPaint(mode, isSkeleton) {
   const view = $('#view');
@@ -661,6 +707,7 @@ function updateList(change, focusSel) {
   // 篩選寫進網址但不新增歷史紀錄
   const r = { ...currentRoute };
   change(r);
+  delete entry().shown;
   history.replaceState(history.state, '', listHash(r));
   render('update').then(() => focusSel && $(focusSel)?.focus({ preventScroll: true }));
 }
@@ -674,6 +721,10 @@ document.addEventListener('click', e => {
     updateList(r => { for (const [k, vals] of Object.entries(FILTERS[r.name])) if (k !== 'sort') r[k] = vals[0]; }, `[data-f="${first}"][data-v="${FILTERS[currentRoute.name][first][0]}"]`);
   } else if (b.hasAttribute('data-back')) {
     history.back();
+  } else if (b.id === 'moreBtn') {
+    const first = $('#view ol.rows').children.length;
+    loadMore?.();
+    $('#view ol.rows').children[first]?.querySelector('.r-title a')?.focus();
   } else if (b.hasAttribute('data-chart-today')) {
     chartSel = CHART_DAYS.findIndex(d => d.date === TODAY);
     $('#chart')?.focus();

@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from datetime import timedelta
 from typing import Any
 
@@ -382,6 +383,117 @@ def test_detail_content(open_page: OpenPage, base_url: str) -> None:
     assert "還沒有 EPSS" in pg.inner_text(".d-side")
     _go(pg, base_url + "#/cve/CVE-1999-0001")
     assert pg.locator(".empty").count() == 1 and "找不到" in pg.inner_text(".empty")
+
+
+# ===== 長清單 =====
+
+
+def _many_kev(n: int) -> Callable[[dict[str, Any]], dict[str, Any]]:
+    """KEV 清單複製到 n 筆，編號依序遞增，列入日期都在近 30 天內。"""
+
+    def change(d: dict[str, Any]) -> dict[str, Any]:
+        base = d["items"][0]
+        d["items"] = [base | {"id": f"CVE-2026-{80000 + i}"} for i in range(n)]
+        return d
+
+    return change
+
+
+def test_long_list_loads_in_batches(open_page: OpenPage, base_url: str) -> None:
+    pg = open_page()
+    patch_json(pg, "kev", _many_kev(450))
+    _go(pg, base_url + "#/kev?range=all")
+    assert _rows(pg) == 100
+    assert "已顯示 100 / 450 筆" in pg.inner_text("#listMore")
+    pg.click("#moreBtn")
+    assert _rows(pg) == 200
+    # 焦點移到第一個新項目，新載入的筆數由 aria-live 念出。
+    assert pg.evaluate(
+        "document.activeElement.closest('li')"
+        " === document.querySelectorAll('#view ol.rows > li')[100]"
+    )
+    assert pg.inner_text("#live") == "已顯示 200 / 450 筆"
+    # 捲到底自動載入，到 400 筆為止，之後只用按鈕。
+    for expected in (300, 400):
+        pg.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
+        pg.wait_for_function(
+            f"document.querySelectorAll('#view ol.rows > li').length === {expected}"
+        )
+    pg.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
+    pg.wait_for_timeout(300)
+    assert _rows(pg) == 400
+    pg.click("#moreBtn")
+    assert _rows(pg) == 450 and "已顯示全部 450 筆" in pg.inner_text("#listMore")
+    assert pg.locator("#moreBtn").count() == 0
+
+
+def test_focusing_the_more_button_does_not_load(open_page: OpenPage, base_url: str) -> None:
+    """螢幕閱讀器跳到按鈕時，頁面捲到按鈕；不自動載入，按鈕與焦點留在原處。"""
+    pg = open_page()
+    patch_json(pg, "kev", _many_kev(450))
+    _go(pg, base_url + "#/kev?range=all")
+    pg.focus("#moreBtn")
+    pg.evaluate("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+    assert _rows(pg) == 100
+    assert pg.evaluate("document.activeElement.id") == "moreBtn"
+    pg.keyboard.press("Enter")
+    assert _rows(pg) == 200
+
+
+def test_long_cve_list_loads_in_batches(open_page: OpenPage, base_url: str) -> None:
+    pg = open_page()
+
+    def many(d: dict[str, Any]) -> dict[str, Any]:
+        base = d["items"][0]
+        d["items"] = [base | {"id": f"CVE-2026-{80000 + i}"} for i in range(150)]
+        return d
+
+    patch_json(pg, "cves", many)
+    _go(pg, base_url + "#/cves")
+    assert _rows(pg) == 100
+    pg.click("#moreBtn")
+    assert _rows(pg) == 150 and "已顯示全部 150 筆" in pg.inner_text("#listMore")
+    # 重新整理後保留已載入的筆數。
+    pg.reload()
+    _ready(pg)
+    assert _rows(pg) == 150
+
+
+def test_long_list_restores_loaded_rows_on_back(open_page: OpenPage, base_url: str) -> None:
+    pg = open_page()
+    patch_json(pg, "kev", _many_kev(250))
+
+    def focus_detail(route: Route) -> None:
+        url = route.request.url.rsplit("/", 1)[0] + f"/{FOCUS}.json"
+        route.fulfill(response=route.fetch(url=url))
+
+    # 複製出來的編號沒有詳細頁，借用 FOCUS 的內容。
+    pg.route("**/data/cve/CVE-2026-8*.json", focus_detail)
+    _go(pg, base_url + "#/kev?range=all")
+    pg.click("#moreBtn")
+    target = pg.locator("#view ol.rows > li").nth(150).locator(".r-title a")
+    target.scroll_into_view_if_needed()
+    y0 = pg.evaluate("window.scrollY")
+    href = target.get_attribute("href")
+    assert href
+    target.click()
+    expect(pg).to_have_url(re.compile(re.escape(href) + "$"))
+    _ready(pg)
+    pg.go_back()
+    _ready(pg)
+    assert _rows(pg) == 200
+    pg.wait_for_function(f"Math.abs(window.scrollY - {y0}) < 5")
+    # 換篩選條件時回到第一批。
+    pg.evaluate("window.scrollTo(0, 0)")
+    _click(pg, '[data-f="sort"][data-v="due"]', "#/kev?range=all&sort=due")
+    assert _rows(pg) == 100
+
+
+def test_short_list_has_no_more_button(open_page: OpenPage, base_url: str) -> None:
+    pg = open_page()
+    _go(pg, base_url + "#/cves")
+    assert _rows(pg) == CVES and pg.locator("#moreBtn").count() == 0
+    assert pg.inner_text("#listMore").strip() == ""
 
 
 # ===== 版面 =====
