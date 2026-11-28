@@ -662,11 +662,21 @@ def _at(delta: timedelta) -> str:
     [
         ({"cve": {"at": _at(timedelta(hours=2, minutes=59)), "ok": True}}, None),
         ({"cve": {"at": _at(timedelta(hours=3, minutes=1)), "ok": True}}, "CVE 清單在"),
-        ({"cve": {"at": None, "ok": True}}, "CVE 清單在 — 之後"),
+        ({"cve": {"at": None, "ok": True}}, "CVE 清單還沒有讀取成功"),
+        ({"kev": {"at": None, "ok": True}}, "KEV 還沒有讀取成功"),
         ({"epss": {"date": "2026-11-23"}}, None),
         ({"epss": {"date": "2026-11-22"}}, "EPSS 停在 2026-11-22"),
+        ({"epss": {"date": None}}, "EPSS 還沒有讀取成功"),
     ],
-    ids=["cve-2h59m", "cve-3h01m", "cve-never", "epss-2-days", "epss-3-days"],
+    ids=[
+        "cve-2h59m",
+        "cve-3h01m",
+        "cve-never",
+        "kev-never",
+        "epss-2-days",
+        "epss-3-days",
+        "epss-never",
+    ],
 )
 def test_stale_boundaries(
     open_page: OpenPage, base_url: str, change: dict[str, dict[str, Any]], stale: str | None

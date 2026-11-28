@@ -236,16 +236,16 @@ function staleSources(meta) {
   const hours = iso => (Date.now() - Date.parse(iso)) / 3600000;
   for (const k of ['cve', 'kev']) {
     const s = meta.sources[k];
-    if (!s.ok || !s.at || hours(s.at) > STALE[k]) out.push({ key: k, at: fmtAt(s.at, meta.timezone) });
+    if (!s.ok || !s.at || hours(s.at) > STALE[k]) out.push({ key: k, at: fmtAt(s.at, meta.timezone), never: !s.at });
   }
   const e = meta.sources.epss;
-  if (!e.ok || !e.date || daysFrom(e.date, TODAY) > EPSS_STALE_DAYS) out.push({ key: 'epss', at: e.date || '—' });
+  if (!e.ok || !e.date || daysFrom(e.date, TODAY) > EPSS_STALE_DAYS) out.push({ key: 'epss', at: e.date || '—', never: !e.date });
   return out;
 }
 function staleHtml(meta) {
   const s = staleSources(meta);
   if (!s.length) return '';
-  return `<div class="notice" role="note">${ICON.warn}<p>${s.map(x => esc(t('stale.' + x.key, { at: x.at }))).join(' ')}${esc(t('stale.tail'))}</p></div>`;
+  return `<div class="notice" role="note">${ICON.warn}<p>${s.map(x => esc(t('stale.' + x.key + (x.never ? 'Never' : ''), { at: x.at }))).join(' ')}${esc(t('stale.tail'))}</p></div>`;
 }
 
 /* =====================================================================
