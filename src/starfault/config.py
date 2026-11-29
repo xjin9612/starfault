@@ -19,6 +19,8 @@ TRANSLATION_PROVIDERS = ("gemini", "anthropic")
 
 # BCP 47 語言代碼的常見形式：語言加上選用的文字、地區等子標籤，例如 ja、zh-TW、zh-Hant-TW。
 _LANGUAGE_TAG = re.compile(r"[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*")
+_URL_UNSAFE = re.compile(r"[\s\"'<>\\?#]")
+_URL_RULE = "必須是空字串或 https:// 開頭、含主機名稱的網址，不可含空白、引號、<、>、\\、?、#"
 
 
 class ConfigError(ValueError):
@@ -66,11 +68,20 @@ class SiteConfig:
 
 
 @dataclass(frozen=True)
+class FamilyConfig:
+    """頁尾家族導覽的其他站。空字串表示不列出；否則以 / 結尾。"""
+
+    starstrata: str
+    starcore: str
+
+
+@dataclass(frozen=True)
 class Config:
     thresholds: Thresholds
     translation: TranslationConfig
     watchlist: WatchlistConfig
     site: SiteConfig
+    family: FamilyConfig
 
 
 class _Section:
@@ -135,6 +146,18 @@ class _Section:
         if not isinstance(value, str):
             raise self.error(key, "必須是字串")
         return value
+
+    def get_url(self, key: str) -> str:
+        """https:// 網址或空字串，回傳時補上結尾的 /。
+
+        不可含 ? 與 #：呼叫端會在後面接路徑與路由。
+        """
+        url = self.get_optional_str(key)
+        if not url:
+            return ""
+        if not url.startswith("https://") or not urlsplit(url).hostname or _URL_UNSAFE.search(url):
+            raise self.error(key, _URL_RULE)
+        return url if url.endswith("/") else url + "/"
 
     def get_str_list(self, key: str) -> tuple[str, ...]:
         value = self._get(key)
@@ -223,16 +246,21 @@ def _site(root: dict[str, Any]) -> SiteConfig:
         tz = ZoneInfo(name)
     except (ZoneInfoNotFoundError, ValueError) as e:
         raise s.error("timezone", f"無效的時區 {name!r}") from e
-    url = s.get_optional_str("url")
-    if url and (not url.startswith("https://") or not urlsplit(url).hostname):
-        raise s.error("url", "必須是空字串或 https:// 開頭、含主機名稱的網址")
-    if url and not url.endswith("/"):
-        url += "/"
+    url = s.get_url("url")
     s.finish()
     return SiteConfig(locale=locale, timezone=tz, url=url)
 
 
-_SECTIONS = ("thresholds", "translation", "watchlist", "site")
+def _family(root: dict[str, Any]) -> FamilyConfig:
+    urls = {}
+    for name in ("starstrata", "starcore"):
+        s = _Section(root, name)
+        urls[name] = s.get_url("url")
+        s.finish()
+    return FamilyConfig(**urls)
+
+
+_SECTIONS = ("thresholds", "translation", "watchlist", "site", "starstrata", "starcore")
 
 
 def parse_config(text: str) -> Config:
@@ -249,6 +277,7 @@ def parse_config(text: str) -> Config:
         translation=_translation(root),
         watchlist=_watchlist(root),
         site=_site(root),
+        family=_family(root),
     )
 
 

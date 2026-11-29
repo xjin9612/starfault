@@ -19,11 +19,19 @@ def test_repo_config_loads() -> None:
     assert cfg.translation.models == ("gemini-3.5-flash-lite", "gemini-3.5-flash")
     assert cfg.watchlist.cvss == 7.0
     assert cfg.site.timezone.key == "Asia/Taipei"
+    assert cfg.family.starstrata == "https://xjin9612.github.io/starstrata/"
+    assert cfg.family.starcore == "https://xjin9612.github.io/starcore/"
 
 
 def test_site_url_gets_trailing_slash() -> None:
     cfg = parse_config(config_text(url="https://example.test/sf"))
     assert cfg.site.url == "https://example.test/sf/"
+
+
+def test_family_urls_get_trailing_slash_or_stay_empty() -> None:
+    cfg = parse_config(config_text(starstrata__url="https://s.example/strata", starcore__url=""))
+    assert cfg.family.starstrata == "https://s.example/strata/"
+    assert cfg.family.starcore == ""
 
 
 def test_calibrating_until_is_optional() -> None:
@@ -83,10 +91,16 @@ def test_range_boundaries(key: str, inside: list[object], outside: list[object])
         ("calibrating_until", "2026-W49-3"),
         ("url", "https://"),
         ("url", "https:///path"),
+        ("site__url", "https://example.test/?a=1"),
+        ("site__url", "https://example.test/#/"),
+        ("site__url", 'https://example.test/"x'),
+        ("site__url", "https://example.test/a b"),
+        ("starstrata__url", "http://s.example/"),
+        ("starcore__url", "https://c.example/?x"),
     ],
 )
 def test_loose_formats_are_rejected(key: str, value: str) -> None:
-    with pytest.raises(ConfigError, match=key):
+    with pytest.raises(ConfigError, match=key.replace("__", r"\.")):
         parse_config(config_text(**{key: value}))
 
 

@@ -1,4 +1,4 @@
-"""產生網站時填入 index.html 的語言、說明、Open Graph 標籤與頁尾的 GitHub 連結。
+"""產生網站時填入 index.html 的語言、說明、Open Graph 標籤與頁尾的家族導覽、GitHub 連結。
 
 web/index.html 用 HTML 註解標出要填入的位置，未經 starfault site 處理時仍是合法的頁面。
 """
@@ -19,6 +19,12 @@ REPO_START = "<!-- site:repo-link -->"
 REPO_END = "<!-- /site:repo-link -->"
 REPO_URL_TOKEN = "__REPO_URL__"
 REPO_NAME_TOKEN = "__REPO_NAME__"
+STARSTRATA_START = "<!-- site:starstrata-link -->"
+STARSTRATA_END = "<!-- /site:starstrata-link -->"
+STARSTRATA_URL_TOKEN = "__STARSTRATA_URL__"
+STARCORE_START = "<!-- site:starcore-link -->"
+STARCORE_END = "<!-- /site:starcore-link -->"
+STARCORE_URL_TOKEN = "__STARCORE_URL__"
 SOCIAL_PREVIEW = "social-preview.png"
 
 DESCRIPTIONS = {
@@ -75,18 +81,36 @@ def _meta_tags(cfg: Config) -> str:
     return "\n".join(tags)
 
 
+def _fill_block(text: str, start_mark: str, end_mark: str, values: Mapping[str, str] | None) -> str:
+    """把標記之間的 token 換成跳脫後的值，並拿掉標記；values 為 None 時整段移除。"""
+    start, end = text.find(start_mark), text.find(end_mark)
+    if start < 0 or end < start:
+        return text
+    if values is None:
+        return text[:start] + text[end + len(end_mark) :]
+    block = text[start + len(start_mark) : end]
+    for token, value in values.items():
+        block = block.replace(token, html.escape(value))
+    return text[:start] + block + text[end + len(end_mark) :]
+
+
 def fill_index(text: str, cfg: Config, repo: str | None) -> str:
-    """填入 index.html 的內容。repo 為 None 時移除頁尾的 GitHub 連結。"""
+    """填入 index.html 的內容。
+
+    repo 為 None 時移除頁尾的 GitHub 連結；starstrata、starcore 網址是空字串時移除對應的家族連結。
+    """
     text = re.sub(
         r"<html lang=\"[^\"]*\"", f'<html lang="{HTML_LANG[cfg.site.locale]}"', text, count=1
     )
     text = text.replace(META_MARK, _meta_tags(cfg), 1)
-    start, end = text.find(REPO_START), text.find(REPO_END)
-    if start < 0 or end < start:
-        return text
-    if repo is None:
-        return text[:start] + text[end + len(REPO_END) :]
-    block = text[start + len(REPO_START) : end]
-    block = block.replace(REPO_URL_TOKEN, html.escape(f"https://github.com/{repo}"))
-    block = block.replace(REPO_NAME_TOKEN, html.escape(repo))
-    return text[:start] + block + text[end + len(REPO_END) :]
+    repo_values = (
+        None
+        if repo is None
+        else {REPO_URL_TOKEN: f"https://github.com/{repo}", REPO_NAME_TOKEN: repo}
+    )
+    text = _fill_block(text, REPO_START, REPO_END, repo_values)
+    family = cfg.family
+    starstrata = {STARSTRATA_URL_TOKEN: family.starstrata} if family.starstrata else None
+    text = _fill_block(text, STARSTRATA_START, STARSTRATA_END, starstrata)
+    starcore = {STARCORE_URL_TOKEN: family.starcore} if family.starcore else None
+    return _fill_block(text, STARCORE_START, STARCORE_END, starcore)

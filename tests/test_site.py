@@ -240,6 +240,25 @@ def test_fill_index_repo_link() -> None:
     assert "github.com" not in plain and "site:repo-link" not in plain and "__REPO" not in plain
 
 
+def test_fill_index_family_links() -> None:
+    text = (REPO_ROOT / "web" / "index.html").read_text(encoding="utf-8")
+    cfg = make_config(starstrata__url="https://s.example/a&b", starcore__url="https://c.example/")
+    linked = fill_index(text, cfg, None)
+    assert 'href="https://s.example/a&amp;b/"' in linked and 'href="https://c.example/"' in linked
+    assert linked.index("family/starstrata.svg") < linked.index("family/starcore.svg")
+    assert linked.index("family/starcore.svg") < linked.index('aria-current="page"')
+    assert "<!-- site:" not in linked and "__" not in linked
+    plain = fill_index(text, make_config(starstrata__url="", starcore__url=""), None)
+    assert "family/starstrata.svg" not in plain and "family/starcore.svg" not in plain
+    assert "<!-- site:" not in plain and "__" not in plain
+    assert 'class="fam-btn is-current" aria-current="page"' in plain, "目前這站一律列出"
+
+
+def test_family_icons_are_copied(site: Path) -> None:
+    for name in ("observatory", "starstrata", "starcore"):
+        assert (site / "family" / f"{name}.svg").is_file(), name
+
+
 def test_detect_repo(tmp_path: Path) -> None:
     assert detect_repo({"GITHUB_REPOSITORY": "owner/name"}, tmp_path) == "owner/name"
     assert detect_repo({"GITHUB_REPOSITORY": "not a repo"}, tmp_path) is None

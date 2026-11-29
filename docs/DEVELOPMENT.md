@@ -64,7 +64,7 @@ config.toml               門檻、翻譯、技術棧門檻、站台設定
 watchlist.example.toml    技術棧清單的格式範例（虛構內容）
 src/starfault/            抓取、解析、狀態、網站資料產生、通知
 state/                    狀態檔，由 workflow commit
-web/                      前端：index.html、style.css、i18n.js、app.js
+web/                      前端：index.html、style.css、i18n.js、app.js；family/ 是頁尾的家族 icon
 assets/                   icon、社群分享圖、bot 頭像
 scripts/                  開發用腳本
 docs/                     開發說明、設計規則（DESIGN.md）、頁面規格（pages.md）、README 截圖
@@ -270,7 +270,7 @@ note = "前端代理"                  # 選填：顯示在推播
 - `*_tr` 只在設定了翻譯且有譯文時輸出。
 - `cve/<CVE>.json` 為 `cves.json` 與 `kev.json` 的每一筆產生。KEV 項目沒有完整紀錄時，描述、廠商、產品、CWE 取自 KEV，參考連結取 `notes` 裡的網址。
 - `epss/` 只保存已在關注清單或 KEV 的 CVE。時間軸的「第一次有 EPSS」只在 CVE 因 Critical 或 KEV 開始保存的日子不早於保存的第一天、且早於走勢第一天時列出；因 EPSS 跨過才加入的 CVE 不知道更早的分數，不列出。
-- `index.html` 的填入位置與 starstrata 相同：`<html lang>`、`<!-- site:meta -->`、`<!-- site:repo-link -->` 到 `<!-- /site:repo-link -->`。repo 依序取 `GITHUB_REPOSITORY` 與 git 的 `origin` remote。
+- `index.html` 的填入位置：`<html lang>`、`<!-- site:meta -->`，以及頁尾三段 `<!-- site:repo-link -->`、`<!-- site:starstrata-link -->`、`<!-- site:starcore-link -->`（各到對應的 `<!-- /site:… -->`）。repo 依序取 `GITHUB_REPOSITORY` 與 git 的 `origin` remote；取不到 repo、或 `starstrata.url`、`starcore.url` 是空字串時，移除對應那段。
 
 ### 門檻校準
 
@@ -293,6 +293,7 @@ note = "前端代理"                  # 選填：顯示在推播
 - 搜尋範圍是 `cves.json` 與 `kev.json`。
 - 參考連結的標籤有對應文字時顯示文字，否則顯示原始標籤。
 - 繪製完成後，`#view` 的 `data-hash` 寫入目前網址；瀏覽器測試用它等待換頁完成。
+- `web/family/` 的 icon 複製自其他 repo，對方換 icon 時要重新複製：`starstrata.svg`、`starcore.svg` 來自各 repo 的 `assets/icon.svg`，`observatory.svg` 來自 starbedrock 的 `telegram/group-photo.svg`。
 - `pctText` 與 `cveHref` 和 `view.pct_text`、`notify.detail_url` 一致，`tests/test_web_files.py` 檢查兩邊；改其中一邊時一起改。
 
 ## Telegram

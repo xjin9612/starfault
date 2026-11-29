@@ -39,6 +39,7 @@ starfault 是每日 CVE 儀表板：追蹤已遭利用（CISA KEV）、EPSS 升�
    - `site.url` 改成 `https://<你的帳號>.github.io/<repo>/`。設為 `""` 時，Telegram 不附網站按鈕，分享預覽標籤也不帶網址與圖片。
    - `site.locale` 設為 `zh-TW` 或 `en`，決定網站與 Telegram 訊息的語言。
    - `translation.target` 設成 CVE 標題與描述要翻成的語言（例如 `ja`）；設為 `""` 則不翻譯。
+   - `starstrata.url`、`starcore.url` 是頁尾家族導覽的連結；不需要時設為 `""`。
 3. `state/` 底下有檔案時全部刪除：那是原作者的狀態。第一次執行會重新建立這個目錄。
 4. 在 Settings → Secrets and variables → Actions 建立 secrets：
 
@@ -129,6 +130,7 @@ note = "前端代理"                       # 選填：顯示在推播
 | `[translation]` | 翻譯的目標語言、模型供應商、模型、每批則數、每次上限與請求間隔 |
 | `[watchlist]` | 技術棧命中時列入摘要的 CVSS 門檻 |
 | `[site]` | 網站與訊息的語言、時區、網站網址 |
+| `[starstrata]`、`[starcore]` | 頁尾家族導覽連到的網址；`""` 表示不列出 |
 
 執行時間寫在 `.github/workflows/hourly.yml` 與 `daily.yml` 的 `cron`。
 

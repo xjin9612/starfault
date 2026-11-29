@@ -13,7 +13,14 @@ from typing import Any
 import pytest
 from playwright.sync_api import Page, Route, expect
 
-from tests.e2e.conftest import OpenPage, PageErrors, patch_json
+from tests.e2e.conftest import (
+    GITHUB_REPO,
+    STARCORE_URL,
+    STARSTRATA_URL,
+    OpenPage,
+    PageErrors,
+    patch_json,
+)
 from tests.e2e.fixture_data import FOCUS, NOW
 
 pytestmark = pytest.mark.e2e
@@ -827,3 +834,58 @@ def test_no_horizontal_scroll(open_page: OpenPage, base_url: str, width: int, sc
         )
     for route, over in overflow.items():
         assert over <= 0, f"{width}px {scheme} {route}：{over}"
+
+
+# ===== 頁尾 =====
+
+
+@pytest.mark.parametrize(
+    ("lang", "texts"),
+    [
+        (
+            "zh",
+            [
+                "starstrata 每日趨勢（另開分頁）",
+                "starcore 項目收藏（另開分頁）",
+                "starfault CVE 警示",
+            ],
+        ),
+        (
+            "en",
+            [
+                "starstrata daily trends (opens in a new tab)",
+                "starcore project picks (opens in a new tab)",
+                "starfault CVE alerts",
+            ],
+        ),
+    ],
+)
+def test_footer_lists_the_family_and_the_source(
+    open_page: OpenPage, server_url: str, lang: str, texts: list[str]
+) -> None:
+    pg = open_page()
+    _go(pg, f"{server_url}{lang}/")
+    expect(pg.locator(".fam-links li")).to_have_text(texts)
+    current = pg.locator(".fam-links [aria-current='page']")
+    expect(current).to_have_count(1)
+    expect(current).to_contain_text("starfault")
+    links = pg.locator(".fam-links a")
+    expect(links).to_have_count(2)
+    assert [links.nth(i).get_attribute("href") for i in range(2)] == [STARSTRATA_URL, STARCORE_URL]
+    assert [links.nth(i).get_attribute("target") for i in range(2)] == ["_blank", "_blank"]
+    expect(pg.locator(".foot-src")).to_contain_text(GITHUB_REPO)
+    expect(pg.locator(".foot")).not_to_contain_text("CISA KEV")
+
+
+def test_footer_stacks_on_phones(open_page: OpenPage, base_url: str) -> None:
+    pg = open_page(390, 800)
+    _go(pg, base_url)
+    ys = []
+    for i in range(3):
+        box = pg.locator(".fam-links li").nth(i).bounding_box()
+        assert box is not None
+        ys.append(box["y"])
+    assert ys[0] < ys[1] < ys[2], "家族連結一行一站"
+    fam, src = pg.locator(".family").bounding_box(), pg.locator(".foot-src").bounding_box()
+    assert fam and src and src["y"] > fam["y"] + fam["height"] - 1, "原始碼連結在家族導覽下方"
+    assert pg.evaluate("document.documentElement.scrollWidth <= innerWidth"), "沒有橫向捲動"

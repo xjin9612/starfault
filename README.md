@@ -39,6 +39,7 @@ starfault is a daily CVE dashboard. It tracks exploited vulnerabilities (CISA KE
    - Set `site.url` to `https://<your-account>.github.io/<repo>/`. With `""`, Telegram messages have no site buttons, and the share preview tags have no URL or image.
    - Set `site.locale` to `zh-TW` or `en` for the site and Telegram messages.
    - Set `translation.target` to the language for CVE titles and descriptions (for example `ja`); `""` turns translation off.
+   - `starstrata.url` and `starcore.url` are the family links in the footer; set them to `""` if you don't want them.
 3. Delete every file under `state/` if there are any: they are the original author's state. The first run recreates the directory.
 4. Under Settings → Secrets and variables → Actions, create these secrets:
 
@@ -129,6 +130,7 @@ All settings live in `config.toml`, and every key has a comment. Unknown keys or
 | `[translation]` | Target language, model provider, model, batch size, per-run limit and request interval |
 | `[watchlist]` | The CVSS threshold for stack matches in the digest |
 | `[site]` | Language of the site and messages, time zone, site URL |
+| `[starstrata]`, `[starcore]` | URLs for the family links in the footer; `""` leaves a site out |
 
 Run times are the `cron` entries in `.github/workflows/hourly.yml` and `daily.yml`.
 

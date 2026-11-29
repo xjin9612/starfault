@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="640" viewBox="0 0 640 640">
+  <title>地層觀測站（Strata Observatory）</title>
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1e3a8a"/><stop offset="1" stop-color="#0f172a"/></linearGradient>
+    <linearGradient id="star" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fef3c7"/><stop offset="1" stop-color="#fbbf24"/></linearGradient>
+    <linearGradient id="dome" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#e2e8f0"/><stop offset="1" stop-color="#94a3b8"/></linearGradient>
+  </defs>
+  <rect width="640" height="640" fill="url(#sky)"/>
+  <!-- 三條地層：starstrata 青綠、starcore 金黃、starfault 橘紅 -->
+  <path d="M0 420 Q320 372 640 420 V640 H0 Z" fill="#2dd4bf"/>
+  <path d="M0 486 Q320 438 640 486 V640 H0 Z" fill="#fbbf24"/>
+  <path d="M0 552 Q320 504 640 552 V640 H0 Z" fill="#f97316"/>
+  <!-- 觀測站：圓頂與開口 -->
+  <rect x="236" y="330" width="168" height="70" fill="#64748b"/>
+  <path d="M226 334 A94 94 0 0 1 414 334 Z" fill="url(#dome)"/>
+  <path d="M308 244 L332 244 L338 334 L302 334 Z" fill="#0f172a"/>
+  <rect x="300" y="360" width="40" height="40" rx="4" fill="#0f172a"/>
+  <!-- 從開口看出去的星 -->
+  <polygon points="396.0,96.0 409.5,131.4 447.4,133.3 417.9,157.1 427.7,193.7 396.0,173.0 364.3,193.7 374.1,157.1 344.6,133.3 382.5,131.4" fill="url(#star)" stroke="#fef3c7" stroke-width="6" stroke-linejoin="round"/>
+  <path d="M332 250 L370 186" stroke="#fef3c7" stroke-width="3" stroke-dasharray="6 8" stroke-linecap="round" opacity="0.7"/>
+  <circle cx="200" cy="150" r="5" fill="#fef3c7" opacity="0.7"/>
+  <circle cx="250" cy="96" r="4" fill="#fef3c7" opacity="0.5"/>
+  <circle cx="480" cy="250" r="4" fill="#fef3c7" opacity="0.5"/>
+  <circle cx="150" cy="250" r="3" fill="#fef3c7" opacity="0.5"/>
+</svg>

@@ -38,4 +38,13 @@ locale = "zh-TW"
 # 「今天」與每日統計依此時區判定。
 timezone = "Asia/Taipei"
 # 網站網址，Telegram 按鈕與分享標籤用它組成連結；空字串表示不附連結。
+# 必須是 https:// 開頭，不可含 ? 與 #。
 url = "https://xjin9612.github.io/starfault/"
+
+# 頁尾家族導覽的 starstrata 與 starcore 網址；空字串表示不列出。
+# 必須是 https:// 開頭，不可含 ? 與 #。
+[starstrata]
+url = "https://xjin9612.github.io/starstrata/"
+
+[starcore]
+url = "https://xjin9612.github.io/starcore/"

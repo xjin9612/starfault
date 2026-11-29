@@ -24,11 +24,14 @@ from tests.builders import REPO_ROOT, config_text
 from tests.e2e.fixture_data import GENERATED_AT, NOW, write_state
 
 GITHUB_REPO = "me/starfault"
+STARSTRATA_URL = "https://strata.example/"
+STARCORE_URL = "https://core.example/"
 
 
 def _build(work: Path, state: Path, out: Path, **values: str) -> None:
     config = work / f"config-{values['locale']}.toml"
-    config.write_text(config_text(**values), encoding="utf-8")
+    family = {"starstrata__url": STARSTRATA_URL, "starcore__url": STARCORE_URL}
+    config.write_text(config_text(**family, **values), encoding="utf-8")
     argv = ["--config", str(config), "--state", str(state), "site", "--out", str(out)]
     argv += ["--web", str(REPO_ROOT / "web"), "--assets", str(REPO_ROOT / "assets")]
     with mock.patch.dict(os.environ, {"GITHUB_REPOSITORY": GITHUB_REPO}):
