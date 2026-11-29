@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Callable
 from datetime import timedelta
@@ -13,6 +14,7 @@ from typing import Any
 import pytest
 from playwright.sync_api import Page, Route, expect
 
+from tests.builders import FIXTURES
 from tests.e2e.conftest import (
     GITHUB_REPO,
     STARCORE_URL,
@@ -24,6 +26,10 @@ from tests.e2e.conftest import (
 from tests.e2e.fixture_data import FOCUS, NOW
 
 pytestmark = pytest.mark.e2e
+
+STACK_CASES = json.loads((FIXTURES / "stack_match.json").read_text(encoding="utf-8"))
+# 虛構的產品：fixture_data 裡每 7 筆有一筆是 Sorell Hypervisor。
+STACK = "Sorell Hypervisor"
 
 # 關注 CVE：近 90 天的 KEV 17 筆、EPSS 10 筆、Critical 9 筆。
 CVES = 36
@@ -38,7 +44,7 @@ UI_TEXT_JS = """() => {
     .map(e => names.map(n => e.getAttribute(n)).join(' '));
   return document.body.innerText + ' ' + attrs.join(' ') + ' ' + document.title;
 }"""
-ROUTES = ["", "#/cves", "#/kev", f"#/cve/{FOCUS}", "#/rules"]
+ROUTES = ["", "#/cves", "#/kev", f"#/cve/{FOCUS}", "#/rules", "#/stack"]
 
 
 def _ready(pg: Page) -> None:
@@ -801,7 +807,7 @@ def test_theme(open_page: OpenPage, base_url: str) -> None:
 # ===== 英文介面 =====
 
 
-@pytest.mark.parametrize("route", [*ROUTES[:3], ROUTES[4], ROUTES[3], "#/cve/CVE-1999-0001"])
+@pytest.mark.parametrize("route", [*ROUTES[:3], *ROUTES[4:], ROUTES[3], "#/cve/CVE-1999-0001"])
 def test_english_has_no_chinese(open_page: OpenPage, base_url_en: str, route: str) -> None:
     pg = open_page()
     _go(pg, base_url_en + route)
@@ -875,6 +881,174 @@ def test_footer_lists_the_family_and_the_source(
     assert [links.nth(i).get_attribute("target") for i in range(2)] == ["_blank", "_blank"]
     expect(pg.locator(".foot-src")).to_contain_text(GITHUB_REPO)
     expect(pg.locator(".foot")).not_to_contain_text("CISA KEV")
+
+
+# ===== 我的技術棧 =====
+
+
+def _set_stack(pg: Page, text: str, only: bool = True) -> None:
+    pg.evaluate(
+        "([text, only]) => { localStorage.setItem('starfault-stack', text);"
+        " only ? localStorage.setItem('starfault-stack-only', '1')"
+        " : localStorage.removeItem('starfault-stack-only'); }",
+        [text, only],
+    )
+    pg.reload()
+    _ready(pg)
+
+
+def _stack_ids(pg: Page, name: str) -> list[str]:
+    """data/<name>.json 裡廠商、產品是 STACK 的 CVE。"""
+    ids: list[str] = pg.evaluate(
+        "async ([name, product]) => (await (await fetch('data/' + name + '.json')).json())"
+        ".items.filter(r => r.product === product).map(r => r.id)",
+        [name, STACK],
+    )
+    return ids
+
+
+def test_stack_cases_match_like_python(open_page: OpenPage, base_url: str) -> None:
+    """與 tests/test_watchlist.py 共用案例，網站與 Telegram 推播的比對結果一致。"""
+    pg = open_page()
+    _go(pg, base_url)
+    got = pg.evaluate(
+        "cases => cases.map(c => { const rule = parseStack(c.line)[0];"
+        " return [stackMatch(rule, { vendor: c.vendor, product: c.product }),"
+        " stackMatch(rule, { vendor: 'X', product: 'Y', products: [[c.vendor, c.product]] })]; })",
+        STACK_CASES,
+    )
+    assert got == [[c["hit"], c["hit"]] for c in STACK_CASES]
+
+
+def test_stack_page_saves_and_previews(open_page: OpenPage, base_url: str) -> None:
+    pg = open_page()
+    _go(pg, base_url)
+    expect(pg.locator(".stack-edit")).to_have_text("設定我的技術棧")
+    _click(pg, ".stack-edit", "#/stack")
+    expect(pg.locator(".stack-edit")).to_have_attribute("aria-current", "page")
+    total = len(set(_stack_ids(pg, "cves")) | set(_stack_ids(pg, "kev")))
+    assert total > 0
+    pg.fill("#stackText", f"{STACK}\ntessel: {STACK}\n:")
+    rows = pg.locator("#stackPreview tbody tr")
+    expect(rows).to_have_count(3)
+    expect(rows.nth(0)).to_contain_text(f"{total} 筆")
+    expect(rows.nth(1)).to_contain_text("0 筆")
+    expect(rows.nth(2)).to_contain_text("無法辨識")
+    expect(pg.locator("#stackStatus")).to_have_text("還沒儲存")
+    pg.click("[data-stack-save]")
+    expect(pg.locator("#stackStatus")).to_have_text("已儲存")
+    # 清單只存在 localStorage：不寫進網址，第一次儲存時打開「只看我的技術棧」。
+    assert pg.evaluate("localStorage.getItem('starfault-stack-only')") == "1"
+    assert "sorell" not in pg.url.lower()
+    pg.reload()
+    _ready(pg)
+    assert pg.input_value("#stackText").startswith(STACK)
+    pg.click("[data-stack-clear]")
+    expect(pg.locator("#stackStatus")).to_have_text("已清除")
+    keys = ["starfault-stack", "starfault-stack-only"]
+    stored = pg.evaluate("keys => keys.map(k => localStorage.getItem(k))", keys)
+    assert stored == [None, None]
+
+
+def test_stack_picker_adds_products_from_the_site(open_page: OpenPage, base_url: str) -> None:
+    pg = open_page()
+    _go(pg, base_url + "#/stack")
+    find, items = pg.locator("#stackFind"), pg.locator("#stackList .dd-item")
+    # 點進輸入框就列出 CVE 最多的產品，最多 12 項。
+    find.click()
+    expect(find).to_have_attribute("aria-expanded", "true")
+    assert 0 < items.count() <= 12
+    find.fill("sorell hyper")
+    expect(items).to_have_count(1)
+    expect(items.first).to_contain_text(STACK)
+    find.press("Enter")
+    expect(pg.locator("#stackText")).to_have_value(f"Sorell: {STACK}\n")
+    expect(find).to_have_value("")
+    assert pg.evaluate("document.activeElement.id") == "stackFind"
+    # 已加入的項目不能再選，版面不變。
+    added = items.filter(has_text=STACK)
+    expect(added).to_have_attribute("aria-disabled", "true")
+    expect(added).to_contain_text("已加入")
+    expect(pg.locator("#stackPreview tbody tr")).to_have_count(1)
+    expect(pg.locator("#stackStatus")).to_have_text("還沒儲存")
+    # 清除後可以再選。
+    find.press("Escape")
+    expect(find).to_have_attribute("aria-expanded", "false")
+    pg.click("[data-stack-clear]")
+    find.click()
+    expect(items.filter(has_text=STACK)).not_to_have_attribute("aria-disabled", "true")
+    find.fill("zzzz")
+    expect(pg.locator("#stackFoot")).to_contain_text("網站上沒有符合的產品")
+
+
+def test_only_my_stack_filters_and_marks(open_page: OpenPage, base_url: str) -> None:
+    pg = open_page()
+    _go(pg, base_url + "#/cves")
+    _set_stack(pg, STACK)
+    ids = _stack_ids(pg, "cves")
+    assert 0 < len(ids) < CVES
+    expect(pg.locator(".stack-edit")).to_have_text("編輯我的技術棧")
+    mine = pg.locator('[data-stack-scope="mine"]')
+    everything = pg.locator('[data-stack-scope="all"]')
+    expect(mine).to_have_attribute("aria-pressed", "true")
+    assert _rows(pg) == len(ids)
+    assert pg.locator("#view .rows > li .flag.stack").count() == len(ids)
+    expect(pg.locator(".summary-line")).to_contain_text("我的技術棧")
+    expect(pg.locator('.tab[href="#/cves"] .badge')).to_have_text(str(len(ids)))
+    # 切到全部後，命中的照樣標出；焦點留在按下的按鈕上。
+    everything.click()
+    expect(mine).to_have_attribute("aria-pressed", "false")
+    expect(pg.locator("#view .rows > li")).to_have_count(CVES)
+    assert pg.locator("#view .rows > li .flag.stack").count() == len(ids)
+    assert pg.evaluate("document.activeElement.dataset.stackScope") == "all"
+    # 詳細頁標出命中的產品。
+    _go(pg, base_url + f"#/cve/{ids[0]}")
+    # 範圍切換只在今日與清單頁出現。
+    expect(pg.locator("[data-stack-scope]")).to_have_count(0)
+    expect(pg.locator(".d-badges .flag.stack")).to_have_text("命中你的技術棧：" + STACK)
+
+
+def test_only_my_stack_on_today_and_kev(open_page: OpenPage, base_url: str) -> None:
+    pg = open_page()
+    _go(pg, base_url)
+    _set_stack(pg, STACK)
+    for i in (1, 2, 3):
+        sec = pg.locator(f".sec:nth-child({i})")
+        n = sec.locator(".rows > li").count()
+        assert sec.locator(".rows > li .flag.stack").count() == n
+    _go(pg, base_url + "#/kev?range=all")
+    kev = _stack_ids(pg, "kev")
+    assert 0 < len(kev) < KEV_TOTAL
+    assert _rows(pg) == len(kev)
+
+
+def test_only_my_stack_without_hits(open_page: OpenPage, base_url: str) -> None:
+    pg = open_page()
+    _go(pg, base_url + "#/kev")
+    _set_stack(pg, "Nothing Like This")
+    expect(pg.locator(".empty")).to_contain_text("沒有命中你技術棧的項目")
+    pg.click("[data-stack-off]")
+    expect(pg.locator('[data-stack-scope="all"]')).to_have_attribute("aria-pressed", "true")
+    assert _rows(pg) == KEV_30D
+
+
+@pytest.mark.parametrize("width", [360, 390])
+def test_stack_tools_fit_on_phones(open_page: OpenPage, base_url: str, width: int) -> None:
+    """分頁列右側的範圍切換與按鈕在手機上換到分頁下方，分頁不必橫向捲動。"""
+    pg = open_page(width, 800)
+    _go(pg, base_url)
+    _set_stack(pg, STACK)
+    tabs, tools = pg.locator("#tabs").bounding_box(), pg.locator("#stackTools").bounding_box()
+    assert tabs and tools and tools["y"] >= tabs["y"] + tabs["height"] - 1
+    assert pg.evaluate("(t => t.scrollWidth <= t.clientWidth)(document.querySelector('#tabs'))")
+    assert pg.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+def test_english_stack_has_no_chinese(open_page: OpenPage, base_url_en: str) -> None:
+    pg = open_page()
+    _go(pg, base_url_en + "#/cves")
+    _set_stack(pg, STACK)
+    assert not CJK.search(pg.evaluate(UI_TEXT_JS))
 
 
 def test_footer_stacks_on_phones(open_page: OpenPage, base_url: str) -> None:

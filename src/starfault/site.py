@@ -80,6 +80,13 @@ def _with_tr(item: dict[str, Any], key: str, text: str, tx: _Text) -> dict[str, 
     return item
 
 
+def _with_products(item: dict[str, Any], e: Entry) -> dict[str, Any]:
+    """products：vendor、product 以外的組合，前端的技術棧比對用；沒有時省略。"""
+    if extra := e.products():
+        item["products"] = [list(p) for p in extra]
+    return item
+
+
 def _cve_item(e: Entry, cfg: Config, tx: _Text) -> dict[str, Any]:
     item = {
         "id": e.id,
@@ -93,7 +100,7 @@ def _cve_item(e: Entry, cfg: Config, tx: _Text) -> dict[str, Any]:
         "kev": _kev(e),
         "reasons": e.reasons(cfg),
     }
-    return _with_tr(item, "title", e.title, tx)
+    return _with_tr(_with_products(item, e), "title", e.title, tx)
 
 
 def _kev_item(e: Entry, tx: _Text) -> dict[str, Any]:
@@ -110,7 +117,7 @@ def _kev_item(e: Entry, tx: _Text) -> dict[str, Any]:
         "ransomware": e.kev.ransomware,
         "triage": e.kev.triage,
     }
-    return _with_tr(item, "title", e.title, tx)
+    return _with_tr(_with_products(item, e), "title", e.title, tx)
 
 
 def _detail(

@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import json
+import re
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from starfault.records import parse_record
 from starfault.watchlist import (
     ENV_VAR,
+    Product,
     WatchlistError,
     load,
     normalize,
@@ -18,6 +22,8 @@ from starfault.watchlist import (
 from tests.builders import FIXTURES, cve
 
 WATCHLIST = FIXTURES / "watchlist.toml"
+# 網站「我的技術棧」與這裡共用的比對案例；tests/e2e 用同一份檢查 web/app.js。
+STACK_CASES = json.loads((FIXTURES / "stack_match.json").read_text(encoding="utf-8"))
 
 
 def _hits(vendor: str, product: str) -> list[str]:
@@ -105,3 +111,11 @@ def test_example_file_is_valid() -> None:
 
     example = load({}, REPO_ROOT / "watchlist.example.toml")
     assert [p.name for p in example.products] == ["Example Proxy", "Sample Runtime"]
+
+
+@pytest.mark.parametrize("case", STACK_CASES, ids=lambda c: c["line"])
+def test_site_stack_cases_match_like_the_watchlist(case: dict[str, Any]) -> None:
+    m = re.match(r"^([^:：]*)[:：](.*)$", case["line"])
+    vendor, name = (m.group(1), m.group(2)) if m else ("", case["line"])
+    product = Product(case["line"], (normalize(name),), (normalize(vendor),) if vendor else (), "")
+    assert product.matches(case["vendor"], case["product"]) is case["hit"]

@@ -248,6 +248,7 @@ note = "前端代理"                  # 選填：顯示在推播
 - EPSS 段落的項目命中時，在該行加註命中的產品。
 - 推播連結：CVE 在網站有收錄就連詳細頁；只因技術棧命中的 CVE 連 CVE.org 與 NVD。
 - 翻譯只處理網站收錄的 CVE，只因技術棧命中的 CVE 不會出現在 `translations.jsonl`。
+- 網站的「我的技術棧」（見 [pages.md](pages.md)）在瀏覽器以同樣的規則比對，和這份清單無關。`tests/fixtures/stack_match.json` 的案例由 `tests/test_watchlist.py` 與瀏覽器測試共用，兩邊結果必須一致。
 
 公開輸出（log、`state/`、網站、commit 訊息）不得出現清單內容與比對結果。`tests/test_privacy.py` 用虛構清單跑完 hourly 與 daily 的全部指令，再用一份不會命中的清單跑一次。兩次的 log、結束碼、`state/`、網站、送去翻譯的文字與向資料來源發出的請求必須完全相同，清單的字串也不得出現。公開規則沒有項目、摘要只剩技術棧段落的情況另外比對，包括發送失敗。
 
@@ -258,8 +259,8 @@ note = "前端代理"                  # 選填：顯示在推播
 | 檔案 | 內容 |
 |---|---|
 | `meta.json` | `generated_at`、`locale`、`timezone`、`today`、`translation`（目標語言或空字串）、`thresholds`（`epss`、`cvss`、`epss_window_days`、`stack_cvss`、`calibrating_until`）、`sources`（`cve`／`kev`／`epss` 的 `at`、`ok`；KEV 另有 `version`、`count`，EPSS 另有 `date`） |
-| `cves.json` | `items[]`：`id, title, title_tr, vendor, product, published, cvss{score, version, sev, source} \| null, epss{s, p, date} \| null, epss_cross, kev{added, due, ransomware, triage} \| null, reasons[]`；最新事件在前 |
-| `kev.json` | `items[]`：`id, title, title_tr, vendor, product, cvss, epss, added, due, ransomware, triage`；列入日期新的在前 |
+| `cves.json` | `items[]`：`id, title, title_tr, vendor, product, published, cvss{score, version, sev, source} \| null, epss{s, p, date} \| null, epss_cross, kev{added, due, ransomware, triage} \| null, reasons[], products`；最新事件在前 |
+| `kev.json` | `items[]`：`id, title, title_tr, vendor, product, products, cvss, epss, added, due, ransomware, triage`；列入日期新的在前 |
 | `cve/<CVE>.json` | `id, desc, desc_tr, cvss{…, vector}, cwe[{id, name}], affected[{vendor, product, versions, fixed}], references[{url, tags}], epss_hist[{d, s, p}], kev{…, action, notes} \| null, timeline[{date, type}]` |
 | `daily.json` | `days[]`：近 30 天 `{ date, total, sev{critical, high, medium, low, none} }`；第一筆每日紀錄之前的日子不列 |
 | `stats.json` | 門檻校準：`window{from, to, days, new_cves}`、`epss[{t, per_day}]`、`cvss[{t, per_day}]`、`kev_per_day` |
@@ -269,6 +270,7 @@ note = "前端代理"                  # 選填：顯示在推播
 - 今日頁的 KPI、分頁徽章與三個清單由前端依 `meta.timezone` 換算的今天計算，跨過午夜後不必等網站重新產生。Critical 清單只算發布 7 天內的。
 - 分頁開著超過 10 分鐘後，換頁時重新讀取資料，停更判定才不會用到舊的 `meta.json`。
 - `*_tr` 只在設定了翻譯且有譯文時輸出。
+- `products`：`vendor`、`product` 以外的 `[vendor, product]`，來自 KEV、CNA、CISA ADP 與 CPE，不重複；沒有時省略。網站「我的技術棧」比對用，比對對象與 Telegram 的技術棧比對相同。
 - `cve/<CVE>.json` 為 `cves.json` 與 `kev.json` 的每一筆產生。KEV 項目沒有完整紀錄時，描述、廠商、產品、CWE 取自 KEV，參考連結取 `notes` 裡的網址。
 - `epss/` 只保存已在關注清單或 KEV 的 CVE。時間軸的「第一次有 EPSS」只在 CVE 因 Critical 或 KEV 開始保存的日子不早於保存的第一天、且早於走勢第一天時列出；因 EPSS 跨過才加入的 CVE 不知道更早的分數，不列出。
 - `index.html` 的填入位置：`<html lang>`、`<!-- site:meta -->`，以及頁尾三段 `<!-- site:repo-link -->`、`<!-- site:starstrata-link -->`、`<!-- site:starcore-link -->`（各到對應的 `<!-- /site:… -->`）。repo 依序取 `GITHUB_REPOSITORY` 與 git 的 `origin` remote；取不到 repo、或 `starstrata.url`、`starcore.url` 是空字串時，移除對應那段。

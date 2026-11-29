@@ -376,6 +376,24 @@ a.fam-btn:hover { border-color: var(--accent); background: var(--accent-soft); }
 .credits { margin: 0; padding-left: 1.2em; color: var(--muted); font-size: 14px; display: grid; gap: 4px; }
 .credits a { color: var(--ink); font-weight: 600; text-underline-offset: 3px; }
 
+/* ===== 我的技術棧 ===== */
+.stack-tools { display: flex; align-items: center; gap: 8px; padding-block: 6px; }
+.stack-tools .seg button { font-size: 14px; }
+.stack-edit { height: 36px; padding: 0 12px; font-size: 14px; }
+.stack-edit[aria-current="page"] { border-color: var(--accent); background: var(--accent-soft); }
+.flag.stack { background: var(--accent-soft); color: var(--ink); border: 1px solid var(--accent); line-height: 18px; white-space: normal; overflow-wrap: anywhere; }
+.stack-page { max-width: 720px; display: grid; gap: 8px; }
+.stack-page p { margin: 0; }
+.stack-page > p:first-child { margin-bottom: 8px; }
+.stack-page .muted { color: var(--muted); font-size: 14px; }
+.stack-page textarea { width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: var(--radius-sm); border: 1px solid var(--control-border); background: var(--surface); color: var(--ink); font: 14px/1.6 var(--font-mono); resize: vertical; }
+.stack-page h3 { margin: 16px 0 4px; font-size: 16px; }
+.stack-page .tbl-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); }
+.stack-find { position: relative; max-width: 420px; }
+.stack-find .dd-item[aria-disabled="true"] { cursor: default; opacity: .6; }
+.stack-page input[type="search"] { width: 100%; box-sizing: border-box; height: 40px; padding: 0 12px; border-radius: var(--radius-sm); border: 1px solid var(--control-border); background: var(--surface); color: var(--ink); font: inherit; }
+.stack-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+
 /* ===== 響應式 ===== */
 @media (min-width: 721px) {
   .filters { position: sticky; top: var(--tabs-h, 49px); z-index: 14; }
@@ -414,7 +432,9 @@ a.fam-btn:hover { border-color: var(--accent); background: var(--accent-soft); }
   .kpi { padding: 10px 14px; min-height: 78px; }
   .kpi dd { font-size: 24px; line-height: 30px; }
   .subnav { margin: 0 calc(-1 * var(--page-pad)); padding: 0 var(--page-pad); }
-  .tabs { gap: 20px; }
+  .subnav { flex-wrap: wrap; row-gap: 0; }
+  .tabs { gap: 20px; flex-basis: 100%; }
+  .stack-tools { padding-block: 0 8px; flex-wrap: wrap; }
   .filters { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 10px; }
   .f-group { flex-wrap: wrap; }
   .f-group { min-width: 0; }

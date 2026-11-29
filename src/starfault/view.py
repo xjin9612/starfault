@@ -10,6 +10,7 @@ from starfault.kev import KevEntry
 from starfault.records import CveRecord, Cvss, first_sentence
 from starfault.state import KevState, State, Watch
 from starfault.track import local_date
+from starfault.watchlist import kev_pairs, record_pairs
 
 # 關注 CVE 頁收錄最後一個事件在幾天內的 CVE。
 LIST_DAYS = 90
@@ -54,6 +55,14 @@ class Entry:
 
     def record_vendor_product(self) -> tuple[str, str]:
         return self.record.vendor_product() if self.record else ("", "")
+
+    def products(self) -> list[tuple[str, str]]:
+        """vendor、product 以外，KEV、CNA、CISA ADP 與 CPE 的 (vendor, product)，不重複。"""
+        pairs = kev_pairs(self.kev) if self.kev else []
+        if self.record:
+            pairs += record_pairs(self.record)
+        shown = (self.vendor, self.product)
+        return [p for p in dict.fromkeys(pairs) if any(p) and p != shown]
 
     @property
     def cvss(self) -> Cvss | None:

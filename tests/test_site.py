@@ -48,7 +48,11 @@ KEV_NEW = kev_item("CVE-2026-93004", added="2026-11-25", due="2026-11-28")
 def _build(run: Run, fake: FakeSources, workdir: Path) -> Path:
     fake.kev = kev_feed([KEV_OLD], "2026.11.24")
     fake.records["CVE-2026-93004"] = cve(
-        "CVE-2026-93004", published="2026-11-20T00:00:00Z", score=8.1
+        "CVE-2026-93004",
+        published="2026-11-20T00:00:00Z",
+        score=8.1,
+        cpes=["cpe:2.3:a:quarrel:harbor_gateway:*:*:*:*:*:*:*:*"],
+        adp_affected=[{"vendor": "Halden Networks", "product": "EdgeGate VPN"}],
     )
     fake.eod[date(2026, 11, 24)] = []
     for r in (CRIT, HOT, PLAIN):
@@ -137,12 +141,16 @@ def test_cves_items(site: Path) -> None:
     }
     # 發布日早於開始收集的日子，不在 EPSS 規則的候選裡。
     assert kev["reasons"] == ["kev"]
+    # vendor、product 取自 KEV；其他來源的組合列在 products，重複的只列一次。
+    assert (kev["vendor"], kev["product"]) == ("Halden Networks", "EdgeGate VPN")
+    assert kev["products"] == [["Quarrel Labs", "Harbor SSO"], ["quarrel", "harbor_gateway"]]
 
 
 def test_kev_items_newest_first(site: Path) -> None:
     items = _load(site, "kev")["items"]
     assert [i["id"] for i in items] == ["CVE-2026-93004", "CVE-2020-0001"]
-    assert set(items[0]) == {
+    # 只有 KEV 目錄的那一組時沒有 products。
+    assert set(items[1]) == {
         "id",
         "title",
         "vendor",
@@ -155,6 +163,7 @@ def test_kev_items_newest_first(site: Path) -> None:
         "triage",
     }
     assert items[1]["ransomware"] is True and items[1]["triage"] is False
+    assert items[0]["products"] == [["Quarrel Labs", "Harbor SSO"], ["quarrel", "harbor_gateway"]]
 
 
 def test_detail_files(site: Path) -> None:

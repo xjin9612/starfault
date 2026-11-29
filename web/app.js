@@ -83,6 +83,7 @@ const ICON = {
   bolt: '<svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>',
   auto: '<svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor" stroke="none"/></svg>',
   light: '<svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
+  gear: '<svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>',
   dark: '<svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a7 7 0 0 0 11 11z"/></svg>'
 };
 
@@ -121,18 +122,66 @@ function dueHtml(due) {
 
 /* ===== CVE 列 ===== */
 // KEV 清單的項目攤平成和 cves.json 一樣的形狀
-const fromKev = k => ({ id: k.id, title: k.title, title_tr: k.title_tr, vendor: k.vendor, product: k.product, cvss: k.cvss, epss: k.epss,
+const fromKev = k => ({ id: k.id, title: k.title, title_tr: k.title_tr, vendor: k.vendor, product: k.product, products: k.products, cvss: k.cvss, epss: k.epss,
   kev: { added: k.added, due: k.due, ransomware: k.ransomware, triage: k.triage } });
 // 最新事件日：發布、列入 KEV、EPSS 跨過門檻，取最晚的
 const lastEvent = r => [r.published, r.kev?.added, r.epss_cross].filter(Boolean).sort().pop() || '';
 
+/* ===== 我的技術棧 =====
+ * 清單與開關只存在這個瀏覽器的 localStorage，不寫進網址、不送出。
+ * 比對規則同 src/starfault/watchlist.py：小寫、標點與底線當成空白後切詞，以完整詞比對；
+ * 「廠商: 產品」限定廠商。測試案例在 tests/fixtures/stack_match.json，兩邊共用。 */
+const STACK_KEY = 'starfault-stack', STACK_ONLY_KEY = 'starfault-stack-only';
+const words = s => String(s ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim().split(' ').filter(Boolean);
+const hasWords = (ws, term) => ws.some((_, i) => term.every((w, j) => ws[i + j] === w));
+function parseStack(text) {
+  return String(text).split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('#')).map(label => {
+    const m = label.match(/^([^:：]*)[:：](.*)$/);
+    const term = words(m ? m[2] : label), vendor = m ? words(m[1]) : [];
+    return { label, term, vendor, bad: !term.length };
+  });
+}
+const pairWords = new WeakMap();
+function stackMatch(rule, r) {
+  let pw = pairWords.get(r);
+  if (!pw) pairWords.set(r, pw = [[r.vendor, r.product], ...(r.products || [])].map(([v, p]) => [words(v), words(p)]));
+  return pw.some(([v, p]) => hasWords(p, rule.term) && (!rule.vendor.length || hasWords(v, rule.vendor)));
+}
+let stackText = '', stackOnly = false;
+try { stackText = localStorage.getItem(STACK_KEY) || ''; stackOnly = localStorage.getItem(STACK_ONLY_KEY) === '1'; } catch (e) {}
+let stackRules = parseStack(stackText).filter(x => !x.bad);
+const stackOn = () => stackOnly && stackRules.length > 0;
+const stackHits = r => stackRules.filter(rule => stackMatch(rule, r)).map(rule => rule.label);
+function saveStack(text, only) {
+  stackText = text;
+  stackRules = parseStack(text).filter(x => !x.bad);
+  stackOnly = only && stackRules.length > 0;
+  try {
+    text.trim() ? localStorage.setItem(STACK_KEY, text) : localStorage.removeItem(STACK_KEY);
+    stackOnly ? localStorage.setItem(STACK_ONLY_KEY, '1') : localStorage.removeItem(STACK_ONLY_KEY);
+  } catch (e) {}
+}
+function stackChipHtml(r) {
+  const hits = stackRules.length ? stackHits(r) : [];
+  return hits.length ? `<span class="flag stack"><span class="sr">${esc(t('stack.hit'))}</span>${esc(hits.join(sep()))}</span>` : '';
+}
+function renderStackTools(route) {
+  const scope = stackRules.length && ['today', 'cves', 'kev'].includes(route.name)
+    ? `<div class="seg" role="group" aria-label="${t('stack.scope')}">${['all', 'mine'].map(v =>
+      `<button type="button" data-stack-scope="${v}" aria-pressed="${(v === 'mine') === stackOn()}">${t('stack.scope.' + v)}</button>`).join('')}</div>`
+    : '';
+  const cur = route.name === 'stack' ? ' aria-current="page"' : '';
+  $('#stackTools').innerHTML = `${scope}<a class="btn stack-edit" href="#/stack"${cur}>${ICON.gear}<span>${t(stackRules.length ? 'stack.editBtn' : 'stack.setupBtn')}</span></a>`;
+}
+const stackEmptyHtml = () => emptyHtml('filter', t('stack.emptyTitle'), t('stack.emptyText'), `<button type="button" class="btn" data-stack-off>${t('stack.showAll')}</button>`);
+
 function rowHtml(r, focus = 'all') {
-  const meta = [];
+  const meta = [], chip = stackChipHtml(r);
   if (r.published && focus !== 'kev') meta.push(esc(t('row.published', { date: r.published })));
   if (r.kev) { meta.push(esc(t('row.kevAdded', { date: r.kev.added }))); meta.push(dueHtml(r.kev.due)); }
   if (r.epss_cross && focus !== 'kev') meta.push(esc(t('row.epssCross', { date: r.epss_cross, th: pctText(META.thresholds.epss) })));
   return `<li><article class="row">
-    <div class="r-top">${sevHtml(r.cvss)}${epssHtml(r.epss)}${r.kev ? `<span class="r-flags">${flagsHtml(r)}</span>` : ''}</div>
+    <div class="r-top">${sevHtml(r.cvss)}${epssHtml(r.epss)}${r.kev || chip ? `<span class="r-flags">${flagsHtml(r)}${chip}</span>` : ''}</div>
     <h3 class="r-title"><a href="${cveHref(r.id)}">${titleHtml(r)}</a></h3>
     <div class="r-sub"><span class="cve-id">${esc(r.id)}</span><span>${esc(r.vendor)} · ${esc(r.product)}</span></div>
     ${meta.length ? `<div class="r-meta">${meta.map(m => `<span>${m}</span>`).join('')}</div>` : ''}
@@ -188,7 +237,7 @@ function parseRoute(hash = location.hash) {
     let id; try { id = decodeURIComponent(path.slice(4)); } catch (e) { id = path.slice(4); }
     return { name: 'cve', id, hash };
   }
-  if (path === 'rules') return { name: 'rules', hash };
+  if (path === 'rules' || path === 'stack') return { name: path, hash };
   if (FILTERS[path]) {
     const r = { name: path, hash };
     for (const [k, vals] of Object.entries(FILTERS[path])) r[k] = vals.includes(q.get(k)) ? q.get(k) : vals[0];
@@ -221,6 +270,7 @@ function renderHeader(meta) {
   $('#hdrInfo').innerHTML = esc(t('hdr.info', { time: '\u0000' })).replace('\u0000', `<time datetime="${esc(meta.generated_at)}">${esc(time)}</time>`);
 }
 function renderTabs(route, meta) {
+  renderStackTools(route);
   const cur = route.name === 'cve' ? null : route.name;
   const badge = { cves: meta ? META_COUNTS.cves : 0, kev: meta ? META_COUNTS.kev : 0 };
   $('#tabs').innerHTML = ['today', 'cves', 'kev', 'rules'].map(k => {
@@ -288,7 +338,7 @@ async function viewToday(route, meta, cves, kevAll) {
   const daily = await getData('daily');
   const kpis = kpisHtml(meta, countsFor(cves, kevAll, daily));
   const head = `<div class="view-head"><h2 tabindex="-1">${t('today.title')}</h2><p>${esc(t('today.desc', { date: TODAY }))}</p></div>`;
-  if (!cves.length && !daily.days.length) return staleHtml(meta) + head + kpis + emptyHtml('quiet', t('empty.zero'), t('empty.zeroText'));
+  if (!cves.length && !daily.days.length && !stackOn()) return staleHtml(meta) + head + kpis + emptyHtml('quiet', t('empty.zero'), t('empty.zeroText'));
   return staleHtml(meta) + head + kpis + chartPanelHtml(daily.days) + `<div class="sections">
       ${sectionHtml('kev', kev, '#/kev?range=7', 'kev')}
       ${sectionHtml('epss', epss, '#/cves?reason=epss&range=7', 'all')}
@@ -396,7 +446,7 @@ function filtersHtml(route, keys) {
   return `<div class="filters" id="filters">${keys.map(k => segHtml(route, k)).join('')}${cond}<div class="f-right">${segHtml(route, 'sort')}</div></div>`;
 }
 function summaryHtml(route, n) {
-  const cond = listConditions(route);
+  const cond = stackOn() ? [t('stack.cond'), ...listConditions(route)] : listConditions(route);
   return `<p class="summary-line">${esc(t('summary', { cond: cond.length ? cond.join(sep()) + sep() : '', n: fmt(n) }))}</p>`;
 }
 function moreListHtml(route, items, focus, label) {
@@ -443,7 +493,7 @@ function watchMore(more) {
 
 async function viewCves(route, meta, cves) {
   const head = `<div class="view-head"><h2 tabindex="-1">${t('cves.title')}</h2><p>${esc(t('cves.desc', { th: pctText(meta.thresholds.epss), cvss: meta.thresholds.cvss.toFixed(1) }))}</p></div>`;
-  if (!cves.length) return head + emptyHtml('quiet', t('empty.zero'), t('empty.zeroText'));
+  if (!cves.length) return head + (stackOn() ? stackEmptyHtml() : emptyHtml('quiet', t('empty.zero'), t('empty.zeroText')));
   // 近 7 天依篩選的原因看對應的日期：今日頁的清單與這裡的筆數一致
   const since = route.range === '7' ? addDays(TODAY, -(RECENT_DAYS - 1)) : '';
   const when = r => ({ kev: r.kev?.added, epss: r.epss_cross, critical: r.published }[route.reason] ?? lastEvent(r)) || '';
@@ -458,7 +508,7 @@ async function viewCves(route, meta, cves) {
 }
 async function viewKev(route, meta, cves, kev) {
   const head = `<div class="view-head"><h2 tabindex="-1">${t('kev.title')}</h2><p>${esc(t(meta.sources.kev.version ? 'kev.desc' : 'kev.descNoVersion', { n: fmt(meta.sources.kev.count), v: meta.sources.kev.version }))}</p></div>`;
-  if (!kev.length) return head + emptyHtml('quiet', t('empty.zero'), t('empty.zeroText'));
+  if (!kev.length) return head + (stackOn() ? stackEmptyHtml() : emptyHtml('quiet', t('empty.zero'), t('empty.zeroText')));
   const since = route.range === 'all' ? '' : addDays(TODAY, -(+route.range - 1));
   let list = kev.filter(k => k.added >= since && (route.flag === 'all' || (route.flag === 'ransomware' ? k.ransomware : k.triage))).map(fromKev);
   if (route.sort === 'due') {
@@ -536,7 +586,7 @@ async function viewCve(route, meta, cves, kev) {
         <div class="cve-id">${esc(id)}</div>
         <h2 tabindex="-1">${titleHtml(r)}</h2>
         <p class="d-sub">${esc(r.vendor)} · ${esc(r.product)}${r.published ? sep() + esc(t('row.published', { date: r.published })) : ''}</p>
-        <div class="d-badges">${sevHtml(r.cvss)}${flagsHtml(r)}</div>
+        <div class="d-badges">${sevHtml(r.cvss)}${flagsHtml(r)}${stackChipHtml(r)}</div>
         ${kevBox}
       </header>
       <aside class="d-side">${cvssPanel}${epssPanel}${links}</aside>
@@ -546,6 +596,130 @@ async function viewCve(route, meta, cves, kev) {
       </div>
     </div></div>`;
 }
+
+/* =====================================================================
+ * 頁面：我的技術棧
+ * ===================================================================== */
+const STACK_PICKS = 12;  // 挑選清單最多幾項
+let stackPool = [];
+async function viewStack(route, meta, cves, kev) {
+  const seen = new Map();
+  for (const r of [...cves, ...kev]) if (!seen.has(r.id)) seen.set(r.id, r);
+  stackPool = [...seen.values()];
+  stackProducts = null;
+  return `<div class="view-head"><h2 tabindex="-1">${t('stack.title')}</h2></div>
+    <div class="stack-page">
+      <p>${esc(t('stack.desc'))}</p>
+      <label class="f-label" for="stackFind">${t('stack.pick')}</label>
+      <div class="stack-find">
+        <input id="stackFind" type="search" autocomplete="off" spellcheck="false" placeholder="${esc(t('stack.pickPlaceholder'))}" aria-describedby="stackPickHint"
+          role="combobox" aria-expanded="false" aria-controls="stackList" aria-autocomplete="list">
+        <div class="dropdown" id="stackPanel" hidden><ul class="dd-list" id="stackList" role="listbox" aria-label="${esc(t('stack.pick'))}"></ul><div id="stackFoot"></div></div>
+      </div>
+      <p class="muted" id="stackPickHint">${esc(t('stack.pickHint'))}</p>
+      <label class="f-label" for="stackText">${t('stack.label')}</label>
+      <textarea id="stackText" rows="8" spellcheck="false" autocomplete="off" placeholder="${esc(t('stack.placeholder'))}" aria-describedby="stackHelp stackPrivacy">${esc(stackText)}</textarea>
+      <p class="muted" id="stackHelp">${esc(t('stack.help'))}</p>
+      <p class="muted" id="stackPrivacy">${esc(t('stack.privacy'))}</p>
+      <div class="stack-actions"><button type="button" class="btn" data-stack-save>${t('stack.save')}</button><button type="button" class="btn" data-stack-clear>${t('stack.clear')}</button><span class="muted" id="stackStatus" role="status"></span></div>
+      <section aria-labelledby="stackPrevT"><h3 id="stackPrevT">${t('stack.preview')}</h3><div id="stackPreview">${stackPreviewHtml(stackText)}</div></section>
+      <p class="muted">${esc(t('stack.scope'))}</p>
+    </div>`;
+}
+// 網站資料裡的 (廠商, 產品) 與各有幾筆 CVE，給挑選清單用
+let stackProducts = null;
+function stackProductList() {
+  if (stackProducts) return stackProducts;
+  const m = new Map();
+  for (const r of stackPool) {
+    for (const [v, p] of [[r.vendor, r.product], ...(r.products || [])]) {
+      if (!words(p).length || /^n\/?a$/i.test(p.trim())) continue;
+      const key = words(v).join(' ') + '\u0000' + words(p).join(' ');
+      const e = m.get(key) || m.set(key, { v, p, ids: new Set() }).get(key);
+      e.ids.add(r.id);
+    }
+  }
+  return (stackProducts = [...m.values()].map(e => ({ v: e.v, p: e.p, n: e.ids.size, line: e.v ? `${e.v}: ${e.p}` : e.p }))
+    .sort((a, b) => b.n - a.n || a.p.localeCompare(b.p)));
+}
+// 下拉選單：做法同頁首搜尋，↑↓ 移動、Enter 加入、Esc 關閉；已在清單的項目標為已加入、不能再選
+let stackPicks = [], stackActive = -1;
+function openStackPicks() {
+  const q = words($('#stackFind').value);
+  const have = new Set(parseStack($('#stackText').value).map(x => x.label.toLowerCase()));
+  stackPicks = stackProductList().filter(e => !q.length || q.every(w => words(e.v + ' ' + e.p).some(x => x.startsWith(w)))).slice(0, STACK_PICKS)
+    .map(e => ({ ...e, added: have.has(e.line.toLowerCase()) }));
+  if (!(stackPicks[stackActive] && !stackPicks[stackActive].added)) stackActive = stackPicks.findIndex(e => !e.added);
+  $('#stackList').innerHTML = stackPicks.map((e, i) => `<li class="dd-item" role="option" id="sopt${i}" aria-selected="${i === stackActive}"${e.added ? ' aria-disabled="true"' : ''}>
+      <span class="dd-name">${e.v ? `<span class="muted">${esc(e.v)} · </span>` : ''}${esc(e.p)}</span><span class="muted">${esc(e.added ? t('stack.picked') : t('stack.hits', { n: fmt(e.n) }))}</span></li>`).join('');
+  $('#stackFoot').innerHTML = stackPicks.length ? '' : `<div class="dd-empty">${esc(t('stack.pickNone'))}</div>`;
+  $('#stackPanel').hidden = false;
+  $('#stackFind').setAttribute('aria-expanded', 'true');
+  syncStackActive();
+}
+function closeStackPicks() {
+  const panel = $('#stackPanel');
+  if (!panel) return;
+  panel.hidden = true; stackActive = -1;
+  $('#stackFind').setAttribute('aria-expanded', 'false');
+  $('#stackFind').removeAttribute('aria-activedescendant');
+}
+function syncStackActive() {
+  $('#stackList').querySelectorAll('.dd-item').forEach((li, i) => li.setAttribute('aria-selected', i === stackActive));
+  if (stackActive >= 0) { $('#stackFind').setAttribute('aria-activedescendant', 'sopt' + stackActive); $('#sopt' + stackActive).scrollIntoView({ block: 'nearest' }); }
+  else $('#stackFind').removeAttribute('aria-activedescendant');
+}
+function moveStackActive(d) {
+  const n = stackPicks.length;
+  for (let i = 1; i <= n; i++) {
+    const j = ((stackActive < 0 ? (d > 0 ? -1 : 0) : stackActive) + d * i + n) % n;
+    if (!stackPicks[j].added) { stackActive = j; break; }
+  }
+  syncStackActive();
+}
+function addStackPick(i) {
+  const e = stackPicks[i];
+  if (!e || e.added) return;
+  const ta = $('#stackText');
+  ta.value = ta.value.replace(/\s*$/, '') + (ta.value.trim() ? '\n' : '') + e.line + '\n';
+  $('#stackFind').value = '';
+  updateStackEditor();
+  openStackPicks();
+  $('#live').textContent = t('stack.addedLive', { line: e.line });
+}
+document.addEventListener('keydown', e => {
+  if (e.target.id !== 'stackFind') return;
+  const open = !$('#stackPanel').hidden;
+  if (e.key === 'ArrowDown') { open ? moveStackActive(1) : openStackPicks(); e.preventDefault(); }
+  else if (e.key === 'ArrowUp' && open) { moveStackActive(-1); e.preventDefault(); }
+  else if (e.key === 'Enter' && open && stackActive >= 0) { addStackPick(stackActive); e.preventDefault(); }
+  else if (e.key === 'Escape' && open) { closeStackPicks(); e.preventDefault(); }
+});
+document.addEventListener('focusin', e => { if (e.target.id === 'stackFind') openStackPicks(); });
+document.addEventListener('focusout', e => { if (e.target.id === 'stackFind') closeStackPicks(); });
+document.addEventListener('mousedown', e => {
+  const li = e.target.closest('#stackList .dd-item');
+  if (li) { e.preventDefault(); addStackPick([...li.parentNode.children].indexOf(li)); }
+  else if (!e.target.closest('.stack-find')) closeStackPicks();
+});
+function stackPreviewHtml(text) {
+  const rules = parseStack(text);
+  if (!rules.length) return `<p class="muted">${t('stack.previewEmpty')}</p>`;
+  return `<div class="tbl-wrap"><table class="tbl left"><thead><tr><th scope="col">${t('stack.colLine')}</th><th scope="col">${t('stack.colHits')}</th></tr></thead><tbody>${rules.map(rule =>
+    `<tr><td>${esc(rule.label)}</td><td>${rule.bad ? `<span class="st-bad">${t('stack.bad')}</span>` : esc(t('stack.hits', { n: fmt(stackPool.filter(r => stackMatch(rule, r)).length) }))}</td></tr>`).join('')}</tbody></table></div>`;
+}
+let stackInputTimer = 0;
+function updateStackEditor() {
+  const text = $('#stackText').value;
+  $('#stackPreview').innerHTML = stackPreviewHtml(text);
+  $('#stackStatus').textContent = text === stackText ? '' : t('stack.unsaved');
+}
+document.addEventListener('input', e => {
+  if (e.target.id === 'stackFind') { stackActive = -1; openStackPicks(); return; }
+  if (e.target.id !== 'stackText') return;
+  clearTimeout(stackInputTimer);
+  stackInputTimer = setTimeout(updateStackEditor, 150);
+});
 
 /* =====================================================================
  * 頁面：規則
@@ -599,10 +773,13 @@ async function render(mode = 'update') {
     if (token !== renderToken) return;
     META = meta;
     setToday(meta.timezone);
-    META_COUNTS.cves = cves.items.length;
-    META_COUNTS.kev = countsFor([], kev.items, null).kev_7d;
-    const fn = { today: viewToday, cves: viewCves, kev: viewKev, cve: viewCve, rules: viewRules }[route.name];
-    const html = await fn(route, meta, cves.items, kev.items);
+    // 只看我的技術棧：今日、清單與分頁徽章只算命中的項目；詳細頁與設定頁用全部資料
+    const mine = stackOn() ? { cves: cves.items.filter(r => stackHits(r).length), kev: kev.items.filter(k => stackHits(k).length) } : { cves: cves.items, kev: kev.items };
+    META_COUNTS.cves = mine.cves.length;
+    META_COUNTS.kev = countsFor([], mine.kev, null).kev_7d;
+    const fn = { today: viewToday, cves: viewCves, kev: viewKev, cve: viewCve, rules: viewRules, stack: viewStack }[route.name];
+    const all = route.name === 'cve' || route.name === 'stack';
+    const html = await fn(route, meta, all ? cves.items : mine.cves, all ? kev.items : mine.kev);
     if (token !== renderToken) return;
     clearTimeout(skTimer);
     renderHeader(meta);
@@ -730,6 +907,21 @@ document.addEventListener('click', e => {
     $('#chart')?.focus();
   } else if (b.hasAttribute('data-retry')) {
     render('update');
+  } else if (b.dataset.stackScope || b.hasAttribute('data-stack-off')) {
+    const v = b.dataset.stackScope || 'all';
+    saveStack(stackText, v === 'mine');
+    delete entry().shown;
+    $('#live').textContent = t(stackOn() ? 'stack.liveOn' : 'stack.liveOff');
+    render('update').then(() => $(b.dataset.stackScope ? `[data-stack-scope="${v}"]` : '#view h2')?.focus({ preventScroll: true }));
+  } else if (b.hasAttribute('data-stack-save')) {
+    const had = stackRules.length > 0;
+    saveStack($('#stackText').value, had ? stackOnly : true);
+    $('#stackStatus').textContent = t('stack.saved');
+  } else if (b.hasAttribute('data-stack-clear')) {
+    $('#stackText').value = '';
+    saveStack('', false);
+    updateStackEditor();
+    $('#stackStatus').textContent = t('stack.cleared');
   }
 });
 

@@ -16,7 +16,8 @@ starfault is a daily CVE dashboard. It tracks exploited vulnerabilities (CISA KE
 - **New KEV entries, right away**: CISA KEV is checked hourly. Each new CVE gets its own alert with the due date and whether forensic triage is required.
 - **Daily digest**: new CVEs whose EPSS first crosses the threshold, and new CVEs with CVSS ≥ 9 that have no EPSS yet.
 - **Your stack**: when a product on your private list gets a new vulnerability, it goes to the top of the daily digest. The list lives only in a GitHub secret; it never appears on the site, in logs or in the repo.
-- **Website**: Today, watched CVEs, the KEV catalog, CVE detail pages, and the alert rules with threshold calibration. The interface is in Traditional Chinese or English, and CVE titles and descriptions can be translated into the language set in `translation.target`.
+- **My stack on the site**: each visitor can list the products they use on the site. Matching CVEs are marked, and switching the tab bar from "All" to "My stack" hides the rest on Today, Watched CVEs and KEV. The list stays in that browser's localStorage and is separate from the secret used for Telegram.
+- **Website**: Today, watched CVEs, the KEV catalog, CVE detail pages, and an About the data page with data sources and threshold calibration. The interface is in Traditional Chinese or English, and CVE titles and descriptions can be translated into the language set in `translation.target`.
 - Everything runs on GitHub Actions. State is stored as JSON in the repo; no server or database is needed.
 
 ![Today page](docs/screenshots/en/today.png)
