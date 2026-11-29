@@ -1,0 +1,30 @@
+{
+  "baseline": [],
+  "date": "2026-11-30",
+  "new": [
+    ["CVE-2015-20131",7.1,"high",null],
+    ["CVE-2017-20292",9.3,"critical",null],
+    ["CVE-2026-138285",8.7,"high",null],
+    ["CVE-2026-138286",10.0,"critical",null],
+    ["CVE-2026-138287",10.0,"critical",null],
+    ["CVE-2026-138288",10.0,"critical",null],
+    ["CVE-2026-138289",9.4,"critical",null],
+    ["CVE-2026-138290",10.0,"critical",null],
+    ["CVE-2026-138291",4.8,"medium",null],
+    ["CVE-2026-138292",4.6,"medium",null],
+    ["CVE-2026-138297",5.3,"medium",null],
+    ["CVE-2026-138298",4.8,"medium",null],
+    ["CVE-2026-138304",6.9,"medium",null],
+    ["CVE-2026-138305",4.8,"medium",null],
+    ["CVE-2026-138306",6.9,"medium",null],
+    ["CVE-2026-138307",5.3,"medium",null],
+    ["CVE-2026-138308",5.3,"medium",null],
+    ["CVE-2026-138382",7.3,"high",null],
+    ["CVE-2026-138383",2.3,"low",null],
+    ["CVE-2026-138404",6.3,"medium",null],
+    ["CVE-2026-138405",5.0,"medium",null],
+    ["CVE-2026-138406",7.3,"high",null],
+    ["CVE-2026-138408",7.7,"high",null]
+  ],
+  "rescored": []
+}
