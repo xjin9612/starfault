@@ -1012,9 +1012,13 @@ def test_stack_picker_adds_products_from_the_site(open_page: OpenPage, base_url:
     find.click()
     expect(find).to_have_attribute("aria-expanded", "true")
     assert 0 < items.count() <= 12
+    # 第一列加入輸入的關鍵字本身，之後是網站上的產品。
+    find.fill("hypervisor")
+    expect(items.first).to_contain_text("加入「hypervisor」")
     find.fill("sorell hyper")
-    expect(items).to_have_count(1)
-    expect(items.first).to_contain_text(STACK)
+    expect(items).to_have_count(2)
+    expect(items.nth(1)).to_contain_text(STACK)
+    find.press("ArrowDown")
     find.press("Enter")
     expect(pg.locator("#stackText")).to_have_value(f"Sorell: {STACK}\n")
     expect(find).to_have_value("")
@@ -1031,8 +1035,11 @@ def test_stack_picker_adds_products_from_the_site(open_page: OpenPage, base_url:
     pg.click("[data-stack-clear]")
     find.click()
     expect(items.filter(has_text=STACK)).not_to_have_attribute("aria-disabled", "true")
+    # 網站上沒有的產品也能加入關鍵字，之後出現的 CVE 會命中。
     find.fill("zzzz")
     expect(pg.locator("#stackFoot")).to_contain_text("網站上沒有符合的產品")
+    expect(items).to_have_count(1)
+    expect(items.first).to_contain_text("0 筆")
 
 
 def test_only_my_stack_filters_and_marks(open_page: OpenPage, base_url: str) -> None:

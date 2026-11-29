@@ -662,10 +662,15 @@ function openStackPicks() {
   const have = new Set(parseStack($('#stackText').value).map(x => x.label.toLowerCase()));
   stackPicks = stackProductList().filter(e => !q.length || q.every(w => words(e.v + ' ' + e.p).some(x => x.startsWith(w)))).slice(0, STACK_PICKS)
     .map(e => ({ ...e, added: have.has(e.line.toLowerCase()) }));
+  // 第一列是輸入的關鍵字本身：比對名稱含這些詞的所有產品，不限廠商
+  const raw = $('#stackFind').value.trim();
+  const rule = raw && parseStack(raw)[0];
+  if (rule && !rule.bad) stackPicks.unshift({ line: raw, free: true, n: stackPool.filter(r => stackMatch(rule, r)).length, added: have.has(raw.toLowerCase()) });
   if (!(stackPicks[stackActive] && !stackPicks[stackActive].added)) stackActive = stackPicks.findIndex(e => !e.added);
   $('#stackList').innerHTML = stackPicks.map((e, i) => `<li class="dd-item" role="option" id="sopt${i}" aria-selected="${i === stackActive}"${e.added ? ' aria-disabled="true"' : ''}>
-      <span class="dd-name">${e.v ? `<span class="muted">${esc(e.v)} · </span>` : ''}${esc(e.p)}</span><span class="muted">${esc(e.added ? t('stack.picked') : t('stack.hits', { n: fmt(e.n) }))}</span></li>`).join('');
-  $('#stackFoot').innerHTML = stackPicks.length ? '' : `<div class="dd-empty">${esc(t('stack.pickNone'))}</div>`;
+      <span class="dd-name">${e.free ? esc(t('stack.pickFree', { q: e.line })) : `${e.v ? `<span class="muted">${esc(e.v)} · </span>` : ''}${esc(e.p)}`}</span><span class="muted">${esc(e.added ? t('stack.picked') : t('stack.hits', { n: fmt(e.n) }))}</span>
+      ${e.free ? `<span class="dd-repo">${esc(t('stack.pickFreeHint'))}</span>` : ''}</li>`).join('');
+  $('#stackFoot').innerHTML = stackPicks.some(e => !e.free) ? '' : `<div class="dd-empty">${esc(t('stack.pickNone'))}</div>`;
   $('#stackPanel').hidden = false;
   $('#stackFind').setAttribute('aria-expanded', 'true');
   syncStackActive();
