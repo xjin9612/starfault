@@ -4,7 +4,7 @@
 HTTP server，以 Playwright 截取今日頁與 CVE 詳細頁。瀏覽器時鐘固定在 fixture 的 NOW，
 截圖不會出現來源停更的提示。
 
-    uv run python scripts/screenshot.py [--out docs/screenshots]
+    uv run python -m scripts.screenshot [--out docs/screenshots]
 """
 
 from __future__ import annotations
