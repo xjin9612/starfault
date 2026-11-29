@@ -29,7 +29,7 @@ starfault is a daily CVE dashboard. It tracks exploited vulnerabilities (CISA KE
 - **Cost**: public repositories use GitHub's standard runners for free ([GitHub Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions)). The hourly workflow runs 24 times a day.
 - **Coverage**: the site only lists CVEs that match an alert rule (KEV, rising EPSS, critical). Look up other CVEs on [CVE.org](https://www.cve.org) or [NVD](https://nvd.nist.gov).
 - **Alert timing**: GitHub Actions delays scheduled runs under load, and drops some when the load is high enough ([GitHub Docs](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)). A KEV alert can arrive tens of minutes to a few hours late.
-- **Thresholds are provisional**: the `thresholds` values should be calibrated with a week of real data. The "Threshold calibration" table on the Rules page shows how many alerts each threshold would send per day.
+- **Thresholds are provisional**: the `thresholds` values should be calibrated with a week of real data. The "Threshold calibration" table on the About the data page (open it from the update time in the header) shows how many alerts each threshold would send per day.
 - **The Telegram group must be private**: the "Your stack" section of the daily digest reveals your stack. Do not give the group a public username, and keep the invite link private.
 - **Gemini free tier**: Google uses content sent to its free services to improve its products, and human reviewers may read it ([Gemini API terms](https://aistudio.google.com/docs/terms)). starfault only sends the public titles and descriptions of CVEs listed on the site, never the stack list.
 

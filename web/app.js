@@ -237,7 +237,7 @@ function parseRoute(hash = location.hash) {
     let id; try { id = decodeURIComponent(path.slice(4)); } catch (e) { id = path.slice(4); }
     return { name: 'cve', id, hash };
   }
-  if (path === 'rules' || path === 'stack') return { name: path, hash };
+  if (path === 'about' || path === 'stack') return { name: path, hash };
   if (FILTERS[path]) {
     const r = { name: path, hash };
     for (const [k, vals] of Object.entries(FILTERS[path])) r[k] = vals.includes(q.get(k)) ? q.get(k) : vals[0];
@@ -267,13 +267,13 @@ function routeLabel(r) {
  * ===================================================================== */
 function renderHeader(meta) {
   const time = fmtTime(meta.generated_at, meta.timezone);
-  $('#hdrInfo').innerHTML = esc(t('hdr.info', { time: '\u0000' })).replace('\u0000', `<time datetime="${esc(meta.generated_at)}">${esc(time)}</time>`);
+  $('#hdrInfo').innerHTML = `<a href="#/about">${esc(t('hdr.info', { time: '\u0000' })).replace('\u0000', `<time datetime="${esc(meta.generated_at)}">${esc(time)}</time>`)}</a>`;
 }
 function renderTabs(route, meta) {
   renderStackTools(route);
   const cur = route.name === 'cve' ? null : route.name;
   const badge = { cves: meta ? META_COUNTS.cves : 0, kev: meta ? META_COUNTS.kev : 0 };
-  $('#tabs').innerHTML = ['today', 'cves', 'kev', 'rules'].map(k => {
+  $('#tabs').innerHTML = ['today', 'cves', 'kev'].map(k => {
     const b = badge[k] ? `<span class="badge" aria-hidden="true">${fmt(badge[k])}</span><span class="sr">${esc(t('tab.badge.' + k, { n: badge[k] }))}</span>` : '';
     return `<a class="tab" href="${k === 'today' ? '#/' : '#/' + k}"${k === cur ? ' aria-current="page"' : ''}>${t('route.' + k)}${b}</a>`;
   }).join('');
@@ -295,7 +295,7 @@ function staleSources(meta) {
 function staleHtml(meta) {
   const s = staleSources(meta);
   if (!s.length) return '';
-  return `<div class="notice" role="note">${ICON.warn}<p>${s.map(x => esc(t('stale.' + x.key + (x.never ? 'Never' : ''), { at: x.at }))).join(' ')}${esc(t('stale.tail'))}</p></div>`;
+  return `<div class="notice" role="note">${ICON.warn}<p>${s.map(x => esc(t('stale.' + x.key + (x.never ? 'Never' : ''), { at: x.at }))).join(' ')} <a href="#/about">${esc(t('stale.more'))}</a></p></div>`;
 }
 
 /* =====================================================================
@@ -722,30 +722,29 @@ document.addEventListener('input', e => {
 });
 
 /* =====================================================================
- * 頁面：規則
+ * 頁面：關於資料（不在分頁列；入口是頁首的更新時間與停更提醒）
  * ===================================================================== */
-async function viewRules(route, meta) {
+async function viewAbout(route, meta) {
   const stats = await getData('stats');
   const th = meta.thresholds;
-  const vars = { th: pctText(th.epss), cvss: th.cvss.toFixed(1), days: th.epss_window_days, stack: th.stack_cvss.toFixed(1) };
   const calibrating = TODAY <= th.calibrating_until;
-  const rules = ['kev', 'epss', 'critical', 'stack'].map(k => `<li class="rule"><h4>${k === 'kev' ? ICON.bolt : ''}${esc(t(`rule.${k}`, vars))}</h4><p>${esc(t(`rule.${k}.text`, vars))}</p><p class="when">${esc(t(`rule.${k}.when`, vars))}</p></li>`).join('');
   const epssRows = stats.epss.map(x => `<tr class="${x.t === th.epss ? 'cur' : ''}"><td>EPSS ≥ ${esc(pctText(x.t))}${x.t === th.epss ? esc(t('cal.current')) : ''}</td><td>${x.per_day.toFixed(1)}</td></tr>`).join('');
   const cvssRows = stats.cvss.map(x => `<tr class="${x.t === th.cvss ? 'cur' : ''}"><td>CVSS ≥ ${x.t.toFixed(1)}${x.t === th.cvss ? esc(t('cal.current')) : ''}</td><td>${x.per_day.toFixed(1)}</td></tr>`).join('');
   const stale = new Set(staleSources(meta).map(s => s.key));
   const src = meta.sources;
   const srcRow = (k, at) => `<tr><td>${t('srcname.' + k)}</td><td>${t('freq.' + k)}</td><td class="mono">${esc(at)}</td><td class="${stale.has(k) ? 'st-bad' : 'st-ok'}">${stale.has(k) ? t('status.stale') : t('status.ok')}</td></tr>`;
-  return `<div class="view-head"><h2 tabindex="-1">${t('rules.title')}</h2><p>${t('rules.desc')}</p></div>
-    <ul class="rule-cards">${rules}</ul>
-    <section class="r-sec" aria-labelledby="calT"><h3 id="calT">${t('cal.title')}</h3>
-      <p>${esc(t(calibrating ? 'cal.descOn' : 'cal.descOff', { from: stats.window.from, to: stats.window.to, n: fmt(stats.window.new_cves), until: th.calibrating_until }))}</p>
-      <div class="tbl-wrap"><table class="tbl"><thead><tr><th scope="col">${t('cal.rule')}</th><th scope="col">${t('cal.perDay')}</th></tr></thead>
-      <tbody>${epssRows}${cvssRows}<tr><td>${t('cal.kev')}</td><td>${stats.kev_per_day.toFixed(1)}</td></tr></tbody></table></div></section>
+  return `<div class="view-head"><h2 tabindex="-1">${t('about.title')}</h2></div>
     <section class="r-sec" aria-labelledby="srcT"><h3 id="srcT">${t('src.title')}</h3><p>${t('src.desc')}</p>
       <div class="tbl-wrap"><table class="tbl left"><thead><tr><th scope="col">${t('src.name')}</th><th scope="col">${t('src.freq')}</th><th scope="col">${t('src.last')}</th><th scope="col">${t('src.status')}</th></tr></thead>
       <tbody>${srcRow('cve', fmtAt(src.cve.at, meta.timezone))}${srcRow('kev', fmtAt(src.kev.at, meta.timezone) + (src.kev.version ? ' · ' + src.kev.version : ''))}${srcRow('epss', src.epss.date || '—')}</tbody></table></div></section>
+    <section class="r-sec" aria-labelledby="scopeT"><h3 id="scopeT">${t('about.scope')}</h3>
+      <p>${esc(t('about.scopeText', { th: pctText(th.epss), cvss: th.cvss.toFixed(1) }))}</p></section>
     <section class="r-sec" aria-labelledby="crT"><h3 id="crT">${t('credit.title')}</h3><ul class="credits">
-      <li>${t('credit.cve')}</li><li>${t('credit.kev')}</li><li>${t('credit.epss')}</li></ul></section>`;
+      <li>${t('credit.cve')}</li><li>${t('credit.kev')}</li><li>${t('credit.epss')}</li></ul></section>
+    <details class="r-sec cal" id="cal"><summary>${t('cal.title')}</summary>
+      <p>${esc(t(calibrating ? 'cal.descOn' : 'cal.descOff', { from: stats.window.from, to: stats.window.to, n: fmt(stats.window.new_cves), until: th.calibrating_until }))}</p>
+      <div class="tbl-wrap"><table class="tbl"><thead><tr><th scope="col">${t('cal.rule')}</th><th scope="col">${t('cal.perDay')}</th></tr></thead>
+      <tbody>${epssRows}${cvssRows}<tr><td>${t('cal.kev')}</td><td>${stats.kev_per_day.toFixed(1)}</td></tr></tbody></table></div></details>`;
 }
 
 /* =====================================================================
@@ -773,11 +772,11 @@ async function render(mode = 'update') {
     if (token !== renderToken) return;
     META = meta;
     setToday(meta.timezone);
-    // 只看我的技術棧：今日、清單與分頁徽章只算命中的項目；詳細頁與設定頁用全部資料
+    // 範圍是我的技術棧時，今日、清單與分頁徽章只算命中的項目；詳細頁與設定頁用全部資料
     const mine = stackOn() ? { cves: cves.items.filter(r => stackHits(r).length), kev: kev.items.filter(k => stackHits(k).length) } : { cves: cves.items, kev: kev.items };
     META_COUNTS.cves = mine.cves.length;
     META_COUNTS.kev = countsFor([], mine.kev, null).kev_7d;
-    const fn = { today: viewToday, cves: viewCves, kev: viewKev, cve: viewCve, rules: viewRules, stack: viewStack }[route.name];
+    const fn = { today: viewToday, cves: viewCves, kev: viewKev, cve: viewCve, about: viewAbout, stack: viewStack }[route.name];
     const all = route.name === 'cve' || route.name === 'stack';
     const html = await fn(route, meta, all ? cves.items : mine.cves, all ? kev.items : mine.kev);
     if (token !== renderToken) return;

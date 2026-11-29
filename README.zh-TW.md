@@ -29,7 +29,7 @@ starfault 是每日 CVE 儀表板：追蹤已遭利用（CISA KEV）、EPSS 升�
 - **費用**：公開 repo 使用 GitHub 提供的標準 runner 免費（[GitHub Actions 計費](https://docs.github.com/en/billing/concepts/product-billing/github-actions)）。hourly workflow 每天執行 24 次。
 - **收錄範圍**：網站只收錄符合推播規則的 CVE（KEV、EPSS 升溫、Critical）。其他 CVE 請到 [CVE.org](https://www.cve.org) 或 [NVD](https://nvd.nist.gov) 查詢。
 - **推播時間**：GitHub Actions 的排程在負載高時會延後，負載夠高時會丟棄部分執行（[GitHub 文件](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)）。KEV 推播會晚幾十分鐘到數小時。
-- **門檻是暫定值**：`thresholds` 的門檻要用上線後一週的實際資料校準，規則頁的「門檻校準」表列出各門檻每天會推播幾則。
+- **門檻是暫定值**：`thresholds` 的門檻要用上線後一週的實際資料校準，「關於資料」頁的「門檻校準」表列出各門檻每天會推播幾則（從頁首的更新時間進入）。
 - **Telegram 群組必須是私人群組**：每日摘要的「你的技術棧」段落會透露你的技術棧。不要設公開帳號，邀請連結不要外流。
 - **Gemini 免費方案**：Google 會用免費服務收到的內容改進產品，也可能經人工審閱（[Gemini API 條款](https://aistudio.google.com/docs/terms)）。starfault 只送出網站收錄的公開 CVE 標題與描述，不送出技術棧清單。
 

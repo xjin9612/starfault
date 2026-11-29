@@ -71,6 +71,8 @@ button { font: inherit; color: inherit; }
 .hdr :focus-visible { outline-color: var(--brand-ember-200); }
 .hdr-date { font-size: 14px; color: var(--header-muted); padding-left: 16px; border-left: 1px solid var(--header-line); white-space: nowrap; }
 .hdr-date time { font-family: var(--font-mono); }
+.hdr-date a { color: inherit; text-decoration: underline; text-decoration-color: var(--header-line); text-underline-offset: 4px; }
+.hdr-date a:hover { color: var(--header-ink); text-decoration-color: currentColor; }
 .brand img { flex: none; border-radius: 7px; }
 .hdr-tools { margin-left: auto; display: flex; align-items: center; gap: 10px; }
 .theme-btn { width: 40px; height: 40px; display: grid; place-items: center; border: 1px solid var(--header-line); border-radius: var(--radius-sm); background: var(--header-field); color: var(--header-ink); cursor: pointer; flex: none; }
@@ -360,14 +362,10 @@ a.fam-btn:hover { border-color: var(--accent); background: var(--accent-soft); }
 .links a { font-weight: 600; text-underline-offset: 3px; }
 
 /* ===== 規則 ===== */
-.rule-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; list-style: none; margin: 0; padding: 0; }
-.rule { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 14px 18px; display: grid; gap: 6px; align-content: start; }
-.rule h4 { margin: 0; font-size: 16px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.rule p { margin: 0; font-size: 15px; }
-.rule .when { font-size: 14px; color: var(--muted); }
 .r-sec { margin-top: 32px; }
 .r-sec > h3 { margin: 0 0 4px; font-size: 18px; }
-.r-sec > p { margin: 0 0 12px; color: var(--muted); font-size: 14px; max-width: 80ch; }
+.r-sec > p { margin: 0 0 12px; color: var(--muted); font-size: 14px; }
+.cal > summary { cursor: pointer; width: fit-content; margin-bottom: 8px; font-size: 18px; font-weight: 700; }
 .r-sec .tbl-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); }
 .r-sec .tbl th, .r-sec .tbl td { padding: 8px 14px; }
 .r-sec .tbl tbody tr:last-child td { border-bottom: 0; }

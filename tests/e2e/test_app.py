@@ -44,7 +44,7 @@ UI_TEXT_JS = """() => {
     .map(e => names.map(n => e.getAttribute(n)).join(' '));
   return document.body.innerText + ' ' + attrs.join(' ') + ' ' + document.title;
 }"""
-ROUTES = ["", "#/cves", "#/kev", f"#/cve/{FOCUS}", "#/rules", "#/stack"]
+ROUTES = ["", "#/cves", "#/kev", f"#/cve/{FOCUS}", "#/about", "#/stack"]
 
 
 def _ready(pg: Page) -> None:
@@ -108,7 +108,7 @@ def test_today(open_page: OpenPage, base_url: str) -> None:
     assert (
         "查看全部 4 筆" in heads[0] and "查看全部 5 筆" in heads[1] and "查看全部 9 筆" in heads[2]
     )
-    # 來源正常時沒有停更提醒；清單只有標題，推播規則寫在規則頁。
+    # 來源正常時沒有停更提醒；清單只有標題。
     assert pg.locator(".notice").count() == 0
     assert pg.locator(".sec > p").count() == 0
     # 圖表在數字列之後、三個清單之前。
@@ -662,7 +662,7 @@ def test_stale_sources(open_page: OpenPage, base_url: str) -> None:
     _go(pg, base_url)
     note = pg.inner_text(".notice")
     assert "KEV 在 2026-11-25 07:02" in note and "EPSS 停在 2026-11-22" in note, note
-    _go(pg, base_url + "#/rules")
+    _click(pg, '.notice a[href="#/about"]', "#/about")
     assert pg.locator(".st-bad").count() == 2
 
 
@@ -725,7 +725,7 @@ def test_long_open_tab_reloads_data(open_page: OpenPage, base_url: str) -> None:
     patch_json(pg, "meta", refreshed)
     _go(pg, base_url)
     pg.clock.set_fixed_time(later)
-    _click(pg, '.tab[href="#/rules"]', "#/rules")
+    _click(pg, "#hdrInfo a", "#/about")
     assert len(fetched) == 2 and pg.locator(".st-bad").count() == 0
 
 
@@ -766,15 +766,29 @@ def test_cve_text_is_not_html(open_page: OpenPage, base_url: str) -> None:
     assert pg.evaluate("window.pwned") is None
 
 
-# ===== 規則 =====
+# ===== 關於資料 =====
 
 
-def test_rules(open_page: OpenPage, base_url: str) -> None:
+def test_about(open_page: OpenPage, base_url: str) -> None:
+    pg = open_page()
+    _go(pg, base_url)
+    # 不在分頁列，入口是頁首的更新時間。
+    assert pg.locator(".tab").count() == 3
+    _click(pg, "#hdrInfo a", "#/about")
+    assert pg.locator("#srcT + p + .tbl-wrap tbody tr").count() == 3
+    expect(pg.locator("#scopeT + p")).to_contain_text("CVSS ≥ 9.0")
+    # 門檻校準預設收合。
+    cal = pg.locator("details.cal")
+    assert cal.get_attribute("open") is None
+    cal.locator("summary").click()
+    assert pg.locator(".cal tr.cur").count() == 2
+    assert "暫定值" in pg.inner_text(".cal > p")
+
+
+def test_old_rules_url_opens_today(open_page: OpenPage, base_url: str) -> None:
     pg = open_page()
     _go(pg, base_url + "#/rules")
-    assert pg.locator(".rule").count() == 4
-    assert pg.locator(".tbl tr.cur").count() == 2
-    assert "暫定值" in pg.inner_text("#calT + p")
+    expect(pg.locator("#view h2")).to_have_text("今日")
 
 
 # ===== 無障礙 =====
