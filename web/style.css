@@ -270,9 +270,14 @@ a.fam-btn:hover { border-color: var(--accent); background: var(--accent-soft); }
 .sec-empty { margin: 0; padding: 16px; border: 1px dashed var(--control-border); border-radius: var(--radius-md); color: var(--muted); font-size: 14px; }
 
 /* ===== 圖表：近 30 天每日新 CVE ===== */
-.chart-panel { margin-top: 16px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 16px 18px 12px; }
-.chart-panel h3 { margin: 0; font-size: 18px; }
-.chart-panel > p { margin: 2px 0 10px; font-size: 14px; color: var(--muted); }
+.chart-panel { margin-top: 16px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 14px 18px; }
+.chart-panel > summary { cursor: pointer; display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 12px; list-style: none; }
+.chart-panel > summary::-webkit-details-marker { display: none; }
+.chart-panel > summary::before { content: '▸'; color: var(--muted); width: 1em; }
+.chart-panel[open] > summary::before { content: '▾'; }
+.chart-panel[open] > summary { margin-bottom: 10px; }
+.chart-panel h3 { margin: 0; font-size: 18px; display: inline; }
+.chart-desc { font-size: 14px; color: var(--muted); }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; list-style: none; margin: 0 0 8px; padding: 0; font-size: 14px; }
 .legend li { display: inline-flex; align-items: center; gap: 6px; }
 .legend .sw { width: 12px; height: 12px; border-radius: 3px; flex: none; }

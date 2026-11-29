@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import itertools
 import json
 import re
 from collections.abc import Callable
@@ -71,6 +72,12 @@ def _kpis(pg: Page) -> list[str]:
         " (dd.querySelector('.kpi-link')?.firstChild ?? dd).textContent.trim())"
     )
     return values
+
+
+def _open_chart(pg: Page) -> None:
+    """展開圖表。圖表在非同步的 toggle 事件裡繪製，等它出現再檢查。"""
+    pg.click("#chartPanel > summary")
+    pg.wait_for_selector("#chart")
 
 
 def _click(pg: Page, selector: str, url: str) -> None:
@@ -188,6 +195,8 @@ def test_today_heading_comes_first(open_page: OpenPage, base_url: str) -> None:
 def test_new_today_shows_today_in_the_chart(open_page: OpenPage, base_url: str) -> None:
     pg = open_page()
     _go(pg, base_url)
+    # 圖表預設收合；按下數字時展開。
+    assert pg.get_attribute("#chartPanel", "open") is None
     pg.click(".kpi:nth-child(4) .kpi-link")
     assert pg.evaluate("document.activeElement.id") == "chart"
     expect(pg.locator("#chartTip")).to_contain_text("2026-11-25")
@@ -211,6 +220,7 @@ def test_today_follows_the_site_timezone(open_page: OpenPage, base_url: str) -> 
 def test_today_chart(open_page: OpenPage, base_url: str) -> None:
     pg = open_page()
     _go(pg, base_url)
+    _open_chart(pg)
     assert pg.locator("#chart .bar").count() == 30
     pg.focus("#chart")
     expect(pg.locator("#chartTip")).to_be_visible()
@@ -232,11 +242,41 @@ def test_today_chart(open_page: OpenPage, base_url: str) -> None:
     assert sums
 
 
+def test_chart_stays_open_after_reload(open_page: OpenPage, base_url: str) -> None:
+    pg = open_page()
+    _go(pg, base_url)
+    _open_chart(pg)
+    expect(pg.locator("#chart .bar")).to_have_count(30)
+    pg.reload()
+    _ready(pg)
+    assert pg.get_attribute("#chartPanel", "open") == ""
+    expect(pg.locator("#chart .bar")).to_have_count(30)
+
+
+def test_chart_axis_with_a_large_day(open_page: OpenPage, base_url: str) -> None:
+    """有一天特別多時，刻度間距跟著放大，最多 5 條、標籤不重疊。"""
+    pg = open_page()
+
+    def spike(d: Any) -> Any:
+        d["days"][5]["total"] = 2087
+        d["days"][5]["sev"]["medium"] += 2000
+        return d
+
+    patch_json(pg, "daily", spike)
+    _go(pg, base_url)
+    _open_chart(pg)
+    labels = "#chart text.axis[text-anchor=end]"
+    ys = pg.evaluate(f"[...document.querySelectorAll('{labels}')].map(t => t.getBBox().y)")
+    assert 2 <= len(ys) <= 6
+    assert all(a - b >= 12 for a, b in itertools.pairwise(ys)), ys
+
+
 def test_chart_with_no_new_cves(open_page: OpenPage, base_url: str) -> None:
     pg = open_page()
     zero = {k: 0 for k in ("critical", "high", "medium", "low", "none")}
     patch_json(pg, "daily", lambda d: {"days": [x | {"total": 0, "sev": zero} for x in d["days"]]})
     _go(pg, base_url)
+    _open_chart(pg)
     assert pg.locator("#chart .grid-line").count() > 0
 
 

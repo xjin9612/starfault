@@ -355,31 +355,44 @@ function chartPanelHtml(days) {
   const legend = STACK.map(k => `<li><i class="sw c-${k}" aria-hidden="true"></i>${t('sev.' + k)}</li>`).join('');
   const total = days.reduce((s, d) => s + d.total, 0);
   const rows = [...days].reverse().map(d => `<tr><td class="mono">${d.date}</td>${STACK.map(k => `<td>${fmt(d.sev[k])}</td>`).join('')}<td>${fmt(d.total)}</td></tr>`).join('');
-  return `<section class="chart-panel" aria-labelledby="chartT">
-    <h3 id="chartT">${t('chart.title')}</h3>
-    <p>${esc(t('chart.desc', { n: fmt(total), avg: fmt(Math.round(total / days.length)) }))}</p>
+  return `<details class="chart-panel" id="chartPanel"${chartOpen() ? ' open' : ''}>
+    <summary><h3 id="chartT">${t('chart.title')}</h3><span class="chart-desc">${esc(t('chart.desc', { n: fmt(total), avg: fmt(Math.round(total / days.length)) }))}</span></summary>
     <ul class="legend" aria-label="${t('chart.legend')}">${legend}</ul>
     <div class="chart-wrap" id="chartWrap"><div class="tip" id="chartTip" role="status" hidden></div></div>
     <details class="tbl-toggle"><summary>${t('chart.table')}</summary><div class="tbl-wrap"><table class="tbl">
       <thead><tr><th scope="col">${t('chart.date')}</th>${STACK.map(k => `<th scope="col">${t('sev.' + k)}</th>`).join('')}<th scope="col">${t('chart.total')}</th></tr></thead>
       <tbody>${rows}</tbody></table></div></details>
-  </section>`;
+  </details>`;
+}
+// 圖表預設收合，展開與否記在 localStorage
+const CHART_KEY = 'starfault-chart';
+function chartOpen() { try { return localStorage.getItem(CHART_KEY) === 'open'; } catch (e) { return false; } }
+document.addEventListener('toggle', e => {
+  if (e.target.id !== 'chartPanel') return;
+  try { e.target.open ? localStorage.setItem(CHART_KEY, 'open') : localStorage.removeItem(CHART_KEY); } catch (err) {}
+  // 數字列的按鈕已經畫好並把焦點移到圖表上，重畫會讓焦點掉到 body
+  if (e.target.open && !$('#chart')) drawChart();
+}, true);
+// 刻度間距取 1、2、5 乘以 10 的次方，最多 5 條刻度
+function niceStep(max) {
+  const raw = Math.max(1, max) / 4, mag = 10 ** Math.floor(Math.log10(raw));
+  return [1, 2, 5, 10].map(m => m * mag).find(v => v >= raw);
 }
 let chartSel = -1;
 function drawChart() {
   const wrap = $('#chartWrap');
-  if (!wrap || !CHART_DAYS.length) return;
+  if (!wrap || !CHART_DAYS.length || !$('#chartPanel').open) return;
   const days = CHART_DAYS;
   const W = wrap.clientWidth, H = matchMedia('(max-width: 720px)').matches ? 140 : 160;
-  const padL = 36, padB = 22, padT = 6;
   const max = Math.max(...days.map(d => d.total));
-  const step = max > 300 ? 100 : 50;
+  const step = Math.max(10, niceStep(max));
   const top = Math.max(step, Math.ceil(max / step) * step);
+  const padL = 12 + 8 * fmt(top).length, padB = 22, padT = 6;
   const cw = (W - padL) / days.length;
   const bw = Math.max(3, Math.min(22, cw - 3));
   const y = v => padT + (H - padT - padB) * (1 - v / top);
   let g = '';
-  for (let v = 0; v <= top; v += step) g += `<line class="grid-line" x1="${padL}" x2="${W}" y1="${y(v)}" y2="${y(v)}"/><text class="axis" x="${padL - 6}" y="${y(v) + 4}" text-anchor="end">${v}</text>`;
+  for (let v = 0; v <= top; v += step) g += `<line class="grid-line" x1="${padL}" x2="${W}" y1="${y(v)}" y2="${y(v)}"/><text class="axis" x="${padL - 6}" y="${y(v) + 4}" text-anchor="end">${fmt(v)}</text>`;
   const labelEvery = cw < 18 ? 7 : cw < 30 ? 3 : 1;
   const bars = days.map((d, i) => {
     const x = padL + i * cw + (cw - bw) / 2;
@@ -903,6 +916,8 @@ document.addEventListener('click', e => {
     $('#view ol.rows').children[first]?.querySelector('.r-title a')?.focus();
   } else if (b.hasAttribute('data-chart-today')) {
     chartSel = CHART_DAYS.findIndex(d => d.date === TODAY);
+    const panel = $('#chartPanel');
+    if (panel && !panel.open) { panel.open = true; drawChart(); }
     $('#chart')?.focus();
   } else if (b.hasAttribute('data-retry')) {
     render('update');
