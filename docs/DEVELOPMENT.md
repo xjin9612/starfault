@@ -123,6 +123,7 @@ flowchart TD
 - 兩個 workflow 共用 `concurrency` 群組 `state`，同時只有一個在改狀態檔。
 - hourly 只在 KEV 快照、已通知清單或關注清單有變動時 commit。每日新 CVE 紀錄跟著一起保存；沒有 commit 時，下一次執行會從 delta 重新算出今天的紀錄。
 - daily 每次都 commit。
+- 手動執行 daily 勾選 `site_only` 時跳過 `daily` job，改由 `site` job 用 repo 裡的狀態檔建置網站，再交給 `deploy`。不讀取資料、不翻譯、不推播、不 push，`backfill_days` 不生效。`site` job 失敗時不發 Telegram 通知；`deploy` 失敗照常通知。
 - 推播在 commit 之前，已通知清單跟狀態一起 commit。
 
 ## 資料來源與解析

@@ -74,6 +74,8 @@ After that, `Hourly` runs at minutes 23 and 53 of every hour, and `Daily` runs e
 
 Full CVE records for KEV entries are fetched 100 per run, so they are complete after about 18 hours. Until then, detail pages use the description from the KEV catalog.
 
+Pushing to `main` does not deploy the site; the next `Hourly` or `Daily` run does. To publish changes under `web/` right away without updating data, run `gh workflow run daily.yml -R <owner>/<repo> -f site_only=true`, or tick `site_only` in Run workflow.
+
 ## Telegram
 
 1. Create a bot with [@BotFather](https://t.me/BotFather) and copy the token. You can use `assets/bot-avatar.png` ("the Geologist", shared by the three projects) as the bot picture.

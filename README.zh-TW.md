@@ -74,6 +74,8 @@ starfault 是每日 CVE 儀表板：追蹤已遭利用（CISA KEV）、EPSS 升�
 
 KEV 每筆 CVE 的完整紀錄每次補抓 100 筆，大約 18 小時補齊；補齊前，詳細頁改用 KEV 目錄的描述。
 
+push 到 `main` 不會部署網站，要等下一次 `Hourly` 或 `Daily` 執行。想立刻上線 `web/` 的改動、不更新資料時，執行 `gh workflow run daily.yml -R <owner>/<repo> -f site_only=true`，或在 Run workflow 勾選 `site_only`。
+
 ## Telegram
 
 1. 用 [@BotFather](https://t.me/BotFather) 建立 bot，複製 token。bot 頭像可以用 `assets/bot-avatar.png`（「地質學家」，三個專案共用）。
