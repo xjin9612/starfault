@@ -723,7 +723,7 @@
     ["CVE-2026-99359",null,"none",null],
     ["CVE-2026-99360",null,"none",null],
     ["CVE-2026-99361",null,"none",null],
-    ["CVE-2026-99362",9.8,"critical",null],
+    ["CVE-2026-99362",9.8,"critical",{"0.01":"2026-11-28"}],
     ["CVE-2026-99363",null,"none",null],
     ["CVE-2026-99364",null,"none",null],
     ["CVE-2026-99365",null,"none",null],
