@@ -3,6 +3,9 @@
 技術棧的比對結果只出現在訊息裡：不寫進 log、狀態檔或網站。
 已通知清單（notified.json）只記公開規則的原因；每日摘要的技術棧段落靠 digest.json 的
 last_day 避免漏發與重發。
+
+訂閱模式（watchlist.subscribe 且有清單）只發命中清單的項目。狀態檔、log 與結束碼必須和全發時
+一樣：沒發的項目照樣標記為已處理，只發給自己的訊息發送失敗時也不丟出。
 """
 
 from __future__ import annotations
@@ -115,7 +118,8 @@ def kev_message(ctx: Context, entry: Entry, kev: KevEntry, hits: Sequence[Produc
 
 @dataclass
 class KevPushResult:
-    sent: int = 0
+    # 處理完、移出待推播清單的筆數；訂閱模式下包含沒有發送的項目。
+    done: int = 0
     # 未設定 Telegram 而略過的筆數。
     skipped: int = 0
 
@@ -136,6 +140,7 @@ def push_kev(
     send 為 None（未設定 Telegram）時不發送，待推播清單保留。
     """
     today = local_date(now, cfg.site.timezone)
+    subscribe = cfg.watchlist.subscribe and bool(watchlist)
     kev_state = state.load_kev()
     result = KevPushResult()
     if kev_state is None or not kev_state.pending:
@@ -156,13 +161,18 @@ def push_kev(
         entry = view.get(cve_id)
         assert entry is not None
         pairs = kev_pairs(kev) + (record_pairs(entry.record) if entry.record else [])
-        message = kev_message(ctx, entry, kev, watchlist.match_pairs(pairs))
-        send(message)
+        hits = watchlist.match_pairs(pairs)
+        if hits or not subscribe:
+            try:
+                send(kev_message(ctx, entry, kev, hits))
+            except Exception:
+                if not subscribe:
+                    raise
         notified.setdefault(cve_id, {})["kev"] = iso_now(now)
         state.save_notified(notified)
         del kev_state.pending[cve_id]
         state.save_kev(kev_state)
-        result.sent += 1
+        result.done += 1
     return result
 
 
@@ -196,6 +206,8 @@ class Digest:
     critical: int = 0
     # 技術棧段落讀取 CVE 紀錄失敗；其他段落照常發送。
     stack_error: FetchError | None = None
+    # 訂閱模式：發送失敗時不丟出。
+    subscribe: bool = False
 
 
 def _stack_section(
@@ -263,8 +275,9 @@ def _stack_line(ctx: Context, record: CveRecord, hits: Sequence[Product]) -> str
 
 
 def _epss_section(
-    ctx: Context, state: State, notified: Mapping[str, Mapping[str, str]]
+    ctx: Context, notified: Mapping[str, Mapping[str, str]], *, only_hits: bool = False
 ) -> tuple[list[str], list[str]]:
+    """回傳段落與要標記的 CVE。only_hits 時段落只列命中技術棧的項目，標記仍包含全部。"""
     m, th = ctx.messages, ctx.cfg.thresholds.epss
     items = [e for e in ctx.view.cves if e.epss_cross and not notified.get(e.id, {}).get("epss")]
     items.sort(key=lambda e: (-(e.epss.s if e.epss else 0), e.id))
@@ -279,11 +292,15 @@ def _epss_section(
         hits = ctx.watchlist.match_pairs(pairs)
         if hits:
             line += _e(m.sep + m.epss_hit.format(names=m.list_sep.join(p.name for p in hits)))
+        elif only_hits:
+            continue
         lines.append(line)
+    ids = [e.id for e in items]
     if not lines:
-        return [], []
-    head = f"<b>{_e(m.epss_section.format(th=pct_text(th), n=len(lines)))}</b>"
-    return [head, *lines], [e.id for e in items]
+        return [], ids
+    section = m.epss_stack_section if only_hits else m.epss_section
+    head = f"<b>{_e(section.format(th=pct_text(th), n=len(lines)))}</b>"
+    return [head, *lines], ids
 
 
 def _critical_section(
@@ -335,10 +352,11 @@ def build_digest(
     view = build_view(state, cfg, today)
     ctx = Context(cfg, messages, view, translations, watchlist)
     notified = state.load_notified()
-    epss_lines, epss_ids = _epss_section(ctx, state, notified)
+    subscribe = cfg.watchlist.subscribe and bool(watchlist)
+    epss_lines, epss_ids = _epss_section(ctx, notified, only_hits=subscribe)
     critical_lines, critical_ids = _critical_section(ctx, notified, today)
     marks = [(i, "epss") for i in epss_ids] + [(i, "critical") for i in critical_ids]
-    digest = Digest(None, marks, yesterday, len(epss_ids), len(critical_ids))
+    digest = Digest(None, marks, yesterday, len(epss_ids), len(critical_ids), subscribe=subscribe)
     stack: list[str] = []
     if watchlist and days:
         try:
@@ -346,7 +364,21 @@ def build_digest(
         except FetchError as e:
             digest.stack_error = e
             digest.last_day = None
-    sections = [s for s in (stack, epss_lines, critical_lines) if s]
+    if subscribe:
+        kev = ctx.view.kev_state.entries.values() if ctx.view.kev_state else []
+        counts = {
+            "kev": sum(1 for k in kev if days and days[0] <= k.added <= days[-1]),
+            "epss": len(epss_ids),
+            "critical": len(critical_ids),
+        }
+        th = cfg.thresholds
+        others = messages.others.format(th=pct_text(th.epss), cvss=f"{th.cvss:.1f}", **counts)
+        tail = [_e(others)] if any(counts.values()) else []
+        sections = [s for s in (stack, epss_lines, tail) if s]
+        loud = bool(stack or epss_lines)
+    else:
+        sections = [s for s in (stack, epss_lines, critical_lines) if s]
+        loud = bool(stack)
     if not sections:
         return digest
     body = [f"<b>{_e(messages.digest_head.format(date=today.isoformat()))}</b>"]
@@ -356,20 +388,20 @@ def build_digest(
     if meta and (today - meta.date).days > 1:
         body += ["", _e(messages.epss_date.format(date=meta.date.isoformat()))]
     buttons = (Button(messages.btn_today, cfg.site.url),) if cfg.site.url else ()
-    digest.message = Message("\n".join(body), silent=not stack, buttons=buttons)
+    digest.message = Message("\n".join(body), silent=not loud, buttons=buttons)
     return digest
 
 
 def send_digest(state: State, digest: Digest, send: Send, *, now: datetime) -> None:
     """發送成功後寫入已通知與 last_day；發送失敗時不寫入並丟出 TelegramError。
 
-    只有技術棧段落時，發送失敗照樣寫入且不丟出：不寫入與失敗的結束碼會透露有命中。
+    只有技術棧段落時，或在訂閱模式下，發送失敗照樣寫入且不丟出：不寫入與失敗的結束碼會透露有命中。
     """
     if digest.message is not None:
         try:
             send(digest.message)
         except Exception:
-            if digest.marks:
+            if digest.marks and not digest.subscribe:
                 raise
     notified = state.load_notified()
     stamp = iso_now(now)

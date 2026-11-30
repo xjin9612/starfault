@@ -31,6 +31,9 @@ request_interval_seconds = 4
 # 技術棧命中時，CVSS ≥ 此值或未評分就列入每日摘要的「你的技術棧」段落。0 到 10。
 # 清單本身不寫在這裡：放在 secret STARFAULT_WATCHLIST，本機用 watchlist.toml（不進版控）。
 cvss = 7.0
+# true：設定了清單時，Telegram 只發命中清單的 KEV 與每日摘要項目，其他公開規則在每日摘要只列筆數。
+# false 或沒有清單：照推播規則全部發送。
+subscribe = true
 
 [site]
 # 網站與 Telegram 訊息的語言：zh-TW 或 en。CVE 內容的翻譯另由 [translation] 決定。

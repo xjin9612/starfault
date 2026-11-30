@@ -24,6 +24,8 @@ class Messages:
     btn_today: str
     digest_head: str
     stack_section: str
+    epss_stack_section: str
+    others: str
     epss_section: str
     critical_section: str
     unscored: str
@@ -55,6 +57,10 @@ ZH_TW = Messages(
     btn_today="今日",
     digest_head="starfault 每日摘要 {date}",
     stack_section="你的技術棧（{n}）",
+    epss_stack_section="EPSS 跨過 {th}，命中你的技術棧（{n}）",
+    others=(
+        "公開規則：KEV 新增 {kev}、EPSS 跨過 {th} {epss}、CVSS ≥ {cvss} 且還沒有 EPSS {critical}"
+    ),
     epss_section="EPSS 跨過 {th}（{n}）",
     critical_section="CVSS ≥ {th} 且還沒有 EPSS（{n}）",
     unscored="未評分",
@@ -85,6 +91,11 @@ EN = Messages(
     btn_today="Today",
     digest_head="starfault daily digest {date}",
     stack_section="Your stack ({n})",
+    epss_stack_section="EPSS crossed {th}, matching your stack ({n})",
+    others=(
+        "Alert rules: {kev} added to KEV, {epss} crossed EPSS {th},"
+        " {critical} with CVSS ≥ {cvss} and no EPSS yet"
+    ),
     epss_section="EPSS crossed {th} ({n})",
     critical_section="CVSS ≥ {th} with no EPSS yet ({n})",
     unscored="not scored",

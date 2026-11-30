@@ -91,6 +91,19 @@ R1 = cve(
 )
 
 
+NO_HITS = '[[product]]\nname = "Nothing"\nmatch = ["zzzz nothing"]\n'
+
+
+@pytest.fixture(autouse=True)
+def _send_all(workdir: Path) -> None:
+    """這個檔案預設驗全發模式；訂閱模式的測試用 _subscribe 改設定。"""
+    (workdir / "config.toml").write_text(config_text(subscribe=False), encoding="utf-8")
+
+
+def _subscribe(workdir: Path) -> None:
+    (workdir / "config.toml").write_text(config_text(subscribe=True), encoding="utf-8")
+
+
 def _sources(fake: FakeSources) -> None:
     fake.eod[date(2026, 11, 24)] = [R1_OLD]
     fake.hourly[(date(2026, 11, 25), 0)] = [N1, N2, N3, N4, N5, N6]
@@ -173,6 +186,73 @@ def test_digest_sections(run: Run, fake: FakeSources, telegram: None) -> None:
     # 有技術棧段落時有通知音。
     assert msg.silent is False
     assert msg.buttons == [{"text": "今日", "url": SITE_URL}]
+
+
+def test_subscribe_digest_lists_only_your_stack(
+    run: Run, fake: FakeSources, workdir: Path, telegram: None
+) -> None:
+    _subscribe(workdir)
+    _sources(fake)
+    assert _daily(run) == [0, 0, 0]
+    lines = fake.sent[0].text.splitlines()
+    assert lines[2] == "<b>你的技術棧（3）</b>"
+    # 公開規則只列筆數；EPSS 跨過門檻的 Nimbra 沒有命中，不列出。
+    assert lines[-1] == "公開規則：KEV 新增 0、EPSS 跨過 10% 1、CVSS ≥ 9.0 且還沒有 EPSS 3"
+    assert "Nimbra" not in fake.sent[0].text and "Pellmar" not in fake.sent[0].text
+    assert fake.sent[0].silent is False
+    # 公開規則的項目照樣標記，和全發模式一樣不會再出現。
+    notified = State(workdir / "state").load_notified()
+    assert notified.keys() == {f"CVE-2026-9100{i}" for i in (1, 2, 6, 7)}
+
+
+def test_subscribe_digest_keeps_epss_crossings_that_hit(
+    run: Run, fake: FakeSources, workdir: Path, telegram: None
+) -> None:
+    """技術棧段落只看新 CVE；舊 CVE 跨過 EPSS 門檻且命中時，由 EPSS 段落列出。"""
+    _subscribe(workdir)
+    _sources(fake)
+    fake.epss = epss_csv(
+        {"CVE-2026-91002": (0.25, 0.97), "CVE-2026-91003": (0.3, 0.98)}, "2026-11-25"
+    )
+    _daily(run)
+    text = fake.sent[0].text
+    assert "<b>EPSS 跨過 10%，命中你的技術棧（1）</b>" in text
+    assert "Memory corruption in replication  30%・命中：Quillstore" in text
+    assert "EPSS 跨過 10% 2" in text.splitlines()[-1]
+
+
+def test_subscribe_digest_without_hits_is_one_silent_line(
+    run: Run, fake: FakeSources, workdir: Path, telegram: None
+) -> None:
+    _subscribe(workdir)
+    _sources(fake)
+    (workdir / "nohits.toml").write_text(NO_HITS, encoding="utf-8")
+    run("cve", now=EARLY)
+    run("cve", now=NOW)
+    run("epss", now=NOW)
+    assert run("digest", now=NOW, watchlist=workdir / "nohits.toml") == 0
+    assert fake.sent[0].text.splitlines() == [
+        "<b>starfault 每日摘要 2026-11-26</b>",
+        "",
+        "公開規則：KEV 新增 0、EPSS 跨過 10% 1、CVSS ≥ 9.0 且還沒有 EPSS 3",
+    ]
+    assert fake.sent[0].silent is True
+
+
+def test_subscribe_failed_send_still_records(
+    run: Run, fake: FakeSources, workdir: Path, telegram: None
+) -> None:
+    """訂閱模式的摘要只給自己看：失敗時照常寫入、結束碼 0，否則公開輸出會透露有沒有命中。"""
+    _subscribe(workdir)
+    _sources(fake)
+    run("cve", now=EARLY)
+    run("cve", now=NOW)
+    run("epss", now=NOW)
+    fake.telegram_fail = True
+    assert run("digest", now=NOW, watchlist=WATCHLIST) == 0
+    state = State(workdir / "state")
+    assert state.load_digest_day() == date(2026, 11, 25)
+    assert "CVE-2026-91001" in state.load_notified()
 
 
 def test_digest_is_sent_once_a_day(
@@ -318,7 +398,9 @@ def test_stack_records_failure_still_sends_public_sections(
 def test_thresholds_in_digest_follow_config(
     run: Run, fake: FakeSources, workdir: Path, telegram: None
 ) -> None:
-    (workdir / "config.toml").write_text(config_text(thresholds__epss=0.2, thresholds__cvss=9.5))
+    (workdir / "config.toml").write_text(
+        config_text(thresholds__epss=0.2, thresholds__cvss=9.5, subscribe=False)
+    )
     _sources(fake)
     _daily(run)
     text = fake.sent[0].text

@@ -57,6 +57,8 @@ class TranslationConfig:
 @dataclass(frozen=True)
 class WatchlistConfig:
     cvss: float
+    # true：設定了清單時，Telegram 只發命中的項目，其他公開規則在每日摘要只列筆數。
+    subscribe: bool
 
 
 @dataclass(frozen=True)
@@ -117,6 +119,12 @@ class _Section:
         if value < minimum or (maximum is not None and value > maximum):
             bound = f"{minimum} 以上" if maximum is None else f"{minimum} 到 {maximum}"
             raise self.error(key, f"必須是 {bound}，目前是 {value}")
+        return value
+
+    def get_bool(self, key: str) -> bool:
+        value = self._get(key)
+        if not isinstance(value, bool):
+            raise self.error(key, "必須是 true 或 false")
         return value
 
     def get_float(self, key: str, *, minimum: float, maximum: float | None = None) -> float:
@@ -231,7 +239,9 @@ def _translation(root: dict[str, Any]) -> TranslationConfig:
 
 def _watchlist(root: dict[str, Any]) -> WatchlistConfig:
     s = _Section(root, "watchlist")
-    cfg = WatchlistConfig(cvss=s.get_float("cvss", minimum=0.0, maximum=10.0))
+    cfg = WatchlistConfig(
+        cvss=s.get_float("cvss", minimum=0.0, maximum=10.0), subscribe=s.get_bool("subscribe")
+    )
     s.finish()
     return cfg
 

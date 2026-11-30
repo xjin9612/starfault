@@ -99,8 +99,8 @@ Without `TELEGRAM_THREAD_ID`, messages go to General ([Telegram forums](https://
 
 | Message | When | Sound |
 |---|---|---|
-| Added to KEV | Checked hourly, one message per CVE, with "Details" and "CISA KEV" buttons | Yes |
-| Daily digest | Once a day; not sent when empty | Only when it has a "Your stack" section |
+| Added to KEV | Checked hourly, one message per CVE, with "Details" and "CISA KEV" buttons. With `subscribe`, only CVEs that match your stack | Yes |
+| Daily digest | Once a day; not sent when empty | Only when it has a "Your stack" section, or matching EPSS crossings with `subscribe` |
 | Failure notice | A workflow failed or timed out, with a link to the run | Yes |
 
 ## Your stack
@@ -121,6 +121,11 @@ note = "front proxy"                   # optional: shown in alerts
 - List libraries separately, such as the framework or logging package inside your application; starfault does not scan dependencies.
 - New CVEs that match and have CVSS ≥ `watchlist.cvss` (7.0 by default) or no score yet go to the top of the daily digest. When a matching CVE is added to KEV, the alert gets an extra "Matches your stack" line.
 - The list never appears on the site, in state files, in Actions logs or in commits: logs do not print product names, matching CVEs or match counts. CVEs that match only your stack are not added to the site; their alerts link to CVE.org and NVD.
+- **Subscribe mode** (`watchlist.subscribe = true`, on in this repository's `config.toml`): Telegram only sends what matches your list.
+  - KEV alerts go out only for CVEs that match.
+  - The daily digest lists "Your stack", then EPSS crossings that match, then one line that counts the alert rules, for example "Alert rules: 2 added to KEV, 1 crossed EPSS 10%, 23 with CVSS ≥ 9.0 and no EPSS yet". Use the site for the rest.
+  - When a message for subscribe mode fails to send, it is not retried and the run still succeeds, so public outputs never show whether something matched.
+  - Without a list, or with `subscribe = false`, every alert rule is sent as described above.
 - If a daily digest contains only the "Your stack" section and Telegram fails, later runs do not resend it, and the run still succeeds. A failed run or a resend would show in public that something matched.
 
 ## Configuration
@@ -131,7 +136,7 @@ All settings live in `config.toml`, and every key has a comment. Unknown keys or
 |---|---|
 | `[thresholds]` | EPSS and CVSS thresholds, how recent a CVE must be for the EPSS rule, the provisional period |
 | `[translation]` | Target language, model provider, model, batch size, per-run limit and request interval |
-| `[watchlist]` | The CVSS threshold for stack matches in the digest |
+| `[watchlist]` | The CVSS threshold for stack matches in the digest; `subscribe` |
 | `[site]` | Language of the site and messages, time zone, site URL |
 | `[starstrata]`, `[starcore]` | URLs for the family links in the footer; `""` leaves a site out |
 

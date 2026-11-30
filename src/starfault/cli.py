@@ -170,7 +170,8 @@ def cmd_push(args: argparse.Namespace, cfg: Config, env: _Env) -> int:
     finally:
         if sender:
             sender.close()
-    log.info("KEV 推播：發送 %d 則，略過 %d 則", result.sent, result.skipped)
+    # 寫處理的筆數，不寫實際發送幾則：訂閱模式下發送與否取決於技術棧。
+    log.info("KEV 推播：處理 %d 則，略過 %d 則", result.done, result.skipped)
     return 0
 
 

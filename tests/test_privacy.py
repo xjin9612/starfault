@@ -121,10 +121,12 @@ def _run_all(
     translated: list[str],
     sources: Callable[[], FakeSources] = _sources,
     *,
+    subscribe: bool = True,
     digest_fails: bool = False,
+    push_fails: bool = False,
 ) -> Outputs:
     root.mkdir()
-    (root / "config.toml").write_text(config_text())
+    (root / "config.toml").write_text(config_text(subscribe=subscribe))
     (root / "watchlist.toml").write_text(watchlist, encoding="utf-8")
     fake = sources()
     base = ["--config", str(root / "config.toml"), "--state", str(root / "state")]
@@ -148,7 +150,9 @@ def _run_all(
             fake.kev = kev_feed(
                 [kev_item("CVE-2026-92010", added="2026-11-01"), KEV_HIT], version="2026.11.25"
             )
-        fake.telegram_fail = digest_fails and args == ["digest"]
+        fake.telegram_fail = (digest_fails and args == ["digest"]) or (
+            push_fails and args == ["push"]
+        )
         with caplog.at_level(logging.DEBUG):
             codes.append(main([*base, *args], transport=fake.transport(), now=now))
     return Outputs(caplog.text.replace(str(root), ""), codes, fake, list(translated))
@@ -202,11 +206,13 @@ def _assert_same_public_outputs(tmp_path: Path, hit: Outputs, miss: Outputs) -> 
         assert text == miss_files[name], name
 
 
+@pytest.mark.parametrize("subscribe", [True, False], ids=["subscribe", "send-all"])
 def test_public_outputs_do_not_depend_on_the_watchlist(
-    tmp_path: Path, caplog: pytest.LogCaptureFixture, translated: list[str]
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, translated: list[str], subscribe: bool
 ) -> None:
-    hit = _run_all(tmp_path / "hit", WATCHLIST.read_text(encoding="utf-8"), caplog, translated)
-    miss = _run_all(tmp_path / "miss", NO_HITS, caplog, translated)
+    wl = WATCHLIST.read_text(encoding="utf-8")
+    hit = _run_all(tmp_path / "hit", wl, caplog, translated, subscribe=subscribe)
+    miss = _run_all(tmp_path / "miss", NO_HITS, caplog, translated, subscribe=subscribe)
     assert hit.codes == [0] * len(hit.codes)
     assert hit.translated
     # Telegram 訊息確實不同：命中的那次有技術棧段落與 KEV 加註。
@@ -218,26 +224,35 @@ def test_public_outputs_do_not_depend_on_the_watchlist(
     _assert_same_public_outputs(tmp_path, hit, miss)
 
 
+@pytest.mark.parametrize("subscribe", [True, False], ids=["subscribe", "send-all"])
 @pytest.mark.parametrize("digest_fails", [False, True], ids=["sent", "telegram-fails"])
 def test_digest_with_only_the_stack_section_leaves_no_trace(
-    tmp_path: Path, caplog: pytest.LogCaptureFixture, translated: list[str], digest_fails: bool
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+    translated: list[str],
+    digest_fails: bool,
+    subscribe: bool,
 ) -> None:
     wl = WATCHLIST.read_text(encoding="utf-8")
-    hit = _run_all(
-        tmp_path / "hit", wl, caplog, translated, _stack_only_sources, digest_fails=digest_fails
-    )
-    miss = _run_all(
-        tmp_path / "miss",
-        NO_HITS,
-        caplog,
-        translated,
-        _stack_only_sources,
-        digest_fails=digest_fails,
-    )
+    kw = {"subscribe": subscribe, "digest_fails": digest_fails}
+    hit = _run_all(tmp_path / "hit", wl, caplog, translated, _stack_only_sources, **kw)
+    miss = _run_all(tmp_path / "miss", NO_HITS, caplog, translated, _stack_only_sources, **kw)
     telegram = [u for u in hit.fake.requested if "api.telegram.org" in u]
     assert telegram, "命中的那次要嘗試發送摘要"
     assert not [u for u in miss.fake.requested if "api.telegram.org" in u]
     assert ("你的技術棧（3）" in "\n".join(s.text for s in hit.fake.sent)) is not digest_fails
+    _assert_same_public_outputs(tmp_path, hit, miss)
+
+
+def test_subscribe_kev_push_failure_leaves_no_trace(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, translated: list[str]
+) -> None:
+    """訂閱模式只在命中時發送 KEV；發送失敗時，結束碼與狀態檔要和沒命中時一樣。"""
+    wl = WATCHLIST.read_text(encoding="utf-8")
+    hit = _run_all(tmp_path / "hit", wl, caplog, translated, push_fails=True)
+    miss = _run_all(tmp_path / "miss", NO_HITS, caplog, translated, push_fails=True)
+    assert [u for u in hit.fake.requested if "api.telegram.org" in u], "命中的那次要嘗試發送"
+    assert hit.codes == [0] * len(hit.codes)
     _assert_same_public_outputs(tmp_path, hit, miss)
 
 

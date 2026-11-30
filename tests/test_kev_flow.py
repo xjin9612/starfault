@@ -191,6 +191,31 @@ def test_invalid_thread_id_sends_nothing(
     assert fake.sent == []
 
 
+@pytest.mark.parametrize("fails", [False, True], ids=["sent", "telegram-fails"])
+def test_subscribe_pushes_only_kev_that_hit(
+    run: Run, fake: FakeSources, workdir: Path, telegram: None, fails: bool
+) -> None:
+    (workdir / "config.toml").write_text(config_text(subscribe=True))
+    _setup(fake)
+    run("kev", now=NOW)
+    hit = kev_item("CVE-2026-90009", added="2026-11-25", vendor="Quillstore", product="Quillstore")
+    fake.kev = kev_feed([A, B, C, hit], version="2026.11.25")
+    fake.records["CVE-2026-90009"] = cve(
+        "CVE-2026-90009", vendor="Quillstore", product="Quillstore"
+    )
+    run("kev", now=NOW)
+    fake.telegram_fail = fails
+    # 失敗也不丟出：只有命中時才發送，失敗的結束碼會透露有命中。
+    assert run("push", now=NOW, watchlist=FIXTURES / "watchlist.toml") == 0
+    sent = [s.text for s in fake.sent]
+    assert (len(sent), "CVE-2026-90009" in "".join(sent)) == ((0, False) if fails else (1, True))
+    # 沒命中的 C 也標記為已處理，狀態檔和全發時一樣。
+    state = _state(workdir)
+    assert state.load_notified().keys() == {"CVE-2026-90003", "CVE-2026-90009"}
+    kev = state.load_kev()
+    assert kev is not None and kev.pending == {}
+
+
 @pytest.mark.parametrize(
     ("locale", "line"),
     [

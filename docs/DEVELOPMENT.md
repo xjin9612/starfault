@@ -225,6 +225,10 @@ flowchart TD
 - Critical 規則在有 EPSS 分數後不再觸發。
 - KEV 第一次執行只建立快照，不推播。
 - 推播失敗或未設定 Telegram 時，KEV 新增留在 `pending`，下次重試；超過 7 天的不再推播，log 記下筆數。
+- 訂閱模式（`watchlist.subscribe` 且有清單）：
+  - KEV 新增只發命中技術棧的；沒命中的照樣寫入 `notified.json`、移出 `pending`。
+  - 每日摘要只列技術棧段落與命中的 EPSS 跨過，最後一行是 KEV 新增（摘要涵蓋的日子裡列入的）、EPSS、Critical 的筆數；三類的項目照樣寫入 `notified.json`。有技術棧段落或命中的 EPSS 時有通知音。
+  - 發送失敗時不丟出、照常寫入，結束碼 0：只有命中時才發送，失敗與重試會透露有命中。log 只寫處理的筆數，不寫發送幾則。`tests/test_privacy.py` 兩種模式都檢查。
 
 ## 技術棧特別關注
 

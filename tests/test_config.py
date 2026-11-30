@@ -57,6 +57,8 @@ def test_calibrating_until_is_optional() -> None:
         ({"model": "Gemini Pro"}, "translation.model"),
         ({"provider": "anthropic"}, "translation.fallback_models"),
         ({"max_per_run": -1}, "translation.max_per_run"),
+        ({"subscribe": "yes"}, "watchlist.subscribe"),
+        ({"subscribe": 1}, "watchlist.subscribe"),
     ],
 )
 def test_invalid_values_are_rejected(values: dict[str, object], message: str) -> None:
