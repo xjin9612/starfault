@@ -16,7 +16,7 @@ from starfault.config import Config
 from starfault.jsonio import write_compact
 from starfault.kev import CATALOG_URL
 from starfault.records import SEVERITIES
-from starfault.site_page import SOCIAL_PREVIEW, fill_index
+from starfault.site_page import SOCIAL_PREVIEW, fill_index, version_assets
 from starfault.state import State, iso_now, level_key
 from starfault.track import epss_levels, local_date
 from starfault.translate import lookup
@@ -300,7 +300,8 @@ def build_site(
     for name in ("icon.svg", SOCIAL_PREVIEW):
         shutil.copyfile(assets_dir / name, out_dir / name)
     index = out_dir / "index.html"
-    index.write_text(fill_index(index.read_text(encoding="utf-8"), cfg, github_repo), "utf-8")
+    page = fill_index(index.read_text(encoding="utf-8"), cfg, github_repo)
+    index.write_text(version_assets(page, out_dir), "utf-8")
 
     data = out_dir / "data"
     tx = _Text(cfg, translations)

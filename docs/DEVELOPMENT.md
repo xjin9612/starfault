@@ -86,7 +86,7 @@ tests/                    pytest；fixtures/ 是真實資料的節錄；e2e/ 是
 | `track` | 把新資料套用到狀態檔：每日新 CVE、關注清單、KEV 快照、EPSS |
 | `view` | 網站收錄的 CVE 與收錄原因，網站與推播共用 |
 | `site` | 從狀態檔產生網站 |
-| `site_page` | 填入 `index.html` 的語言、分享標籤與 GitHub 連結 |
+| `site_page` | 填入 `index.html` 的語言、分享標籤、GitHub 連結與 css、js 的版本參數 |
 | `watchlist` | 技術棧清單的讀取與產品比對 |
 | `notify` | KEV 即時推播與每日摘要 |
 | `messages` | Telegram 訊息的文字（zh-TW、en） |
@@ -278,6 +278,7 @@ note = "前端代理"                  # 選填：顯示在推播
 - `cve/<CVE>.json` 為 `cves.json` 與 `kev.json` 的每一筆產生。KEV 項目沒有完整紀錄時，描述、廠商、產品、CWE 取自 KEV，參考連結取 `notes` 裡的網址。
 - `epss/` 只保存已在關注清單或 KEV 的 CVE。時間軸的「第一次有 EPSS」只在 CVE 因 Critical 或 KEV 開始保存的日子不早於保存的第一天、且早於走勢第一天時列出；因 EPSS 跨過才加入的 CVE 不知道更早的分數，不列出。
 - `index.html` 的填入位置：`<html lang>`、`<!-- site:meta -->`，以及頁尾三段 `<!-- site:repo-link -->`、`<!-- site:starstrata-link -->`、`<!-- site:starcore-link -->`（各到對應的 `<!-- /site:… -->`）。repo 依序取 `GITHUB_REPOSITORY` 與 git 的 `origin` remote；取不到 repo、或 `starstrata.url`、`starcore.url` 是空字串時，移除對應那段。
+- 同目錄的 `.css`、`.js` 網址加上 `?v=` 與檔案內容 SHA-256 的前 10 碼。檔案一改網址就變，瀏覽器不會沿用 GitHub Pages 快取的舊檔。
 
 ### 門檻校準
 

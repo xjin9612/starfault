@@ -12,7 +12,7 @@ import pytest
 
 from starfault import translate
 from starfault.records import parse_record
-from starfault.site_page import detect_repo, fill_index
+from starfault.site_page import detect_repo, fill_index, version_assets
 from starfault.state import Daily, Row, State, Watch
 from tests.builders import (
     REPO_ROOT,
@@ -237,6 +237,9 @@ def test_index_html_is_filled(site: Path) -> None:
     assert "<!-- site:meta -->" not in html
     assert "site:repo-link" not in html
     assert (site / "icon.svg").is_file() and (site / "social-preview.png").is_file()
+    # 真正的 index.html 引用的 css、js 都帶上內容 hash
+    for name in ("style.css", "i18n.js", "app.js"):
+        assert f'"{name}?v=' in html
 
 
 def test_fill_index_repo_link() -> None:
@@ -355,3 +358,21 @@ def test_translations_add_tr_fields(
     (workdir / "config.toml").write_text(config_text(target=""))
     assert run("site", "--out", str(site), "--web", "web", "--assets", "assets", now=NOW) == 0
     assert "title_tr" not in json.dumps(_load(site, "cves"))
+
+
+def test_version_assets_follow_file_content(tmp_path: Path) -> None:
+    page = (
+        '<link rel="stylesheet" href="style.css">\n<link rel="icon" href="icon.svg">\n'
+        '<script src="app.js"></script>\n<script src="gone.js"></script>'
+    )
+    (tmp_path / "style.css").write_text("a", encoding="utf-8")
+    (tmp_path / "app.js").write_text("b", encoding="utf-8")
+    first = version_assets(page, tmp_path)
+    assert '<link rel="stylesheet" href="style.css?v=' in first
+    assert '<script src="app.js?v=' in first
+    # 不是 css、js，或檔案不存在的維持原樣
+    assert 'href="icon.svg"' in first and 'src="gone.js"' in first
+    (tmp_path / "app.js").write_text("c", encoding="utf-8")
+    second = version_assets(page, tmp_path)
+    assert second.split("app.js?v=")[1][:10] != first.split("app.js?v=")[1][:10]
+    assert second.split("style.css?v=")[1][:10] == first.split("style.css?v=")[1][:10]
