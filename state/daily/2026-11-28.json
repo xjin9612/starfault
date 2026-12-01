@@ -1,7 +1,10 @@
 {
-  "baseline": [],
+  "baseline": [
+    "CVE-2026-107951"
+  ],
   "date": "2026-11-28",
   "new": [
+    ["CVE-2026-107951",3.1,"low",null],
     ["CVE-2026-107967",0.9,"low",null],
     ["CVE-2026-112231",6.4,"medium",null],
     ["CVE-2026-112232",6.8,"medium",null],
