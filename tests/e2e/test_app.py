@@ -75,8 +75,8 @@ def _kpis(pg: Page) -> list[str]:
 
 
 def _open_chart(pg: Page) -> None:
-    """展開圖表。圖表在非同步的 toggle 事件裡繪製，等它出現再檢查。"""
-    pg.click("#chartPanel > summary")
+    """展開圖表，等圖表畫好再檢查。"""
+    pg.click("#chartBtn")
     pg.wait_for_selector("#chart")
 
 
@@ -108,19 +108,20 @@ def test_today(open_page: OpenPage, base_url: str) -> None:
     # KEV 近 7 天、EPSS 近 7 天、Critical、今天新增。
     assert _kpis(pg) == ["4", "5", "9", "61"]
     assert "2026-11-25 11:20" in pg.inner_text("#hdrInfo")
-    assert "2026-11-25" in pg.inner_text(".view-head")
+    assert "2026-11-25" in pg.inner_text(".head")
     assert pg.locator(".sec").count() == 3
     assert [pg.locator(f".sec:nth-child({i}) .rows > li").count() for i in (1, 2, 3)] == [4, 5, 5]
     heads = [pg.inner_text(f".sec:nth-child({i}) .sec-head") for i in (1, 2, 3)]
     assert (
         "查看全部 4 筆" in heads[0] and "查看全部 5 筆" in heads[1] and "查看全部 9 筆" in heads[2]
     )
-    # 來源正常時沒有停更提醒；清單只有標題。
+    # 來源正常時沒有停更提醒；清單卡頭有一句說明。
     assert pg.locator(".notice").count() == 0
-    assert pg.locator(".sec > p").count() == 0
+    assert "依列入日期" in heads[0] and "首次跨過 10%" in heads[1] and "CVSS ≥ 9.0" in heads[2]
     # 圖表在數字列之後、三個清單之前。
     order = pg.evaluate(
-        "[...document.querySelectorAll('.kpis, .chart-panel, .sections')].map(e => e.className)"
+        "[...document.querySelectorAll('.kpis, .chart-panel, .sections')]"
+        ".map(e => ['kpis', 'chart-panel', 'sections'].find(c => e.classList.contains(c)))"
     )
     assert order == ["kpis", "chart-panel", "sections"]
     due = pg.inner_text(".sec:nth-child(1)")
@@ -196,7 +197,7 @@ def test_new_today_shows_today_in_the_chart(open_page: OpenPage, base_url: str) 
     pg = open_page()
     _go(pg, base_url)
     # 圖表預設收合；按下數字時展開。
-    assert pg.get_attribute("#chartPanel", "open") is None
+    expect(pg.locator("#chartBody")).to_be_hidden()
     pg.click(".kpi:nth-child(4) .kpi-link")
     assert pg.evaluate("document.activeElement.id") == "chart"
     expect(pg.locator("#chartTip")).to_contain_text("2026-11-25")
@@ -209,7 +210,7 @@ def test_today_follows_the_site_timezone(open_page: OpenPage, base_url: str) -> 
     pg = open_page()
     pg.clock.set_fixed_time(NOW.replace(hour=16, minute=30))
     _go(pg, base_url)
-    assert "2026-11-26" in pg.inner_text(".view-head")
+    assert "2026-11-26" in pg.inner_text(".head")
     # Critical 少了 7 天前發布的那筆；今天還沒有每日紀錄。
     assert _kpis(pg) == ["4", "5", "8", "0"]
     # 0 不做成連結。
@@ -220,7 +221,9 @@ def test_today_follows_the_site_timezone(open_page: OpenPage, base_url: str) -> 
 def test_today_chart(open_page: OpenPage, base_url: str) -> None:
     pg = open_page()
     _go(pg, base_url)
+    expect(pg.locator("#chartTblBtn")).to_be_hidden()
     _open_chart(pg)
+    expect(pg.locator("#chartBtn")).to_have_text("收合圖表")
     assert pg.locator("#chart .bar").count() == 30
     pg.focus("#chart")
     expect(pg.locator("#chartTip")).to_be_visible()
@@ -232,14 +235,19 @@ def test_today_chart(open_page: OpenPage, base_url: str) -> None:
     expect(pg.locator("#chartTip")).to_contain_text("2026-10-27")
     pg.hover('#chart .bar[data-i="10"] .hit')
     expect(pg.locator("#chartTip")).to_contain_text("2026-11-06")
-    pg.click(".tbl-toggle summary")
-    assert pg.locator(".tbl-toggle tbody tr").count() == 30
+    pg.click("#chartTblBtn")
+    expect(pg.locator("#chartTblBtn")).to_have_attribute("aria-expanded", "true")
+    assert pg.locator("#chartTable tbody tr").count() == 30
     sums = pg.evaluate(
-        "[...document.querySelectorAll('.tbl-toggle tbody tr')].every(tr => {"
+        "[...document.querySelectorAll('#chartTable tbody tr')].every(tr => {"
         " const n=[...tr.cells].slice(1).map(c=>+c.textContent.replace(/,/g,''));"
         " return n.slice(0,5).reduce((a,b)=>a+b,0)===n[5]; })"
     )
     assert sums
+    pg.click("#chartBtn")
+    expect(pg.locator("#chartBody")).to_be_hidden()
+    expect(pg.locator("#chartTblBtn")).to_be_hidden()
+    expect(pg.locator("#chartBtn")).to_have_attribute("aria-expanded", "false")
 
 
 def test_chart_stays_open_after_reload(open_page: OpenPage, base_url: str) -> None:
@@ -249,7 +257,7 @@ def test_chart_stays_open_after_reload(open_page: OpenPage, base_url: str) -> No
     expect(pg.locator("#chart .bar")).to_have_count(30)
     pg.reload()
     _ready(pg)
-    assert pg.get_attribute("#chartPanel", "open") == ""
+    expect(pg.locator("#chartBody")).to_be_visible()
     expect(pg.locator("#chart .bar")).to_have_count(30)
 
 
@@ -290,7 +298,14 @@ def test_cves_filters(open_page: OpenPage, base_url: str) -> None:
     _click(pg, '[data-f="reason"][data-v="kev"]', "#/cves?reason=kev")
     n_kev = _rows(pg)
     assert n_kev == KEV_CVES and pg.locator("#view .row .flag.kev").count() == n_kev
-    assert "KEV・共" in pg.inner_text(".summary-line")
+    # 時間範圍即使是預設值也寫出來。
+    assert pg.inner_text(".head-count").startswith("KEV・近 90 天・共")
+    assert pg.inner_text(".head-count").endswith("・依最新事件日由新到舊")
+    # 清除全部條件和其他按鈕同樣是 36px 的外框按鈕。
+    clear = pg.locator("#filters [data-clear]")
+    expect(clear).to_have_class(re.compile(r"\bbtn\b"))
+    box = clear.bounding_box()
+    assert box and box["height"] == 36
     _click(pg, '[data-f="sev"][data-v="critical"]', "#/cves?reason=kev&sev=critical")
     sev = pg.evaluate(
         "[...document.querySelectorAll('#view .row .r-top .sev')].map(e=>e.className)"
@@ -330,7 +345,7 @@ def test_cves_range_uses_the_date_of_the_reason(open_page: OpenPage, base_url: s
     _go(pg, base_url + "#/cves?reason=epss")
     assert _rows(pg) == 10
     _click(pg, '[data-f="range"][data-v="7"]', "#/cves?reason=epss&range=7")
-    assert _rows(pg) == 5 and "近 7 天" in pg.inner_text(".summary-line")
+    assert _rows(pg) == 5 and "近 7 天" in pg.inner_text(".head-count")
     _go(pg, base_url + "#/cves?reason=kev&range=7")
     assert _rows(pg) == 4
 
@@ -356,6 +371,13 @@ def test_kev(open_page: OpenPage, base_url: str) -> None:
     pg = open_page()
     _go(pg, base_url + "#/kev")
     assert _rows(pg) == KEV_30D
+    # 按鈕依時間長短排列，預設是近 30 天。
+    ranges = pg.locator('[data-f="range"]')
+    expect(ranges).to_have_text(["近 7 天", "近 30 天", "近 90 天", "全部"])
+    expect(pg.locator('[data-f="range"][aria-pressed="true"]')).to_have_text("近 30 天")
+    assert pg.inner_text(".head-count").startswith("近 30 天・共")
+    _click(pg, '[data-f="range"][data-v="7"]', "#/kev?range=7")
+    _click(pg, '[data-f="range"][data-v="30"]', "#/kev")
     _click(pg, '[data-f="range"][data-v="all"]', "#/kev?range=all")
     assert _rows(pg) == KEV_TOTAL and "range=all" in pg.url
     _click(pg, '[data-f="flag"][data-v="ransomware"]', "#/kev?range=all&flag=ransomware")
@@ -370,6 +392,8 @@ def test_kev(open_page: OpenPage, base_url: str) -> None:
     due = [re.findall(r"\d{4}-\d{2}-\d{2}", m)[-1] for m in meta]
     assert due[:first_past] == sorted(due[:first_past]) and "今天" in meta[0]
     assert due[first_past:] == sorted(due[first_past:], reverse=True)
+    assert pg.inner_text(".head-count").endswith("依修補期限由近到遠，過期的排最後")
+    assert "美國聯邦機關" in pg.inner_text(".head .rule")
 
 
 def test_kev_before_the_first_read(open_page: OpenPage, base_url: str) -> None:
@@ -382,7 +406,7 @@ def test_kev_before_the_first_read(open_page: OpenPage, base_url: str) -> None:
     patch_json(pg, "meta", unread)
     patch_json(pg, "kev", lambda d: {"items": []})
     _go(pg, base_url + "#/kev")
-    head = pg.inner_text(".view-head")
+    head = pg.inner_text(".head")
     assert "還沒有讀取成功" in head and "版本" not in head
 
 
@@ -404,6 +428,9 @@ def test_detail_and_back(open_page: OpenPage, base_url: str) -> None:
     assert pg.url.endswith(href) and pg.locator(".d-head h2").count() == 1
     assert pg.evaluate("document.activeElement.tagName") == "H2"
     assert "返回關注 CVE" in pg.inner_text(".back")
+    # 詳細頁標出返回的目的地分頁，但不是這一頁本身。
+    expect(pg.locator(".tab.is-on")).to_have_attribute("href", "#/cves")
+    expect(pg.locator(".tab[aria-current]")).to_have_count(0)
     pg.click(".back")
     expect(pg).to_have_url(re.compile(r"#/cves$"))
     _ready(pg)
@@ -416,6 +443,10 @@ def test_detail_and_back(open_page: OpenPage, base_url: str) -> None:
 def test_detail_content(open_page: OpenPage, base_url: str) -> None:
     pg = open_page()
     _go(pg, base_url + "#/cve/" + FOCUS.lower())
+    # 直接開啟時返回今日，標出今日。
+    expect(pg.locator(".tab.is-on")).to_have_attribute("href", "#/")
+    expect(pg.locator(".spark .thr-label")).to_have_text("門檻 10%")
+    expect(pg.locator(".spark .x-label")).to_have_count(2)
     assert pg.inner_text(".d-head .cve-id") == FOCUS
     body = pg.inner_text("#view")
     assert "列入 CISA KEV" in body and "修補前先確認" in body and "機器翻譯" in body
@@ -427,6 +458,7 @@ def test_detail_content(open_page: OpenPage, base_url: str) -> None:
         ".every(a => a.target==='_blank' && a.rel.includes('noopener'))"
     )
     assert ext
+    expect(pg.locator(".orig summary")).to_have_text("機器翻譯，以原文為準・顯示原文")
     pg.click(".orig summary")
     assert pg.locator('.orig p[lang="en"]').is_visible()
     no_epss = pg.evaluate(
@@ -436,6 +468,26 @@ def test_detail_content(open_page: OpenPage, base_url: str) -> None:
     assert "還沒有 EPSS" in pg.inner_text(".d-side")
     _go(pg, base_url + "#/cve/CVE-1999-0001")
     assert pg.locator(".empty").count() == 1 and "找不到" in pg.inner_text(".empty")
+
+
+def test_reference_tags_show_only_known_labels(open_page: OpenPage, base_url: str) -> None:
+    pg = open_page()
+
+    def tags(d: dict[str, Any]) -> dict[str, Any]:
+        d["references"] = [
+            {"url": "https://example.com/a", "tags": ["government-resource", "x_refsource_MISC"]},
+            {"url": "https://example.com/b", "tags": ["x_transferred"]},
+            {"url": "https://example.com/c", "tags": ["patch", "patch"]},
+        ]
+        return d
+
+    patch_json(pg, f"cve/{FOCUS}", tags)
+    _go(pg, base_url + f"#/cve/{FOCUS}")
+    labels = pg.evaluate(
+        "[...document.querySelectorAll('.refs li')].map(li =>"
+        " [...li.querySelectorAll('.rt')].map(x => x.textContent))"
+    )
+    assert labels == [["政府資源"], [], ["修補"]]
 
 
 # ===== 長清單 =====
@@ -566,20 +618,29 @@ def test_content_width_is_capped_and_centered(
 
 
 @pytest.mark.parametrize("width", [1440, 2560])
-def test_detail_page_is_centered(open_page: OpenPage, base_url: str, width: int) -> None:
+def test_detail_page_fills_the_content_width(
+    open_page: OpenPage, base_url: str, width: int
+) -> None:
     pg = open_page(width, 800)
     _go(pg, base_url + f"#/cve/{FOCUS}")
-    box = pg.locator(".d-page").bounding_box()
-    view = pg.evaluate("document.documentElement.clientWidth")
-    assert box is not None and box["width"] < view - 200, "寬螢幕上詳細頁有寬度上限"
-    left, right = box["x"], view - box["x"] - box["width"]
-    assert abs(left - right) <= 1, f"詳細頁置中：左 {left}、右 {right}"
-    back = pg.locator(".d-page .back").bounding_box()
-    assert back is not None and back["x"] == box["x"], "返回按鈕和內文左緣對齊"
+    page, tabs = pg.locator(".d-page").bounding_box(), pg.locator(".tabbar").bounding_box()
+    back, side = pg.locator(".d-page .back").bounding_box(), pg.locator(".d-side").bounding_box()
+    assert page and tabs and back and side
+    assert page["x"] == tabs["x"] and page["width"] == tabs["width"], "詳細頁和分頁列同寬"
+    assert back["x"] == tabs["x"], "返回按鈕和分頁列左緣對齊"
+    assert side["x"] + side["width"] == tabs["x"] + tabs["width"], "右欄貼齊右緣"
+    assert 260 <= side["width"] <= 320
 
 
 def test_mini_bar_appears_after_the_title_scrolls_away(open_page: OpenPage, base_url: str) -> None:
     pg = open_page(1440, 700)
+
+    # 內文比右欄長時右欄才會吸頂；虛構資料的內文太短，補上參考連結。
+    def long(d: dict[str, Any]) -> dict[str, Any]:
+        d["references"] += [{"url": f"https://example.com/{i}", "tags": []} for i in range(20)]
+        return d
+
+    patch_json(pg, f"cve/{FOCUS}", long)
     _go(pg, base_url + "#/cves")
     _click(pg, f'#view a[href="#/cve/{FOCUS}"]', f"#/cve/{FOCUS}")
     mini = pg.locator(".d-mini")
@@ -701,7 +762,7 @@ def test_stale_sources(open_page: OpenPage, base_url: str) -> None:
     patch_json(pg, "meta", _stale)
     _go(pg, base_url)
     note = pg.inner_text(".notice")
-    assert "KEV 在 2026-11-25 07:02" in note and "EPSS 停在 2026-11-22" in note, note
+    assert "KEV 停在 2026-11-25 07:02" in note and "EPSS 停在 2026-11-22" in note, note
     _click(pg, '.notice a[href="#/about"]', "#/about")
     assert pg.locator(".st-bad").count() == 2
 
@@ -714,7 +775,7 @@ def _at(delta: timedelta) -> str:
     ("change", "stale"),
     [
         ({"cve": {"at": _at(timedelta(hours=2, minutes=59)), "ok": True}}, None),
-        ({"cve": {"at": _at(timedelta(hours=3, minutes=1)), "ok": True}}, "CVE 清單在"),
+        ({"cve": {"at": _at(timedelta(hours=3, minutes=1)), "ok": True}}, "CVE 清單停在"),
         ({"cve": {"at": None, "ok": True}}, "CVE 清單還沒有讀取成功"),
         ({"kev": {"at": None, "ok": True}}, "KEV 還沒有讀取成功"),
         ({"epss": {"date": "2026-11-23"}}, None),
@@ -815,14 +876,14 @@ def test_about(open_page: OpenPage, base_url: str) -> None:
     # 不在分頁列，入口是頁首的更新時間。
     assert pg.locator(".tab").count() == 3
     _click(pg, "#hdrInfo a", "#/about")
-    assert pg.locator("#srcT + p + .tbl-wrap tbody tr").count() == 3
-    expect(pg.locator("#scopeT + p")).to_contain_text("CVSS ≥ 9.0")
+    assert pg.locator("section:has(#srcT) tbody tr").count() == 3
+    expect(pg.locator("section:has(#scopeT) .block-body")).to_contain_text("CVSS ≥ 9.0")
     # 門檻校準預設收合。
     cal = pg.locator("details.cal")
     assert cal.get_attribute("open") is None
     cal.locator("summary").click()
     assert pg.locator(".cal tr.cur").count() == 2
-    assert "暫定值" in pg.inner_text(".cal > p")
+    assert "暫定值" in pg.inner_text(".cal summary p")
 
 
 def test_old_rules_url_opens_today(open_page: OpenPage, base_url: str) -> None:
@@ -876,7 +937,7 @@ def test_english_stale_and_translation_note(open_page: OpenPage, base_url_en: st
     assert not CJK.search(pg.evaluate(UI_TEXT_JS))
     pg.unroute("**/data/meta.json")
     _go(pg, base_url_en + f"#/cve/{FOCUS}")
-    assert pg.locator(".tr-note").count() == 0
+    assert pg.locator(".orig").count() == 0
 
 
 # ===== 寬度 =====
@@ -1055,7 +1116,7 @@ def test_only_my_stack_filters_and_marks(open_page: OpenPage, base_url: str) -> 
     expect(pg.locator("#stackTools [role=group]")).to_have_attribute("aria-label", "顯示範圍")
     assert _rows(pg) == len(ids)
     assert pg.locator("#view .rows > li .flag.stack").count() == len(ids)
-    expect(pg.locator(".summary-line")).to_contain_text("我的技術棧")
+    expect(pg.locator(".head-count")).to_contain_text("我的技術棧")
     expect(pg.locator('.tab[href="#/cves"] .badge')).to_have_text(str(len(ids)))
     # 切到全部後，命中的照樣標出；焦點留在按下的按鈕上。
     everything.click()
@@ -1092,6 +1153,16 @@ def test_only_my_stack_without_hits(open_page: OpenPage, base_url: str) -> None:
     pg.click("[data-stack-off]")
     expect(pg.locator('[data-stack-scope="all"]')).to_have_attribute("aria-pressed", "true")
     assert _rows(pg) == KEV_30D
+
+
+def test_clear_button_keeps_its_width_on_phones(open_page: OpenPage, base_url: str) -> None:
+    pg = open_page(390, 800)
+    _go(pg, base_url + "#/kev?flag=triage")
+    row, clear = (
+        pg.locator("#filters .f-row").bounding_box(),
+        pg.locator("#filters [data-clear]").bounding_box(),
+    )
+    assert row and clear and clear["x"] == row["x"] and clear["width"] < row["width"] / 2
 
 
 @pytest.mark.parametrize("width", [360, 390])

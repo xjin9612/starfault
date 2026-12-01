@@ -84,6 +84,7 @@ const ICON = {
   auto: '<svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor" stroke="none"/></svg>',
   light: '<svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
   gear: '<svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>',
+  ext: '<svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>',
   dark: '<svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a7 7 0 0 0 11 11z"/></svg>'
 };
 
@@ -183,7 +184,7 @@ function rowHtml(r, focus = 'all') {
   return `<li><article class="row">
     <div class="r-top">${sevHtml(r.cvss)}${epssHtml(r.epss)}${r.kev || chip ? `<span class="r-flags">${flagsHtml(r)}${chip}</span>` : ''}</div>
     <h3 class="r-title"><a href="${cveHref(r.id)}">${titleHtml(r)}</a></h3>
-    <div class="r-sub"><span class="cve-id">${esc(r.id)}</span><span>${esc(r.vendor)} · ${esc(r.product)}</span></div>
+    <div class="r-sub"><span class="cve-id">${esc(r.id)}</span> · ${esc(r.vendor)} · ${esc(r.product)}</div>
     ${meta.length ? `<div class="r-meta">${meta.map(m => `<span>${m}</span>`).join('')}</div>` : ''}
   </article></li>`;
 }
@@ -200,13 +201,15 @@ function emptyHtml(kind, title, text, action = '') {
     <svg width="120" height="80" viewBox="0 0 120 80" aria-hidden="true"><rect width="120" height="80" rx="10" fill="#0f172a"/>${art}</svg>
     <h3>${title}</h3><p>${text}</p>${action}</div>`;
 }
+// 區塊卡的卡頭：標題與一句說明
+const blockHeadHtml = (hid, title, desc = '') => `<div class="block-head"><div><h3 id="${hid}">${title}</h3>${desc ? `<p>${desc}</p>` : ''}</div></div>`;
 const errorHtml = () => emptyHtml('error', t('error.title'), t('error.text'), `<button type="button" class="btn" data-retry>${t('error.retry')}</button>`);
 
 /* ===== 載入骨架 ===== */
 const skRows = n => `<ol class="rows" aria-hidden="true">${Array.from({ length: n }, () => `<li><div class="row sk-card">
   <span class="sk w50 h24"></span><span class="sk w70"></span><span class="sk w30"></span></div></li>`).join('')}</ol>`;
 function skeletonHtml(route) {
-  if (route.name === 'cve') return `<div class="sk-article" aria-hidden="true"><span class="sk h28 w50"></span><span class="sk w70"></span><span class="sk w90"></span><span class="sk w90"></span></div>`;
+  if (route.name === 'cve') return `<div class="head sk-article" aria-hidden="true"><span class="sk h28 w50"></span><span class="sk w70"></span><span class="sk w90"></span><span class="sk w90"></span></div>`;
   return `<div class="kpis" aria-hidden="true">${'<div class="kpi"><span class="sk w50"></span><span class="sk h24 w30"></span></div>'.repeat(4)}</div><div class="sk-gap"></div>${skRows(5)}`;
 }
 
@@ -223,11 +226,13 @@ const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2
 const entry = () => (entryStore[history.state?.id] ||= {});
 let lastScrollY = 0, currentRoute = null, prevEntryId = null;
 
-// 每個列表的篩選：第一個值是預設值，預設值不寫進網址
+// 每個列表的篩選，依按鈕順序排列。預設值是第一個，FILTER_DEFAULTS 另外指定的除外；預設值不寫進網址
 const FILTERS = {
   cves: { reason: ['all', 'kev', 'epss', 'critical'], range: ['90', '7'], sev: ['all', ...SEVS], sort: ['new', 'epss', 'cvss'] },
-  kev: { range: ['30', '7', '90', 'all'], flag: ['all', 'ransomware', 'triage'], sort: ['added', 'due'] }
+  kev: { range: ['7', '30', '90', 'all'], flag: ['all', 'ransomware', 'triage'], sort: ['added', 'due'] }
 };
+const FILTER_DEFAULTS = { kev: { range: '30' } };
+const filterDefault = (name, k) => FILTER_DEFAULTS[name]?.[k] ?? FILTERS[name][k][0];
 function parseRoute(hash = location.hash) {
   const raw = hash.replace(/^#\/?/, '');
   const qi = raw.indexOf('?');
@@ -240,20 +245,20 @@ function parseRoute(hash = location.hash) {
   if (path === 'about' || path === 'stack') return { name: path, hash };
   if (FILTERS[path]) {
     const r = { name: path, hash };
-    for (const [k, vals] of Object.entries(FILTERS[path])) r[k] = vals.includes(q.get(k)) ? q.get(k) : vals[0];
+    for (const [k, vals] of Object.entries(FILTERS[path])) r[k] = vals.includes(q.get(k)) ? q.get(k) : filterDefault(path, k);
     return r;
   }
   return { name: 'today', hash };
 }
 function listHash(r) {
   const q = new URLSearchParams();
-  for (const [k, vals] of Object.entries(FILTERS[r.name])) if (r[k] !== vals[0]) q.set(k, r[k]);
+  for (const k of Object.keys(FILTERS[r.name])) if (r[k] !== filterDefault(r.name, k)) q.set(k, r[k]);
   const s = q.toString();
   return `#/${r.name}` + (s ? '?' + s : '');
 }
 function listConditions(r) {
   if (!FILTERS[r.name]) return [];
-  return Object.keys(FILTERS[r.name]).filter(k => k !== 'sort' && r[k] !== FILTERS[r.name][k][0]).map(k => t(`f.${r.name}.${k}.${r[k]}`));
+  return Object.keys(FILTERS[r.name]).filter(k => k !== 'sort' && r[k] !== filterDefault(r.name, k)).map(k => t(`f.${r.name}.${k}.${r[k]}`));
 }
 function routeLabel(r) {
   if (r.name === 'cve') return r.id.toUpperCase();
@@ -269,13 +274,19 @@ function renderHeader(meta) {
   const time = fmtTime(meta.generated_at, meta.timezone);
   $('#hdrInfo').innerHTML = `<a href="#/about">${esc(t('hdr.info', { time: '\u0000' })).replace('\u0000', `<time datetime="${esc(meta.generated_at)}">${esc(time)}</time>`)}</a>`;
 }
+// 詳細頁標出返回按鈕要回去的分頁，只加底色、不加 aria-current；直接開啟時返回今日
+function parentTab(route) {
+  if (route.name !== 'cve') return null;
+  const from = history.state?.from;
+  return from ? parseRoute(from.hash).name : 'today';
+}
 function renderTabs(route, meta) {
   renderStackTools(route);
-  const cur = route.name === 'cve' ? null : route.name;
+  const cur = route.name === 'cve' ? null : route.name, parent = parentTab(route);
   const badge = { cves: meta ? META_COUNTS.cves : 0, kev: meta ? META_COUNTS.kev : 0 };
   $('#tabs').innerHTML = ['today', 'cves', 'kev'].map(k => {
-    const b = badge[k] ? `<span class="badge" aria-hidden="true">${fmt(badge[k])}</span><span class="sr">${esc(t('tab.badge.' + k, { n: badge[k] }))}</span>` : '';
-    return `<a class="tab" href="${k === 'today' ? '#/' : '#/' + k}"${k === cur ? ' aria-current="page"' : ''}>${t('route.' + k)}${b}</a>`;
+    const b = badge[k] ? `<span class="badge${k === 'kev' ? ' warn' : ''}" aria-hidden="true">${fmt(badge[k])}</span><span class="sr">${esc(t('tab.badge.' + k, { n: badge[k] }))}</span>` : '';
+    return `<a class="tab${k === parent ? ' is-on' : ''}" href="${k === 'today' ? '#/' : '#/' + k}"${k === cur ? ' aria-current="page"' : ''}>${t('route.' + k)}${b}</a>`;
   }).join('');
 }
 const META_COUNTS = { cves: 0, kev: 0 };
@@ -295,7 +306,8 @@ function staleSources(meta) {
 function staleHtml(meta) {
   const s = staleSources(meta);
   if (!s.length) return '';
-  return `<div class="notice" role="note">${ICON.warn}<p>${s.map(x => esc(t('stale.' + x.key + (x.never ? 'Never' : ''), { at: x.at }))).join(' ')} <a href="#/about">${esc(t('stale.more'))}</a></p></div>`;
+  const line = x => esc(t('stale.' + x.key + (x.never ? 'Never' : ''), { at: '\u0000' })).replace('\u0000', `<span class="mono">${esc(x.at)}</span>`);
+  return `<div class="notice" role="note">${ICON.warn}<p><b>${esc(t('stale.title'))}</b>${s.map(line).join(' ')} <a href="#/about">${esc(t('stale.more'))}</a></p></div>`;
 }
 
 /* =====================================================================
@@ -313,21 +325,21 @@ function countsFor(cves, kev, daily) {
 }
 function kpisHtml(meta, c) {
   const link = (n, href, sr) => n ? `<a class="kpi-link" href="${href}">${fmt(n)}<span class="sr">${esc(sr)}</span></a>` : fmt(n);
-  const today = c.new_today ? `<button type="button" class="kpi-link" data-chart-today>${fmt(c.new_today)}<span class="sr">${esc(t('kpi.todayLink'))}</span></button>` : fmt(0);
+  const today = c.new_today ? `<button type="button" class="kpi-link" data-chart-today aria-describedby="kpiHint">${fmt(c.new_today)}</button>` : fmt(0);
   return `<dl class="kpis" aria-label="${t('kpis.label')}">
     <div class="kpi"><dt>${t('kpi.kev')}</dt><dd class="${c.kev_7d ? 'warn' : ''}">${link(c.kev_7d, '#/kev?range=7', t('kpi.kevLink'))}</dd></div>
     <div class="kpi"><dt>${esc(t('kpi.epss', { th: pctText(meta.thresholds.epss) }))}</dt><dd class="${c.epss_7d ? 'acc' : ''}">${link(c.epss_7d, '#/cves?reason=epss&range=7', t('kpi.epssLink'))}</dd></div>
     <div class="kpi"><dt>${esc(t('kpi.critical', { th: meta.thresholds.cvss.toFixed(1) }))}</dt><dd>${link(c.critical_7d, '#/cves?reason=critical&range=7', t('kpi.criticalLink'))}</dd></div>
-    <div class="kpi"><dt>${t('kpi.today')}</dt><dd>${today}</dd></div>
+    <div class="kpi"><dt>${t('kpi.today')}</dt><dd>${today}${c.new_today ? `<span class="kpi-hint" id="kpiHint">${esc(t('kpi.todayHint'))}</span>` : ''}</dd></div>
   </dl>`;
 }
 function sectionHtml(key, items, more, focus) {
   const th = { th: pctText(META.thresholds.epss), cvss: META.thresholds.cvss.toFixed(1) };
   const list = items.length
     ? `<ol class="rows">${items.slice(0, SECTION_MAX).map(r => rowHtml(r, focus)).join('')}</ol>`
-    : `<p class="sec-empty">${esc(t(`sec.${key}.empty`, th))}</p>`;
-  const link = items.length ? `<a href="${more}">${esc(t('sec.more', { n: fmt(items.length) }))}</a>` : '';
-  return `<section class="sec" aria-labelledby="sec-${key}"><div class="sec-head"><h3 id="sec-${key}">${esc(t(`sec.${key}`, th))}</h3>${link}</div>
+    : `<p class="inset sec-empty">${esc(t(`sec.${key}.empty`, th))}</p>`;
+  const link = items.length ? `<a class="head-link" href="${more}">${esc(t('sec.more', { n: fmt(items.length) }))}</a>` : '';
+  return `<section class="block clip sec" aria-labelledby="sec-${key}"><div class="block-head sec-head"><div><h3 id="sec-${key}">${esc(t(`sec.${key}`, th))}</h3><p>${esc(t(`sec.${key}.desc`, th))}</p></div>${link}</div>
     ${list}</section>`;
 }
 async function viewToday(route, meta, cves, kevAll) {
@@ -337,7 +349,7 @@ async function viewToday(route, meta, cves, kevAll) {
   const crit = cves.filter(r => r.reasons.includes('critical') && r.published >= since).sort((a, b) => b.published.localeCompare(a.published) || b.cvss.score - a.cvss.score);
   const daily = await getData('daily');
   const kpis = kpisHtml(meta, countsFor(cves, kevAll, daily));
-  const head = `<div class="view-head"><h2 tabindex="-1">${t('today.title')}</h2><p>${esc(t('today.desc', { date: TODAY }))}</p></div>`;
+  const head = `<div class="head head-row"><div><h2 tabindex="-1">${t('today.title')}</h2><p class="head-desc">${esc(t('today.desc'))}</p></div><time class="head-date" datetime="${TODAY}">${TODAY}</time></div>`;
   if (!cves.length && !daily.days.length && !stackOn()) return staleHtml(meta) + head + kpis + emptyHtml('quiet', t('empty.zero'), t('empty.zeroText'));
   return staleHtml(meta) + head + kpis + chartPanelHtml(daily.days) + `<div class="sections">
       ${sectionHtml('kev', kev, '#/kev?range=7', 'kev')}
@@ -355,24 +367,39 @@ function chartPanelHtml(days) {
   const legend = STACK.map(k => `<li><i class="sw c-${k}" aria-hidden="true"></i>${t('sev.' + k)}</li>`).join('');
   const total = days.reduce((s, d) => s + d.total, 0);
   const rows = [...days].reverse().map(d => `<tr><td class="mono">${d.date}</td>${STACK.map(k => `<td>${fmt(d.sev[k])}</td>`).join('')}<td>${fmt(d.total)}</td></tr>`).join('');
-  return `<details class="chart-panel" id="chartPanel"${chartOpen() ? ' open' : ''}>
-    <summary><h3 id="chartT">${t('chart.title')}</h3><span class="chart-desc">${esc(t('chart.desc', { n: fmt(total), avg: fmt(Math.round(total / days.length)) }))}</span></summary>
-    <ul class="legend" aria-label="${t('chart.legend')}">${legend}</ul>
-    <div class="chart-wrap" id="chartWrap"><div class="tip" id="chartTip" role="status" hidden></div></div>
-    <details class="tbl-toggle"><summary>${t('chart.table')}</summary><div class="tbl-wrap"><table class="tbl">
-      <thead><tr><th scope="col">${t('chart.date')}</th>${STACK.map(k => `<th scope="col">${t('sev.' + k)}</th>`).join('')}<th scope="col">${t('chart.total')}</th></tr></thead>
-      <tbody>${rows}</tbody></table></div></details>
-  </details>`;
+  const open = chartOpen();
+  return `<section class="block chart-panel${open ? '' : ' closed'}" id="chartPanel" aria-labelledby="chartT">
+    <div class="block-head"><div><h3 id="chartT">${t('chart.title')}</h3><p>${esc(t('chart.desc', { n: fmt(total), avg: fmt(Math.round(total / days.length)) }))}</p></div>
+      <div class="chart-tools"><button type="button" class="btn" id="chartTblBtn" aria-expanded="false" aria-controls="chartTable"${open ? '' : ' hidden'}>${t('chart.table')}</button><button type="button" class="btn" id="chartBtn" aria-expanded="${open}" aria-controls="chartBody">${t(open ? 'chart.collapse' : 'chart.expand')}</button></div></div>
+    <div class="block-body" id="chartBody"${open ? '' : ' hidden'}>
+      <div class="chart-wrap" id="chartWrap"><div class="tip" id="chartTip" role="status" hidden></div></div>
+      <ul class="legend" aria-label="${t('chart.legend')}">${legend}</ul>
+      <div class="tbl-wrap chart-table" id="chartTable" hidden><table class="tbl">
+        <thead><tr><th scope="col">${t('chart.date')}</th>${STACK.map(k => `<th scope="col">${t('sev.' + k)}</th>`).join('')}<th scope="col">${t('chart.total')}</th></tr></thead>
+        <tbody>${rows}</tbody></table></div>
+    </div>
+  </section>`;
 }
 // 圖表預設收合，展開與否記在 localStorage
 const CHART_KEY = 'starfault-chart';
 function chartOpen() { try { return localStorage.getItem(CHART_KEY) === 'open'; } catch (e) { return false; } }
-document.addEventListener('toggle', e => {
-  if (e.target.id !== 'chartPanel') return;
-  try { e.target.open ? localStorage.setItem(CHART_KEY, 'open') : localStorage.removeItem(CHART_KEY); } catch (err) {}
-  // 數字列的按鈕已經畫好並把焦點移到圖表上，重畫會讓焦點掉到 body
-  if (e.target.open && !$('#chart')) drawChart();
-}, true);
+const chartShown = () => $('#chartBody') && !$('#chartBody').hidden;
+function setChartOpen(open) {
+  $('#chartBody').hidden = !open;
+  $('#chartPanel').classList.toggle('closed', !open);
+  const btn = $('#chartBtn');
+  btn.setAttribute('aria-expanded', open);
+  btn.textContent = t(open ? 'chart.collapse' : 'chart.expand');
+  $('#chartTblBtn').hidden = !open;
+  try { open ? localStorage.setItem(CHART_KEY, 'open') : localStorage.removeItem(CHART_KEY); } catch (err) {}
+  if (open && !$('#chart')) drawChart();
+}
+function toggleChartTable() {
+  const btn = $('#chartTblBtn'), open = btn.getAttribute('aria-expanded') !== 'true';
+  $('#chartTable').hidden = !open;
+  btn.setAttribute('aria-expanded', open);
+  btn.textContent = t(open ? 'chart.tableHide' : 'chart.table');
+}
 // 刻度間距取 1、2、5 乘以 10 的次方，最多 5 條刻度
 function niceStep(max) {
   const raw = Math.max(1, max) / 4, mag = 10 ** Math.floor(Math.log10(raw));
@@ -381,7 +408,7 @@ function niceStep(max) {
 let chartSel = -1;
 function drawChart() {
   const wrap = $('#chartWrap');
-  if (!wrap || !CHART_DAYS.length || !$('#chartPanel').open) return;
+  if (!wrap || !CHART_DAYS.length || !chartShown()) return;
   const days = CHART_DAYS;
   const W = wrap.clientWidth, H = matchMedia('(max-width: 720px)').matches ? 140 : 160;
   const max = Math.max(...days.map(d => d.total));
@@ -393,7 +420,10 @@ function drawChart() {
   const y = v => padT + (H - padT - padB) * (1 - v / top);
   let g = '';
   for (let v = 0; v <= top; v += step) g += `<line class="grid-line" x1="${padL}" x2="${W}" y1="${y(v)}" y2="${y(v)}"/><text class="axis" x="${padL - 6}" y="${y(v) + 4}" text-anchor="end">${fmt(v)}</text>`;
+  // 窄螢幕只標頭、中、尾三天
+  const narrow = W < 480, mid = Math.floor((days.length - 1) / 2);
   const labelEvery = cw < 18 ? 7 : cw < 30 ? 3 : 1;
+  const labeled = i => narrow ? i === 0 || i === mid || i === days.length - 1 : (days.length - 1 - i) % labelEvery === 0;
   const bars = days.map((d, i) => {
     const x = padL + i * cw + (cw - bw) / 2;
     let acc = 0, segs = '';
@@ -405,7 +435,7 @@ function drawChart() {
       segs += `<rect class="c-${k}" x="${x}" y="${y1}" width="${bw}" height="${Math.max(0, y0 - y1)}"${si === STACK.length - 1 || STACK.slice(si + 1).every(n => !d.sev[n]) ? ' rx="2"' : ''}/>`;
       acc += v;
     });
-    const lab = (days.length - 1 - i) % labelEvery === 0 ? `<text class="axis" x="${x + bw / 2}" y="${H - 6}" text-anchor="middle">${short(d.date)}</text>` : '';
+    const lab = labeled(i) ? `<text class="axis" x="${x + bw / 2}" y="${H - 6}" text-anchor="middle">${short(d.date)}</text>` : '';
     return `<g class="bar${i === chartSel ? ' on' : ''}" data-i="${i}">${segs}<rect class="hit" x="${padL + i * cw}" y="${padT}" width="${cw}" height="${H - padT - padB}"/>${lab}</g>`;
   }).join('');
   const svg = `<svg class="chart" id="chart" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" tabindex="0" role="img" aria-label="${esc(t('chart.aria', { n: days.length }))}" aria-describedby="chartTip">
@@ -455,12 +485,23 @@ function segHtml(route, key) {
     `<button type="button" data-f="${key}" data-v="${v}" aria-pressed="${route[key] === v}">${t(`f.${route.name}.${key}.${v}`)}</button>`).join('')}</div></div>`;
 }
 function filtersHtml(route, keys) {
-  const cond = listConditions(route).length ? `<button type="button" class="link-btn" data-clear>${t('filter.clear')}</button>` : '';
-  return `<div class="filters" id="filters">${keys.map(k => segHtml(route, k)).join('')}${cond}<div class="f-right">${segHtml(route, 'sort')}</div></div>`;
+  const cond = listConditions(route).length ? `<button type="button" class="btn btn-clear" data-clear>${t('filter.clear')}</button>` : '';
+  return `<div class="f-row">${keys.map(k => segHtml(route, k)).join('')}${cond}<div class="f-right">${segHtml(route, 'sort')}</div></div>`;
 }
-function summaryHtml(route, n) {
-  const cond = stackOn() ? [t('stack.cond'), ...listConditions(route)] : listConditions(route);
-  return `<p class="summary-line">${esc(t('summary', { cond: cond.length ? cond.join(sep()) + sep() : '', n: fmt(n) }))}</p>`;
+// 筆數一行：條件、筆數、排序依據
+// 時間範圍即使是預設值也寫出來，筆數才不會被當成全部
+function countHtml(route, n) {
+  const conds = Object.keys(FILTERS[route.name]).filter(k => k !== 'sort' && (k === 'range' || route[k] !== filterDefault(route.name, k))).map(k => t(`f.${route.name}.${k}.${route[k]}`));
+  const cond = stackOn() ? [t('stack.cond'), ...conds] : conds;
+  const text = esc(t('summary', { cond: cond.length ? cond.join(sep()) + sep() : '', n: '\u0000' })).replace('\u0000', `<b>${fmt(n)}</b>`);
+  return text + esc(sep() + t(`sort.${route.name}.${route.sort}`));
+}
+// 頁首卡：標題、一句說明、規則、篩選列、筆數。篩選列與筆數在獨立的 #filters 區塊，
+// 和上方畫成同一張卡；桌面寬度時這一塊吸頂，所以不能包在標題的容器裡。
+function headHtml({ title, desc = '', rule = '', filters = '', count = '' }) {
+  const foot = filters || count;
+  return `<div class="head${foot ? ' has-foot' : ''}"><h2 tabindex="-1">${title}</h2>${desc ? `<p class="head-desc">${desc}</p>` : ''}${rule}</div>`
+    + (foot ? `<div class="head-foot${filters ? ' filters' : ''}"${filters ? ' id="filters"' : ''}>${filters}${count ? `<p class="head-count">${count}</p>` : ''}</div>` : '');
 }
 function moreListHtml(route, items, focus, label) {
   const shown = items.slice(0, entry().shown || PAGE_SIZE);
@@ -505,8 +546,8 @@ function watchMore(more) {
 }
 
 async function viewCves(route, meta, cves) {
-  const head = `<div class="view-head"><h2 tabindex="-1">${t('cves.title')}</h2><p>${esc(t('cves.desc', { th: pctText(meta.thresholds.epss), cvss: meta.thresholds.cvss.toFixed(1) }))}</p></div>`;
-  if (!cves.length) return head + (stackOn() ? stackEmptyHtml() : emptyHtml('quiet', t('empty.zero'), t('empty.zeroText')));
+  const desc = esc(t('cves.desc', { th: pctText(meta.thresholds.epss), cvss: meta.thresholds.cvss.toFixed(1) }));
+  if (!cves.length) return headHtml({ title: t('cves.title'), desc }) + (stackOn() ? stackEmptyHtml() : emptyHtml('quiet', t('empty.zero'), t('empty.zeroText')));
   // 近 7 天依篩選的原因看對應的日期：今日頁的清單與這裡的筆數一致
   const since = route.range === '7' ? addDays(TODAY, -(RECENT_DAYS - 1)) : '';
   const when = r => ({ kev: r.kev?.added, epss: r.epss_cross, critical: r.published }[route.reason] ?? lastEvent(r)) || '';
@@ -517,11 +558,12 @@ async function viewCves(route, meta, cves) {
   else list.sort(byNew);
   const body = list.length ? moreListHtml(route, list, 'all', t('cves.label'))
     : emptyHtml('filter', t('empty.none'), t('empty.noneText'), `<button type="button" class="btn" data-clear>${t('filter.clear')}</button>`);
-  return head + filtersHtml(route, ['reason', 'range', 'sev']) + summaryHtml(route, list.length) + body;
+  return headHtml({ title: t('cves.title'), desc, filters: filtersHtml(route, ['reason', 'range', 'sev']), count: countHtml(route, list.length) }) + body;
 }
 async function viewKev(route, meta, cves, kev) {
-  const head = `<div class="view-head"><h2 tabindex="-1">${t('kev.title')}</h2><p>${esc(t(meta.sources.kev.version ? 'kev.desc' : 'kev.descNoVersion', { n: fmt(meta.sources.kev.count), v: meta.sources.kev.version }))}</p></div>`;
-  if (!kev.length) return head + (stackOn() ? stackEmptyHtml() : emptyHtml('quiet', t('empty.zero'), t('empty.zeroText')));
+  const head = { title: t('kev.title'), desc: esc(t(meta.sources.kev.version ? 'kev.desc' : 'kev.descNoVersion', { n: fmt(meta.sources.kev.count), v: meta.sources.kev.version })),
+    rule: `<div class="inset rule"><b>${t('kev.dueLabel')}</b><span>${esc(t('kev.dueNote'))}</span></div>` };
+  if (!kev.length) return headHtml(head) + (stackOn() ? stackEmptyHtml() : emptyHtml('quiet', t('empty.zero'), t('empty.zeroText')));
   const since = route.range === 'all' ? '' : addDays(TODAY, -(+route.range - 1));
   let list = kev.filter(k => k.added >= since && (route.flag === 'all' || (route.flag === 'ransomware' ? k.ransomware : k.triage))).map(fromKev);
   if (route.sort === 'due') {
@@ -531,7 +573,7 @@ async function viewKev(route, meta, cves, kev) {
   } else list.sort((a, b) => b.kev.added.localeCompare(a.kev.added) || a.id.localeCompare(b.id));
   const body = list.length ? moreListHtml(route, list, 'kev', t('kev.label'))
     : emptyHtml('filter', t('empty.none'), t('empty.noneText'), `<button type="button" class="btn" data-clear>${t('filter.clear')}</button>`);
-  return head + filtersHtml(route, ['range', 'flag']) + summaryHtml(route, list.length) + body;
+  return headHtml({ ...head, filters: filtersHtml(route, ['range', 'flag']), count: countHtml(route, list.length) }) + body;
 }
 
 /* =====================================================================
@@ -548,15 +590,17 @@ function backHtml(cls = 'back') {
 }
 function sparkHtml(hist, th) {
   if (hist.length < 2) return '';
-  const W = 280, H = 64, pad = 4;
+  // 等比例縮放，文字不變形；底部留給頭尾兩天的日期
+  const W = 280, H = 96, padX = 10, padT = 8, padB = 22;
   const top = Math.max(th * 1.6, ...hist.map(h => h.s)) * 1.05;
-  const x = i => pad + (W - pad * 2) * i / (hist.length - 1);
-  const y = v => pad + (H - pad * 2) * (1 - v / top);
+  const x = i => padX + (W - padX * 2) * i / (hist.length - 1);
+  const y = v => padT + (H - padT - padB) * (1 - v / top);
   const pts = hist.map((h, i) => `${x(i).toFixed(1)},${y(h.s).toFixed(1)}`).join(' ');
   const last = hist[hist.length - 1];
-  return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${esc(t('detail.sparkAria', { from: hist[0].d, to: last.d, a: pctText(hist[0].s), b: pctText(last.s) }))}">
-    <line class="thr" x1="${pad}" x2="${W - pad}" y1="${y(th)}" y2="${y(th)}"/><text class="thr-label" x="${pad}" y="${y(th) - 3}">${esc(pctText(th))}</text>
-    <polyline class="line" points="${pts}"/><circle class="end" cx="${x(hist.length - 1)}" cy="${y(last.s)}" r="3.5"/></svg>`;
+  return `<svg class="spark" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(t('detail.sparkAria', { from: hist[0].d, to: last.d, a: pctText(hist[0].s), b: pctText(last.s) }))}">
+    <line class="thr" x1="${padX}" x2="${W - padX}" y1="${y(th)}" y2="${y(th)}"/><text class="thr-label" x="${padX + 4}" y="${y(th) - 6}">${esc(t('detail.sparkThr', { th: pctText(th) }))}</text>
+    <polyline class="line" points="${pts}"/><circle class="end" cx="${x(hist.length - 1)}" cy="${y(last.s)}" r="4"/>
+    <text class="x-label" x="${padX}" y="${H - 4}">${short(hist[0].d)}</text><text class="x-label" x="${W - padX}" y="${H - 4}" text-anchor="end">${short(last.d)}</text></svg>`;
 }
 async function viewCve(route, meta, cves, kev) {
   const id = route.id.toUpperCase();
@@ -566,37 +610,45 @@ async function viewCve(route, meta, cves, kev) {
   if (!base || !d) return `<div class="d-page">` + backHtml() + emptyHtml('quiet', t('detail.notFound'), t('detail.notFoundText', { id: `<b class="mono">${esc(route.id)}</b>` }), `<a class="btn" href="#/cves">${t('detail.toCves')}</a>`) + '</div>';
   route.id = id;
   const r = base, k = d.kev, th = meta.thresholds.epss;
-  const ext = (href, text) => `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${text}<span class="sr">${t('newTab')}</span></a>`;
+  const ext = (href, text, cls = '') => `<a${cls ? ` class="${cls}"` : ''} href="${esc(href)}" target="_blank" rel="noopener noreferrer">${text}<span class="sr">${t('newTab')}</span></a>`;
   const trDesc = TR() && d.desc_tr;
   const desc = trDesc
-    ? `<p class="desc">${esc(d.desc_tr)}</p><p class="tr-note">${esc(t('detail.machine', { lang: meta.translation }))}</p><details class="orig"><summary>${t('detail.original')}</summary><p lang="en">${esc(d.desc)}</p></details>`
+    ? `<p class="desc">${esc(d.desc_tr)}</p><details class="inset orig"><summary>${esc(t('detail.machine'))}</summary><p lang="en">${esc(d.desc)}</p></details>`
     : `<p class="desc" lang="en">${esc(d.desc)}</p>`;
   const kevBox = k ? `<div class="kev-box" role="note"><h3>${ICON.warn}${esc(t('detail.kevHead', { date: k.added }))}</h3>
       <p>${dueHtml(k.due)}${k.triage ? esc(t('detail.triage')) : ''}${k.ransomware ? esc(t('detail.ransom')) : ''}</p>
-      <p class="action"><span>${t('detail.action')}</span><span lang="en">${esc(k.action)}</span></p></div>` : '';
-  const affected = d.affected.length ? `<section aria-labelledby="dAff"><h3 id="dAff">${t('detail.affected')}</h3><div class="tbl-wrap"><table class="tbl">
+      <p class="note">${esc(t('detail.dueNote'))}</p>
+      <details><summary>${t('detail.action')}</summary><p lang="en">${esc(k.action)}</p></details></div>` : '';
+  const affected = d.affected.length ? `<section class="block clip" aria-labelledby="dAff">${blockHeadHtml('dAff', t('detail.affected'))}<div class="tbl-wrap"><table class="tbl">
       <thead><tr><th scope="col">${t('detail.vendor')}</th><th scope="col">${t('detail.product')}</th><th scope="col">${t('detail.versions')}</th><th scope="col">${t('detail.fixed')}</th></tr></thead>
       <tbody>${d.affected.map(a => `<tr><td>${esc(a.vendor)}</td><td>${esc(a.product)}</td><td class="mono">${esc(a.versions)}</td><td class="mono">${a.fixed ? esc(a.fixed) : `<span class="unk">${t('detail.unknown')}</span>`}</td></tr>`).join('')}</tbody></table></div></section>` : '';
-  const cwe = d.cwe.length ? `<section aria-labelledby="dCwe"><h3 id="dCwe">${t('detail.cwe')}</h3><ul class="refs">${d.cwe.map(c => `<li>${ext(`https://cwe.mitre.org/data/definitions/${c.id.replace('CWE-', '')}.html`, esc(c.id))} <span lang="en">${esc(c.name)}</span></li>`).join('')}</ul></section>` : '';
-  const refs = `<section aria-labelledby="dRef"><h3 id="dRef">${t('detail.refs')}</h3><ul class="refs">${d.references.map(x => `<li>${ext(x.url, esc(x.url.replace(/^https:\/\//, '')))}${x.tags.length ? `<span class="rt">${x.tags.map(tg => esc(DICT['ref.' + tg] ?? tg)).join(sep())}</span>` : ''}</li>`).join('')}</ul></section>`;
-  const tl = `<section aria-labelledby="dTl"><h3 id="dTl">${t('detail.timeline')}</h3><ol class="timeline">${d.timeline.map(e => `<li class="${esc(e.type)}"><time datetime="${esc(e.date)}">${esc(e.date)}</time>${esc(t('tl.' + e.type, { th: pctText(th) }))}</li>`).join('')}</ol></section>`;
+  const cwe = d.cwe.length ? `<section aria-labelledby="dCwe"><h3 id="dCwe">${t('detail.cwe')}</h3><ul class="cwe-list">${d.cwe.map(c => `<li>${ext(`https://cwe.mitre.org/data/definitions/${c.id.replace('CWE-', '')}.html`, esc(c.id))}<span lang="en">${esc(c.name)}</span></li>`).join('')}</ul></section>` : '';
+  const tl = `<section aria-labelledby="dTl"><h3 id="dTl">${t('detail.timeline')}</h3><ol class="timeline">${d.timeline.map(e => `<li class="${esc(e.type)}"><time datetime="${esc(e.date)}">${esc(e.date)}</time><span>${esc(t('tl.' + e.type, { th: pctText(th) }))}</span></li>`).join('')}</ol></section>`;
+  // 參考連結的標籤只顯示認得的；x_ 開頭等自訂標籤不顯示
+  const refTags = tags => [...new Set(tags.map(tg => DICT['ref.' + tg]).filter(Boolean))].map(x => `<span class="rt">${esc(x)}</span>`).join('');
+  const refs = d.references.length ? `<section class="block clip" aria-labelledby="dRef">${blockHeadHtml('dRef', t('detail.refs'), esc(t('detail.refsDesc')))}<ul class="refs">${d.references.map(x => {
+    const tags = refTags(x.tags);
+    return `<li>${ext(x.url, `<span class="ref-url">${esc(x.url.replace(/^https:\/\//, ''))}</span>${tags ? `<span class="ref-tags">${tags}</span>` : ''}`)}</li>`;
+  }).join('')}</ul></section>` : '';
   const c = d.cvss;
+  const kv = (dt, dd, cls = '') => `<div${cls ? ` class="${cls}"` : ''}><dt>${dt}</dt><dd>${dd}</dd></div>`;
   const cvssPanel = `<section class="panel" aria-labelledby="pCvss"><h3 id="pCvss">CVSS</h3>${c
-    ? `<div class="score-big"><span class="num">${c.score.toFixed(1)}</span>${sevHtml(c, false)}</div><dl class="kv"><dt>${t('detail.version')}</dt><dd>${esc(c.version)}</dd><dt>${t('detail.scoredBy')}</dt><dd>${t('src.' + c.source)}</dd><dt>${t('detail.vector')}</dt><dd class="mono">${esc(c.vector)}</dd></dl>`
+    ? `<div class="score-big"><span class="num">${c.score.toFixed(1)}</span>${sevHtml(c, false)}</div><dl class="kv">${kv(t('detail.version'), esc(c.version))}${kv(t('detail.scoredBy'), t('src.' + c.source))}${kv(t('detail.vector'), esc(c.vector), 'vec')}</dl>`
     : `<p class="muted">${t('detail.noCvss')}</p>`}</section>`;
   const e = r.epss;
   const epssPanel = `<section class="panel" aria-labelledby="pEpss"><h3 id="pEpss">EPSS</h3>${e
-    ? `<div class="score-big"><span class="num">${esc(pctText(e.s))}</span><span class="muted">${esc(t('detail.pct', { p: pctile(e.p) }))}</span></div>${sparkHtml(d.epss_hist, th)}<dl class="kv"><dt>${t('detail.epssDate')}</dt><dd>${esc(e.date)}</dd>${r.epss_cross ? `<dt>${esc(t('detail.crossed', { th: pctText(th) }))}</dt><dd>${esc(r.epss_cross)}</dd>` : ''}</dl>`
+    ? `<div class="score-big"><span class="num">${esc(pctText(e.s))}</span><span class="muted">${esc(t('detail.pct', { p: pctile(e.p) }))}</span></div>${sparkHtml(d.epss_hist, th)}<dl class="kv">${kv(t('detail.epssDate'), `<span class="mono">${esc(e.date)}</span>`)}${r.epss_cross ? kv(esc(t('detail.crossed', { th: pctText(th) })), `<span class="mono">${esc(r.epss_cross)}</span>`) : ''}</dl>`
     : `<p class="muted">${t('detail.noEpss')}</p>`}</section>`;
+  const link = (href, text) => `<li>${ext(href, text + ICON.ext, 'btn')}</li>`;
   const links = `<nav class="panel" aria-labelledby="pLinks"><h3 id="pLinks">${t('detail.links')}</h3><ul class="links">
-      <li>${ext(`https://www.cve.org/CVERecord?id=${encodeURIComponent(id)}`, 'CVE.org')}</li>
-      <li>${ext(`https://nvd.nist.gov/vuln/detail/${encodeURIComponent(id)}`, 'NVD')}</li>
-      ${k ? `<li>${ext('https://www.cisa.gov/known-exploited-vulnerabilities-catalog', 'CISA KEV')}</li>` : ''}</ul></nav>`;
+      ${link(`https://www.cve.org/CVERecord?id=${encodeURIComponent(id)}`, 'CVE.org')}
+      ${link(`https://nvd.nist.gov/vuln/detail/${encodeURIComponent(id)}`, 'NVD')}
+      ${k ? link('https://www.cisa.gov/known-exploited-vulnerabilities-catalog', 'CISA KEV') : ''}</ul></nav>`;
   return `<div class="d-page">${backHtml()}
     <div class="d-mini" hidden><div class="d-mini-in">${backHtml('d-mini-back')}<span class="d-mini-title">${titleHtml(r)}</span></div></div>
     <div class="d-layout">
       <header class="d-head">
-        <div class="cve-id">${esc(id)}</div>
+        <p class="cve-id">${esc(id)}</p>
         <h2 tabindex="-1">${titleHtml(r)}</h2>
         <p class="d-sub">${esc(r.vendor)} · ${esc(r.product)}${r.published ? sep() + esc(t('row.published', { date: r.published })) : ''}</p>
         <div class="d-badges">${sevHtml(r.cvss)}${flagsHtml(r)}${stackChipHtml(r)}</div>
@@ -604,8 +656,10 @@ async function viewCve(route, meta, cves, kev) {
       </header>
       <aside class="d-side">${cvssPanel}${epssPanel}${links}</aside>
       <div class="d-body">
-        <section aria-labelledby="dDesc"><h3 id="dDesc">${t('detail.desc')}</h3>${desc}</section>
-        ${affected}${cwe}${tl}${refs}
+        <section class="block" aria-labelledby="dDesc">${blockHeadHtml('dDesc', t('detail.desc'))}<div class="block-body">${desc}</div></section>
+        ${affected}
+        <div class="block clip d-split">${cwe}${tl}</div>
+        ${refs}
       </div>
     </div></div>`;
 }
@@ -620,9 +674,9 @@ async function viewStack(route, meta, cves, kev) {
   for (const r of [...cves, ...kev]) if (!seen.has(r.id)) seen.set(r.id, r);
   stackPool = [...seen.values()];
   stackProducts = null;
-  return `<div class="view-head"><h2 tabindex="-1">${t('stack.title')}</h2></div>
-    <div class="stack-page">
-      <p>${esc(t('stack.desc'))}</p>
+  return headHtml({ title: t('stack.title'), desc: esc(t('stack.desc')) }) + `
+    <section class="block" aria-labelledby="stackT">${blockHeadHtml('stackT', t('stack.editTitle'), esc(t('stack.privacy')))}
+    <div class="block-body stack-form">
       <label class="f-label" for="stackFind">${t('stack.pick')}</label>
       <div class="stack-find">
         <input id="stackFind" type="search" autocomplete="off" spellcheck="false" placeholder="${esc(t('stack.pickPlaceholder'))}" aria-describedby="stackPickHint"
@@ -631,13 +685,11 @@ async function viewStack(route, meta, cves, kev) {
       </div>
       <p class="muted" id="stackPickHint">${esc(t('stack.pickHint'))}</p>
       <label class="f-label" for="stackText">${t('stack.label')}</label>
-      <textarea id="stackText" rows="8" spellcheck="false" autocomplete="off" placeholder="${esc(t('stack.placeholder'))}" aria-describedby="stackHelp stackPrivacy">${esc(stackText)}</textarea>
+      <textarea id="stackText" rows="8" spellcheck="false" autocomplete="off" placeholder="${esc(t('stack.placeholder'))}" aria-describedby="stackHelp">${esc(stackText)}</textarea>
       <p class="muted" id="stackHelp">${esc(t('stack.help'))}</p>
-      <p class="muted" id="stackPrivacy">${esc(t('stack.privacy'))}</p>
       <div class="stack-actions"><button type="button" class="btn" data-stack-save>${t('stack.save')}</button><button type="button" class="btn" data-stack-clear>${t('stack.clear')}</button><span class="muted" id="stackStatus" role="status"></span></div>
-      <section aria-labelledby="stackPrevT"><h3 id="stackPrevT">${t('stack.preview')}</h3><div id="stackPreview">${stackPreviewHtml(stackText)}</div></section>
-      <p class="muted">${esc(t('stack.coverage'))}</p>
-    </div>`;
+    </div></section>
+    <section class="block clip stack-preview" aria-labelledby="stackPrevT">${blockHeadHtml('stackPrevT', t('stack.preview'), esc(t('stack.coverage')))}<div id="stackPreview">${stackPreviewHtml(stackText)}</div></section>`;
 }
 // 網站資料裡的 (廠商, 產品) 與各有幾筆 CVE，給挑選清單用
 let stackProducts = null;
@@ -723,7 +775,7 @@ document.addEventListener('mousedown', e => {
 function stackPreviewHtml(text) {
   const rules = parseStack(text);
   if (!rules.length) return `<p class="muted">${t('stack.previewEmpty')}</p>`;
-  return `<div class="tbl-wrap"><table class="tbl left"><thead><tr><th scope="col">${t('stack.colLine')}</th><th scope="col">${t('stack.colHits')}</th></tr></thead><tbody>${rules.map(rule =>
+  return `<div class="tbl-wrap"><table class="tbl"><thead><tr><th scope="col">${t('stack.colLine')}</th><th scope="col">${t('stack.colHits')}</th></tr></thead><tbody>${rules.map(rule =>
     `<tr><td>${esc(rule.label)}</td><td>${rule.bad ? `<span class="st-bad">${t('stack.bad')}</span>` : esc(t('stack.hits', { n: fmt(stackPool.filter(r => stackMatch(rule, r)).length) }))}</td></tr>`).join('')}</tbody></table></div>`;
 }
 let stackInputTimer = 0;
@@ -751,16 +803,15 @@ async function viewAbout(route, meta) {
   const stale = new Set(staleSources(meta).map(s => s.key));
   const src = meta.sources;
   const srcRow = (k, at) => `<tr><td>${t('srcname.' + k)}</td><td>${t('freq.' + k)}</td><td class="mono">${esc(at)}</td><td class="${stale.has(k) ? 'st-bad' : 'st-ok'}">${stale.has(k) ? t('status.stale') : t('status.ok')}</td></tr>`;
-  return `<div class="view-head"><h2 tabindex="-1">${t('about.title')}</h2></div>
-    <section class="r-sec" aria-labelledby="srcT"><h3 id="srcT">${t('src.title')}</h3><p>${t('src.desc')}</p>
+  return headHtml({ title: t('about.title'), desc: esc(t('about.desc')) }) + `
+    <section class="block clip" aria-labelledby="srcT">${blockHeadHtml('srcT', t('src.title'), t('src.desc'))}
       <div class="tbl-wrap"><table class="tbl left"><thead><tr><th scope="col">${t('src.name')}</th><th scope="col">${t('src.freq')}</th><th scope="col">${t('src.last')}</th><th scope="col">${t('src.status')}</th></tr></thead>
       <tbody>${srcRow('cve', fmtAt(src.cve.at, meta.timezone))}${srcRow('kev', fmtAt(src.kev.at, meta.timezone) + (src.kev.version ? ' · ' + src.kev.version : ''))}${srcRow('epss', src.epss.date || '—')}</tbody></table></div></section>
-    <section class="r-sec" aria-labelledby="scopeT"><h3 id="scopeT">${t('about.scope')}</h3>
-      <p>${esc(t('about.scopeText', { th: pctText(th.epss), cvss: th.cvss.toFixed(1) }))}</p></section>
-    <section class="r-sec" aria-labelledby="crT"><h3 id="crT">${t('credit.title')}</h3><ul class="credits">
-      <li>${t('credit.cve')}</li><li>${t('credit.kev')}</li><li>${t('credit.epss')}</li></ul></section>
-    <details class="r-sec cal" id="cal"><summary>${t('cal.title')}</summary>
-      <p>${esc(t(calibrating ? 'cal.descOn' : 'cal.descOff', { from: stats.window.from, to: stats.window.to, n: fmt(stats.window.new_cves), until: th.calibrating_until }))}</p>
+    <section class="block" aria-labelledby="scopeT">${blockHeadHtml('scopeT', t('about.scope'))}
+      <div class="block-body"><p>${esc(t('about.scopeText', { th: pctText(th.epss), cvss: th.cvss.toFixed(1) }))}</p></div></section>
+    <section class="block" aria-labelledby="crT">${blockHeadHtml('crT', t('credit.title'))}<div class="block-body"><ul class="credits">
+      <li>${t('credit.cve')}</li><li>${t('credit.kev')}</li><li>${t('credit.epss')}</li></ul></div></section>
+    <details class="block clip cal" id="cal"><summary class="block-head"><div><h3>${t('cal.title')}</h3><p>${esc(t(calibrating ? 'cal.descOn' : 'cal.descOff', { from: stats.window.from, to: stats.window.to, n: fmt(stats.window.new_cves), until: th.calibrating_until }))}</p></div></summary>
       <div class="tbl-wrap"><table class="tbl"><thead><tr><th scope="col">${t('cal.rule')}</th><th scope="col">${t('cal.perDay')}</th></tr></thead>
       <tbody>${epssRows}${cvssRows}<tr><td>${t('cal.kev')}</td><td>${stats.kev_per_day.toFixed(1)}</td></tr></tbody></table></div></details>`;
 }
@@ -841,7 +892,8 @@ function afterPaint(mode, isSkeleton) {
 
 /* ===== 吸頂高度 ===== */
 function measureSticky() {
-  const subH = $('#subnav').offsetHeight;
+  // 手機上分頁列不吸頂，捲動定位不必讓出它的高度
+  const subH = getComputedStyle($('#subnav')).position === 'sticky' ? $('#subnav').offsetHeight : 0;
   const filters = $('#filters');
   const desktop = matchMedia('(min-width: 721px)').matches;
   const root = document.documentElement;
@@ -912,7 +964,7 @@ document.addEventListener('click', e => {
     updateList(r => { r[b.dataset.f] = b.dataset.v; }, `[data-f="${b.dataset.f}"][data-v="${CSS.escape(b.dataset.v)}"]`);
   } else if (b.hasAttribute('data-clear')) {
     const first = Object.keys(FILTERS[currentRoute.name])[0];
-    updateList(r => { for (const [k, vals] of Object.entries(FILTERS[r.name])) if (k !== 'sort') r[k] = vals[0]; }, `[data-f="${first}"][data-v="${FILTERS[currentRoute.name][first][0]}"]`);
+    updateList(r => { for (const k of Object.keys(FILTERS[r.name])) if (k !== 'sort') r[k] = filterDefault(r.name, k); }, `[data-f="${first}"][data-v="${filterDefault(currentRoute.name, first)}"]`);
   } else if (b.hasAttribute('data-back')) {
     history.back();
   } else if (b.id === 'moreBtn') {
@@ -921,9 +973,12 @@ document.addEventListener('click', e => {
     $('#view ol.rows').children[first]?.querySelector('.r-title a')?.focus();
   } else if (b.hasAttribute('data-chart-today')) {
     chartSel = CHART_DAYS.findIndex(d => d.date === TODAY);
-    const panel = $('#chartPanel');
-    if (panel && !panel.open) { panel.open = true; drawChart(); }
+    if ($('#chartBody') && !chartShown()) setChartOpen(true);
     $('#chart')?.focus();
+  } else if (b.id === 'chartBtn') {
+    setChartOpen(!chartShown());
+  } else if (b.id === 'chartTblBtn') {
+    toggleChartTable();
   } else if (b.hasAttribute('data-retry')) {
     render('update');
   } else if (b.dataset.stackScope || b.hasAttribute('data-stack-off')) {

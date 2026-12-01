@@ -77,3 +77,14 @@ def test_frontend_formats_match_backend() -> None:
     assert pct in app
     assert "const cveHref = id => '#/cve/' + encodeURIComponent(id);" in app
     assert detail_url("https://x.test/", "CVE-2026-1") == "https://x.test/#/cve/CVE-2026-1"
+
+
+def test_css_custom_properties_are_used() -> None:
+    css = (WEB / "style.css").read_text(encoding="utf-8")
+    other = (WEB / "app.js").read_text(encoding="utf-8") + (WEB / "index.html").read_text(
+        encoding="utf-8"
+    )
+    declared = set(re.findall(r"(--[\w-]+)\s*:", css))
+    used = set(re.findall(r"var\((--[\w-]+)", css + other))
+    used |= set(re.findall(r"Property(?:Value)?\('(--[\w-]+)'", other))
+    assert sorted(declared - used) == []
