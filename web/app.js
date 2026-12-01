@@ -636,7 +636,7 @@ async function viewStack(route, meta, cves, kev) {
       <p class="muted" id="stackPrivacy">${esc(t('stack.privacy'))}</p>
       <div class="stack-actions"><button type="button" class="btn" data-stack-save>${t('stack.save')}</button><button type="button" class="btn" data-stack-clear>${t('stack.clear')}</button><span class="muted" id="stackStatus" role="status"></span></div>
       <section aria-labelledby="stackPrevT"><h3 id="stackPrevT">${t('stack.preview')}</h3><div id="stackPreview">${stackPreviewHtml(stackText)}</div></section>
-      <p class="muted">${esc(t('stack.scope'))}</p>
+      <p class="muted">${esc(t('stack.coverage'))}</p>
     </div>`;
 }
 // 網站資料裡的 (廠商, 產品) 與各有幾筆 CVE，給挑選清單用

@@ -1052,6 +1052,7 @@ def test_only_my_stack_filters_and_marks(open_page: OpenPage, base_url: str) -> 
     mine = pg.locator('[data-stack-scope="mine"]')
     everything = pg.locator('[data-stack-scope="all"]')
     expect(mine).to_have_attribute("aria-pressed", "true")
+    expect(pg.locator("#stackTools [role=group]")).to_have_attribute("aria-label", "顯示範圍")
     assert _rows(pg) == len(ids)
     assert pg.locator("#view .rows > li .flag.stack").count() == len(ids)
     expect(pg.locator(".summary-line")).to_contain_text("我的技術棧")
