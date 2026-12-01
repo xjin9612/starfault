@@ -32,14 +32,14 @@ uv run pytest -m e2e
 uv run python -m scripts.preview
 ```
 
-用真實資料預覽：先依序執行 `kev`、`cve`、`epss` 建立 `state/`，再產生網站並起本機 server，開啟 `http://localhost:8000`。
+用真實資料預覽：先依序執行 `kev`、`cve`、`epss` 建立 `state/`，再產生網站並起本機 server，開啟 `http://127.0.0.1:8000`。`web/` 裡除了 `index.html` 以外的檔案直接讀原始檔，存檔後重新整理就看得到；改了 `web/index.html` 或 Python 端要重跑 `starfault site`。
 
 ```sh
 uv run starfault kev
 uv run starfault cve --backfill-days 3
 uv run starfault epss
 uv run starfault site
-python3 -m http.server -d _site 8000
+uv run python -m scripts.serve --site _site
 ```
 
 `tests/fixtures/` 的真實資料節錄可以用 `uv run python scripts/refresh_fixtures.py` 重新下載。更新後跑一次 pytest，依實際值調整斷言。
