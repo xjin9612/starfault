@@ -1,7 +1,5 @@
 {
-  "baseline": [
-    "CVE-2026-137677"
-  ],
+  "baseline": [],
   "date": "2026-11-27",
   "new": [
     ["CVE-2025-8209",6.4,"medium",null],
