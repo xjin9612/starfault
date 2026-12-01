@@ -569,7 +569,7 @@
     ["CVE-2026-81419",5.9,"medium",null],
     ["CVE-2026-85412",7.2,"high",null],
     ["CVE-2026-85416",7.2,"high",null],
-    ["CVE-2026-86470",null,"none",null],
+    ["CVE-2026-86470",7.5,"high",null],
     ["CVE-2026-8748",null,"none",null],
     ["CVE-2026-90592",4.6,"medium",null],
     ["CVE-2026-90962",5.3,"medium",null],

@@ -1,5 +1,7 @@
 {
-  "baseline": [],
+  "baseline": [
+    "CVE-2026-138096"
+  ],
   "date": "2026-11-29",
   "new": [
     ["CVE-2025-71475",6.8,"medium",null],
@@ -27,6 +29,7 @@
     ["CVE-2026-138092",4.8,"medium",null],
     ["CVE-2026-138093",6.9,"medium",null],
     ["CVE-2026-138094",4.8,"medium",null],
+    ["CVE-2026-138096",6.9,"medium",null],
     ["CVE-2026-138097",6.9,"medium",null],
     ["CVE-2026-138098",6.9,"medium",null],
     ["CVE-2026-138099",8.7,"high",null],
