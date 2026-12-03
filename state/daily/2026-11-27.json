@@ -68,7 +68,7 @@
     ["CVE-2026-127162",7.1,"high",null],
     ["CVE-2026-127163",9.1,"critical",null],
     ["CVE-2026-129052",7.1,"high",null],
-    ["CVE-2026-129817",null,"none",null],
+    ["CVE-2026-129817",9.8,"critical",null],
     ["CVE-2026-130039",6.1,"medium",null],
     ["CVE-2026-130318",5.4,"medium",null],
     ["CVE-2026-131578",6.4,"medium",null],

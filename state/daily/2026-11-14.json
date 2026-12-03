@@ -173,7 +173,7 @@
     ["CVE-2026-129168",5.3,"medium",null],
     ["CVE-2026-129169",5.1,"medium",null],
     ["CVE-2026-129170",5.3,"medium",null],
-    ["CVE-2026-129171",9.3,"critical",null],
+    ["CVE-2026-129171",9.3,"critical",{"0.01":"2026-12-03"}],
     ["CVE-2026-129172",5.1,"medium",null],
     ["CVE-2026-129173",6.9,"medium",null],
     ["CVE-2026-129180",6.9,"medium",null],
