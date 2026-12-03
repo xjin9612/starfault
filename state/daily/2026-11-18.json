@@ -1272,7 +1272,7 @@
     ["CVE-2026-131105",4.3,"medium",null],
     ["CVE-2026-131106",8.8,"high",null],
     ["CVE-2026-131157",9.8,"critical",null],
-    ["CVE-2026-131575",7.5,"high",null],
+    ["CVE-2026-131575",8.1,"high",null],
     ["CVE-2026-131584",5.9,"medium",null],
     ["CVE-2026-131647",5.3,"medium",null],
     ["CVE-2026-131652",6.5,"medium",null],
