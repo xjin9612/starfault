@@ -2,8 +2,16 @@
   "baseline": [],
   "date": "2026-12-06",
   "new": [
+    ["CVE-2026-104640",null,"none",null],
     ["CVE-2026-107442",null,"none",null],
+    ["CVE-2026-111968",null,"none",null],
+    ["CVE-2026-118419",null,"none",null],
+    ["CVE-2026-119041",null,"none",null],
     ["CVE-2026-125429",null,"none",null],
+    ["CVE-2026-128903",null,"none",null],
+    ["CVE-2026-13141",null,"none",null],
+    ["CVE-2026-132060",null,"none",null],
+    ["CVE-2026-132067",null,"none",null],
     ["CVE-2026-134622",null,"none",null],
     ["CVE-2026-134725",null,"none",null],
     ["CVE-2026-134727",null,"none",null],
@@ -12,6 +20,7 @@
     ["CVE-2026-134760",null,"none",null],
     ["CVE-2026-134869",null,"none",null],
     ["CVE-2026-136050",7.1,"high",null],
+    ["CVE-2026-136104",8.8,"high",null],
     ["CVE-2026-137701",null,"none",null],
     ["CVE-2026-137989",6.5,"medium",null],
     ["CVE-2026-141014",7.1,"high",null],
@@ -22,7 +31,9 @@
     ["CVE-2026-144991",9.4,"critical",null],
     ["CVE-2026-144993",9.4,"critical",null],
     ["CVE-2026-144994",10.0,"critical",null],
-    ["CVE-2026-145098",5.3,"medium",null]
+    ["CVE-2026-145098",5.3,"medium",null],
+    ["CVE-2026-145738",5.2,"medium",null],
+    ["CVE-2026-145754",5.3,"medium",null]
   ],
   "rescored": [
     ["CVE-2026-129841",8.8,"high"],
