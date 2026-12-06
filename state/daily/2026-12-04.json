@@ -76,7 +76,7 @@
     ["CVE-2026-129965",4.3,"medium",null],
     ["CVE-2026-129966",6.5,"medium",null],
     ["CVE-2026-130609",10.0,"critical",null],
-    ["CVE-2026-132063",null,"none",null],
+    ["CVE-2026-132063",5.3,"medium",null],
     ["CVE-2026-132634",6.0,"medium",null],
     ["CVE-2026-132651",5.3,"medium",null],
     ["CVE-2026-132810",5.4,"medium",null],
