@@ -598,7 +598,7 @@
     ["CVE-2026-139100",null,"none",null],
     ["CVE-2026-139101",null,"none",null],
     ["CVE-2026-139102",null,"none",null],
-    ["CVE-2026-139103",8.1,"high",null],
+    ["CVE-2026-139103",8.1,"high",{"0.01":"2026-12-06"}],
     ["CVE-2026-139104",null,"none",null],
     ["CVE-2026-139105",null,"none",null],
     ["CVE-2026-139106",null,"none",null],

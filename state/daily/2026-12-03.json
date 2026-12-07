@@ -1000,7 +1000,7 @@
     ["CVE-2026-143153",null,"none",null],
     ["CVE-2026-143154",null,"none",null],
     ["CVE-2026-143155",null,"none",null],
-    ["CVE-2026-143156",9.8,"critical",null],
+    ["CVE-2026-143156",9.8,"critical",{"0.01":"2026-12-06"}],
     ["CVE-2026-143157",null,"none",null],
     ["CVE-2026-143158",7.1,"high",null],
     ["CVE-2026-143159",8.2,"high",null],
