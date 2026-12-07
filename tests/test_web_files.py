@@ -40,10 +40,14 @@ def test_languages_have_same_keys_and_variables() -> None:
 
 
 def test_keys_used_by_the_page_exist() -> None:
-    app = (WEB / "app.js").read_text(encoding="utf-8")
+    app = (
+        (WEB / "app.js").read_text(encoding="utf-8")
+        + "\n"
+        + (WEB / "shared" / "shell.js").read_text(encoding="utf-8")
+    )
     html = (WEB / "index.html").read_text(encoding="utf-8")
     used = set(re.findall(r"\bt\('([\w.-]+)'[,)]", app))
-    used |= set(re.findall(r"data-i18n(?:-aria|-placeholder)?=\"([\w.-]+)\"", html))
+    used |= set(re.findall(r"data-i18n(?:-aria|-placeholder|-title)?=\"([\w.-]+)\"", html))
     assert len(used) > 50, "沒有找到足夠的 key，檢查規則可能失效"
     assert sorted(used - set(_dicts()["zh-TW"])) == []
 
@@ -80,9 +84,15 @@ def test_frontend_formats_match_backend() -> None:
 
 
 def test_css_custom_properties_are_used() -> None:
-    css = (WEB / "style.css").read_text(encoding="utf-8")
-    other = (WEB / "app.js").read_text(encoding="utf-8") + (WEB / "index.html").read_text(
-        encoding="utf-8"
+    css = (
+        (WEB / "shared" / "base.css").read_text(encoding="utf-8")
+        + "\n"
+        + (WEB / "style.css").read_text(encoding="utf-8")
+    )
+    other = (
+        (WEB / "app.js").read_text(encoding="utf-8")
+        + (WEB / "shared" / "shell.js").read_text(encoding="utf-8")
+        + (WEB / "index.html").read_text(encoding="utf-8")
     )
     declared = set(re.findall(r"(--[\w-]+)\s*:", css))
     used = set(re.findall(r"var\((--[\w-]+)", css + other))

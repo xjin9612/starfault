@@ -1,66 +1,43 @@
 /* starfault dashboard。純 HTML/CSS/JS，不需要建置。
- * 資料格式見 docs/DEVELOPMENT.md「網站資料」；介面文字在 i18n.js。
- * 路由、返回還原、主題、搜尋的做法與 starstrata、starcore 相同。 */
+ * 資料格式見 docs/DEVELOPMENT.md「網站資料」；介面文字在 i18n.js，共用外殼在 shared/shell.js。 */
 'use strict';
 
-/* =====================================================================
- * 設定與語言
- * ===================================================================== */
+const UI = window.StrataUI;
 const DATA_BASE = 'data/';
-const SKELETON_DELAY = 150;   // 載入超過這個毫秒數才顯示骨架，避免閃爍
-const RECENT_DAYS = 7;        // 今日頁的三個清單看近 7 天
-const SECTION_MAX = 5;        // 今日頁每個清單最多幾筆
-const MAX_RESULTS = 8;        // 搜尋下拉最多幾筆
-const PAGE_SIZE = 100;        // 關注 CVE 與 KEV 清單一開始與每次多顯示的筆數
-const AUTO_LOAD_MAX = PAGE_SIZE * 4; // 捲到底自動載入到這個筆數為止，之後只用按鈕，頁尾才捲得到
-const STALE = { cve: 3, kev: 3 };  // 超過幾小時沒更新算「停更」
-const EPSS_STALE_DAYS = 2;    // EPSS 資料日期比今天早超過幾天算「停更」（正常是昨天）
+const SKELETON_DELAY = 150;
+const RECENT_DAYS = 7;
+const SECTION_MAX = 5;
+const MAX_RESULTS = 8;
+const PAGE_SIZE = 100;
+const AUTO_LOAD_MAX = PAGE_SIZE * 4;
+const DETAIL_ROWS_SHOWN = 10;
+const STALE = { cve: 3, kev: 3 };
+const EPSS_STALE_DAYS = 2;
 
-// 語言由產生器依 site.locale 寫入的 <html lang> 決定
 const LOCALE = document.documentElement.lang.toLowerCase().startsWith('en') ? 'en' : 'zh-TW';
 const DICT = window.I18N[LOCALE];
 const t = (key, vars = {}) => (DICT[key] ?? key).replace(/\{(\w+)\}/g, (_, n) => (vars[n] ?? ''));
+document.documentElement.lang = t('html.lang');
 
-function applyStaticText() {
-  document.documentElement.lang = t('html.lang');
-  document.querySelectorAll('[data-i18n]').forEach(e => { e.textContent = t(e.dataset.i18n); });
-  document.querySelectorAll('[data-i18n-aria]').forEach(e => e.setAttribute('aria-label', t(e.dataset.i18nAria)));
-  document.querySelectorAll('[data-i18n-placeholder]').forEach(e => e.setAttribute('placeholder', t(e.dataset.i18nPlaceholder)));
-}
-
-/* =====================================================================
- * 資料讀取
- * ===================================================================== */
 class NotFound extends Error {}
-const cache = new Map();
-const DATA_TTL = 10 * 60000;  // 分頁開著超過這個毫秒數，換頁時重新讀取資料
-let cacheTime = 0;
+const dataCache = UI.createDataCache({
+  base: DATA_BASE,
+  ttlMs: 10 * 60000,
+  NotFound,
+  onInvalidate: () => { META = null; },
+});
 function getData(path) {
-  if (Date.now() - cacheTime > DATA_TTL) { cache.clear(); cacheTime = Date.now(); }
-  if (cache.has(path)) return cache.get(path);
-  const url = DATA_BASE + path.split('/').map(encodeURIComponent).join('/') + '.json';
-  const p = fetch(url, { cache: 'no-cache' }).then(r => {
-    if (r.status === 404) throw new NotFound(path);
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    return r.json();
-  });
-  cache.set(path, p);
-  p.catch(() => cache.delete(path)); // 失敗不快取，重試時重新讀取
-  return p;
+  return dataCache.get(path.split('/').map(encodeURIComponent).join('/'));
 }
-// 每一頁都需要的資料
 const loadBase = () => Promise.all([getData('meta'), getData('cves'), getData('kev')]);
 
-/* =====================================================================
- * 工具
- * ===================================================================== */
 const $ = (s, r = document) => r.querySelector(s);
 const fmt = n => Number(n).toLocaleString('en-US');
-const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const esc = UI.esc;
 const DAY = 86400000;
 const toMs = d => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10));
 const addDays = (d, n) => new Date(toMs(d) + n * DAY).toISOString().slice(0, 10);
-const daysFrom = (a, b) => Math.round((toMs(b) - toMs(a)) / DAY);  // b - a
+const daysFrom = (a, b) => Math.round((toMs(b) - toMs(a)) / DAY);
 const cveHref = id => '#/cve/' + encodeURIComponent(id);
 const sep = () => t('summary.sep');
 function tzParts(ms, tz) {
@@ -68,19 +45,16 @@ function tzParts(ms, tz) {
     .formatToParts(new Date(ms)).map(x => [x.type, x.value]));
 }
 const fmtTime = (iso, tz) => { const p = tzParts(Date.parse(iso), tz); return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}`; };
-// 來源從未成功讀取時沒有時間
 const fmtAt = (iso, tz) => iso ? fmtTime(iso, tz) : '—';
-let TODAY = null;   // 依 meta.timezone 換算的今天（YYYY-MM-DD）
+let TODAY = null;
 const setToday = tz => { const p = tzParts(Date.now(), tz); TODAY = `${p.year}-${p.month}-${p.day}`; };
 const pctText = s => s == null ? '' : s < 0.001 ? '<0.1%' : (s * 100).toFixed(s >= 0.1 ? 1 : 2).replace(/\.?0+$/, '') + '%';
-const short = d => d.slice(5);  // MM-DD
-// 百分位無條件捨去到小數一位，避免 0.99999 顯示成 100.0
+const short = d => d.slice(5);
 const pctile = p => (Math.floor(p * 1000) / 10).toFixed(1);
 
 const ICON = {
   back: '<svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>',
   warn: '<svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17.5v.01"/></svg>',
-  bolt: '<svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>',
   auto: '<svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor" stroke="none"/></svg>',
   light: '<svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
   gear: '<svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>',
@@ -88,14 +62,11 @@ const ICON = {
   dark: '<svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a7 7 0 0 0 11 11z"/></svg>'
 };
 
-/* ===== 內容：翻譯 ===== */
 let META = null;
 const TR = () => !!META?.translation;
 const titleOf = r => (TR() && r.title_tr) || r.title;
-// 顯示原文（英文）時標上 lang，螢幕閱讀器才會用正確的發音
 const titleHtml = r => (TR() && r.title_tr) ? esc(r.title_tr) : `<span lang="en">${esc(r.title)}</span>`;
 
-/* ===== 徽章 ===== */
 const SEVS = ['critical', 'high', 'medium', 'low', 'none'];
 function sevHtml(cvss, withScore = true) {
   const sev = cvss?.sev || 'none';
@@ -116,22 +87,17 @@ function flagsHtml(r) {
 }
 function dueHtml(due) {
   const n = daysFrom(TODAY, due);
-  if (n < 0) return `<span class="past">${esc(t('due.past', { date: due }))}</span>`;
+  if (n < 0) return `<span class="${n < -30 ? 'past-old' : 'past'}">${esc(t('due.past', { date: due }))}</span>`;
   if (n === 0) return `<span class="due-soon">${esc(t('due.today', { date: due }))}</span>`;
   return `<span class="${n <= 3 ? 'due-soon' : ''}">${esc(t('due.left', { date: due, n }))}</span>`;
 }
 
-/* ===== CVE 列 ===== */
-// KEV 清單的項目攤平成和 cves.json 一樣的形狀
 const fromKev = k => ({ id: k.id, title: k.title, title_tr: k.title_tr, vendor: k.vendor, product: k.product, products: k.products, cvss: k.cvss, epss: k.epss,
   kev: { added: k.added, due: k.due, ransomware: k.ransomware, triage: k.triage } });
-// 最新事件日：發布、列入 KEV、EPSS 跨過門檻，取最晚的
 const lastEvent = r => [r.published, r.kev?.added, r.epss_cross].filter(Boolean).sort().pop() || '';
 
 /* ===== 我的技術棧 =====
- * 清單與開關只存在這個瀏覽器的 localStorage，不寫進網址、不送出。
- * 比對規則同 src/starfault/watchlist.py：小寫、標點與底線當成空白後切詞，以完整詞比對；
- * 「廠商: 產品」限定廠商。測試案例在 tests/fixtures/stack_match.json，兩邊共用。 */
+ * 比對規則同 src/starfault/watchlist.py；測試案例在 tests/fixtures/stack_match.json。 */
 const STACK_KEY = 'starfault-stack', STACK_ONLY_KEY = 'starfault-stack-only';
 const words = s => String(s ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim().split(' ').filter(Boolean);
 const hasWords = (ws, term) => ws.some((_, i) => term.every((w, j) => ws[i + j] === w));
@@ -191,22 +157,19 @@ function rowHtml(r, focus = 'all') {
 }
 
 function emptyHtml(kind, title, text, action = '') {
-  // 插圖：error 是錯開的地層（斷層）；其他是平整的地層，上方一顆星（starfault 的 icon 語彙）
   const G = ['#fed7aa', '#fb923c', '#ea580c', '#9a3412'];
   const layers = (dx, dy) => G.map((c, i) => `<path d="M${dx} ${50 + i * 8 + dy} L${dx + 58} ${48 + i * 8 + dy} L${dx + 58} ${56 + i * 8 + dy} L${dx} ${58 + i * 8 + dy} Z" fill="${c}"/>`).join('');
   const art = kind === 'error'
-    ? layers(0, 0) + layers(62, -10) + `<path d="M0 82 V82" /><path d="M60 30 L57 52 L63 60 L59 80" stroke="#fef3c7" stroke-width="2" fill="none"/>`
+    ? layers(0, 0) + layers(62, -10) + '<path d="M60 30 L57 52 L63 60 L59 80" stroke="#fef3c7" stroke-width="2" fill="none"/>'
     : `<path d="M0 54 L120 50 L120 80 L0 80 Z" fill="${G[1]}"/><path d="M0 62 L120 58 L120 80 L0 80 Z" fill="${G[2]}"/><path d="M0 70 L120 67 L120 80 L0 80 Z" fill="${G[3]}"/>`
       + '<polygon points="96,10 98.6,17 106,17.4 100.2,22 102.2,29.2 96,25 89.8,29.2 91.8,22 86,17.4 93.4,17" fill="#fdba74"/>';
   return `<div class="empty" role="status">
     <svg width="120" height="80" viewBox="0 0 120 80" aria-hidden="true"><rect width="120" height="80" rx="10" fill="#0f172a"/>${art}</svg>
     <h3>${title}</h3><p>${text}</p>${action}</div>`;
 }
-// 區塊卡的卡頭：標題與一句說明
 const blockHeadHtml = (hid, title, desc = '') => `<div class="block-head"><div><h3 id="${hid}">${title}</h3>${desc ? `<p>${desc}</p>` : ''}</div></div>`;
 const errorHtml = () => emptyHtml('error', t('error.title'), t('error.text'), `<button type="button" class="btn" data-retry>${t('error.retry')}</button>`);
 
-/* ===== 載入骨架 ===== */
 const skRows = n => `<ol class="rows" aria-hidden="true">${Array.from({ length: n }, () => `<li><div class="row sk-card">
   <span class="sk w50 h24"></span><span class="sk w70"></span><span class="sk w30"></span></div></li>`).join('')}</ol>`;
 function skeletonHtml(route) {
@@ -214,10 +177,6 @@ function skeletonHtml(route) {
   return `<div class="kpis" aria-hidden="true">${'<div class="kpi"><span class="sk w50"></span><span class="sk h24 w30"></span></div>'.repeat(4)}</div><div class="sk-gap"></div>${skRows(5)}`;
 }
 
-/* =====================================================================
- * 路由與歷史紀錄
- * history.state 存 { id, from }；捲動位置與點過的連結存在 entryStore[id]，並寫進 sessionStorage。
- * ===================================================================== */
 if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
 const STORE_KEY = 'starfault-entries';
 let entryStore = {};
@@ -227,7 +186,6 @@ const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2
 const entry = () => (entryStore[history.state?.id] ||= {});
 let lastScrollY = 0, currentRoute = null, prevEntryId = null;
 
-// 每個列表的篩選，依按鈕順序排列。預設值是第一個，FILTER_DEFAULTS 另外指定的除外；預設值不寫進網址
 const FILTERS = {
   cves: { reason: ['all', 'kev', 'epss', 'critical'], range: ['90', '7'], sev: ['all', ...SEVS], sort: ['new', 'epss', 'cvss'] },
   kev: { range: ['7', '30', '90', 'all'], flag: ['all', 'ransomware', 'triage'], sort: ['added', 'due'] }
@@ -268,14 +226,13 @@ function routeLabel(r) {
   return t('route.' + r.name);
 }
 
-/* =====================================================================
- * 共用區塊
- * ===================================================================== */
 function renderHeader(meta) {
-  const time = fmtTime(meta.generated_at, meta.timezone);
-  $('#hdrInfo').innerHTML = `<a href="#/about">${esc(t('hdr.info', { time: '\u0000' })).replace('\u0000', `<time datetime="${esc(meta.generated_at)}">${esc(time)}</time>`)}</a>`;
+  const p = tzParts(Date.parse(meta.generated_at), meta.timezone);
+  const timeHtml = `<time datetime="${esc(meta.generated_at)}"><span class="hdr-yr">${esc(p.year)}-</span>${esc(`${p.month}-${p.day} ${p.hour}:${p.minute}`)}</time>`;
+  const label = esc(t('hdr.info', { time: '\u0000' }));
+  const parts = label.split('\u0000');
+  $('#hdrInfo').innerHTML = `<a href="#/about"><span class="hdr-lbl">${parts[0]}</span>${timeHtml}${parts[1] ? `<span class="hdr-lbl">${parts[1]}</span>` : ''}</a>`;
 }
-// 詳細頁標出返回按鈕要回去的分頁，只加底色、不加 aria-current；直接開啟時返回今日
 function parentTab(route) {
   if (route.name !== 'cve') return null;
   const from = history.state?.from;
@@ -292,7 +249,6 @@ function renderTabs(route, meta) {
 }
 const META_COUNTS = { cves: 0, kev: 0 };
 
-// 資料來源是否停更：回傳停更的來源清單
 function staleSources(meta) {
   const out = [];
   const hours = iso => (Date.now() - Date.parse(iso)) / 3600000;
@@ -311,10 +267,6 @@ function staleHtml(meta) {
   return `<div class="notice" role="note">${ICON.warn}<p><b>${esc(t('stale.title'))}</b>${s.map(line).join(' ')} <a href="#/about">${esc(t('stale.more'))}</a></p></div>`;
 }
 
-/* =====================================================================
- * 頁面：今日
- * ===================================================================== */
-// 依瀏覽器換算的 TODAY 計算，跨過午夜後不必等網站重新產生
 function countsFor(cves, kev, daily) {
   const since = addDays(TODAY, -(RECENT_DAYS - 1));
   return {
@@ -352,15 +304,17 @@ async function viewToday(route, meta, cves, kevAll) {
   const kpis = kpisHtml(meta, countsFor(cves, kevAll, daily));
   const head = `<div class="head head-row"><div><h2 tabindex="-1">${t('today.title')}</h2><p class="head-desc">${esc(t('today.desc'))}</p></div><time class="head-date" datetime="${TODAY}">${TODAY}</time></div>`;
   if (!cves.length && !daily.days.length && !stackOn()) return staleHtml(meta) + head + kpis + emptyHtml('quiet', t('empty.zero'), t('empty.zeroText'));
-  return staleHtml(meta) + head + kpis + chartPanelHtml(daily.days) + `<div class="sections">
+  const stackBanner = stackOn() && !kev.length && !epss.length && !crit.length
+    ? `<div class="stack-banner" role="status"><p>${esc(t('stack.todayEmpty'))}</p><button type="button" class="btn btn-sm" data-stack-off>${t('stack.showAll')}</button></div>`
+    : '';
+  return staleHtml(meta) + head + kpis + stackBanner + chartPanelHtml(daily.days) + `<div class="sections">
       ${sectionHtml('kev', kev, '#/kev?range=7', 'kev')}
       ${sectionHtml('epss', epss, '#/cves?reason=epss&range=7', 'all')}
       ${sectionHtml('critical', crit, '#/cves?reason=critical&range=7', 'all')}
     </div>`;
 }
 
-/* ===== 圖表：近 30 天每日新 CVE，依嚴重度堆疊 ===== */
-const STACK = ['critical', 'high', 'medium', 'low', 'none'];  // 由下到上
+const STACK = ['critical', 'high', 'medium', 'low', 'none'];
 let CHART_DAYS = [];
 function chartPanelHtml(days) {
   CHART_DAYS = days;
@@ -381,7 +335,6 @@ function chartPanelHtml(days) {
     </div>
   </section>`;
 }
-// 圖表預設收合，展開與否記在 localStorage
 const CHART_KEY = 'starfault-chart';
 function chartOpen() { try { return localStorage.getItem(CHART_KEY) === 'open'; } catch (e) { return false; } }
 const chartShown = () => $('#chartBody') && !$('#chartBody').hidden;
@@ -401,7 +354,6 @@ function toggleChartTable() {
   btn.setAttribute('aria-expanded', open);
   btn.textContent = t(open ? 'chart.tableHide' : 'chart.table');
 }
-// 刻度間距取 1、2、5 乘以 10 的次方，最多 5 條刻度
 function niceStep(max) {
   const raw = Math.max(1, max) / 4, mag = 10 ** Math.floor(Math.log10(raw));
   return [1, 2, 5, 10].map(m => m * mag).find(v => v >= raw);
@@ -421,7 +373,6 @@ function drawChart() {
   const y = v => padT + (H - padT - padB) * (1 - v / top);
   let g = '';
   for (let v = 0; v <= top; v += step) g += `<line class="grid-line" x1="${padL}" x2="${W}" y1="${y(v)}" y2="${y(v)}"/><text class="axis" x="${padL - 6}" y="${y(v) + 4}" text-anchor="end">${fmt(v)}</text>`;
-  // 窄螢幕只標頭、中、尾三天
   const narrow = W < 480, mid = Math.floor((days.length - 1) / 2);
   const labelEvery = cw < 18 ? 7 : cw < 30 ? 3 : 1;
   const labeled = i => narrow ? i === 0 || i === mid || i === days.length - 1 : (days.length - 1 - i) % labelEvery === 0;
@@ -432,7 +383,6 @@ function drawChart() {
       const v = d.sev[k];
       if (!v) return;
       const y0 = y(acc), y1 = y(acc + v);
-      // 只有最上面一段加 2px 圓角
       segs += `<rect class="c-${k}" x="${x}" y="${y1}" width="${bw}" height="${Math.max(0, y0 - y1)}"${si === STACK.length - 1 || STACK.slice(si + 1).every(n => !d.sev[n]) ? ' rx="2"' : ''}/>`;
       acc += v;
     });
@@ -445,14 +395,8 @@ function drawChart() {
   const tip = $('#chartTip');
   wrap.innerHTML = svg;
   wrap.appendChild(tip);
-  wrap.onpointermove = e => {
-    const g = e.target.closest?.('.bar');
-    if (g) showTip(+g.dataset.i);
-  };
-  wrap.onpointerdown = e => {
-    const g = e.target.closest?.('.bar');
-    if (g) showTip(+g.dataset.i);
-  };
+  wrap.onpointermove = e => { const b = e.target.closest?.('.bar'); if (b) showTip(+b.dataset.i); };
+  wrap.onpointerdown = e => { const b = e.target.closest?.('.bar'); if (b) showTip(+b.dataset.i); };
   wrap.onpointerleave = () => {
     if (document.activeElement?.id === 'chart') return;
     tip.hidden = true;
@@ -485,9 +429,6 @@ document.addEventListener('keydown', e => {
 document.addEventListener('focusin', e => { if (e.target.id === 'chart') showTip(chartSel < 0 ? CHART_DAYS.length - 1 : chartSel); });
 document.addEventListener('focusout', e => { if (e.target.id === 'chart') { $('#chartTip').hidden = true; } });
 
-/* =====================================================================
- * 頁面：關注 CVE、KEV
- * ===================================================================== */
 function segHtml(route, key) {
   const vals = FILTERS[route.name][key];
   const id = `f-${key}`;
@@ -498,16 +439,12 @@ function filtersHtml(route, keys) {
   const cond = listConditions(route).length ? `<button type="button" class="btn btn-clear" data-clear>${t('filter.clear')}</button>` : '';
   return `<div class="f-row">${keys.map(k => segHtml(route, k)).join('')}${cond}<div class="f-right">${segHtml(route, 'sort')}</div></div>`;
 }
-// 筆數一行：條件、筆數、排序依據
-// 時間範圍即使是預設值也寫出來，筆數才不會被當成全部
 function countHtml(route, n) {
   const conds = Object.keys(FILTERS[route.name]).filter(k => k !== 'sort' && (k === 'range' || route[k] !== filterDefault(route.name, k))).map(k => t(`f.${route.name}.${k}.${route[k]}`));
   const cond = stackOn() ? [t('stack.cond'), ...conds] : conds;
   const text = esc(t('summary', { cond: cond.length ? cond.join(sep()) + sep() : '', n: '\u0000' })).replace('\u0000', `<b>${fmt(n)}</b>`);
   return text + esc(sep() + t(`sort.${route.name}.${route.sort}`));
 }
-// 頁首卡：標題、一句說明、規則、篩選列、筆數。篩選列與筆數在獨立的 #filters 區塊，
-// 和上方畫成同一張卡；桌面寬度時這一塊吸頂，所以不能包在標題的容器裡。
 function headHtml({ title, desc = '', rule = '', filters = '', count = '' }) {
   const foot = filters || count;
   return `<div class="head${foot ? ' has-foot' : ''}"><h2 tabindex="-1">${title}</h2>${desc ? `<p class="head-desc">${desc}</p>` : ''}${rule}</div>`
@@ -523,8 +460,6 @@ const listMoreHtml = (shown, total) => shown < total
   ? `<p class="list-status">${esc(t('list.progress', { shown: fmt(shown), n: fmt(total) }))}</p><button type="button" class="btn" id="moreBtn">${esc(t('list.more', { n: fmt(total - shown) }))}</button>`
   : total > PAGE_SIZE ? `<p class="list-status">${esc(t('list.allShown', { n: fmt(total) }))}</p>` : '';
 
-// 新的列接在清單後面，不重繪已顯示的列，焦點與捲動位置不受影響。
-// 按鈕給鍵盤與螢幕閱讀器使用：瀏覽模式移動閱讀位置時不一定捲動頁面，自動載入不一定會觸發。
 let moreIO = null;
 let loadMore = null;
 function watchMore(more) {
@@ -545,10 +480,8 @@ function watchMore(more) {
   };
   if (!('IntersectionObserver' in window)) return;
   moreIO = new IntersectionObserver(records => {
-    // 焦點在按鈕上時不自動載入：重建按鈕會讓焦點掉回 body
     if (!records.some(r => r.isIntersecting) || document.activeElement?.id === 'moreBtn') return;
     if (list.children.length >= AUTO_LOAD_MAX || !loadMore()) { moreIO.disconnect(); return; }
-    // 接上後按鈕仍在範圍內時不會再觸發，重新觀察以取得新的初始判定
     moreIO.unobserve(box);
     moreIO.observe(box);
   }, { rootMargin: '0px 0px 400px 0px' });
@@ -559,7 +492,6 @@ async function viewCves(route, meta, cves) {
   if (location.hash === route.hash && listHash(route) !== route.hash) history.replaceState(history.state, '', listHash(route));
   const desc = esc(t('cves.desc', { th: pctText(meta.thresholds.epss), cvss: meta.thresholds.cvss.toFixed(1) }));
   if (!cves.length) return headHtml({ title: t('cves.title'), desc }) + (stackOn() ? stackEmptyHtml() : emptyHtml('quiet', t('empty.zero'), t('empty.zeroText')));
-  // 近 7 天依篩選的原因看對應的日期：今日頁的清單與這裡的筆數一致
   const since = route.range === '7' ? addDays(TODAY, -(RECENT_DAYS - 1)) : '';
   const when = r => ({ kev: r.kev?.added, epss: r.epss_cross, critical: r.published }[route.reason] ?? lastEvent(r)) || '';
   let list = cves.filter(r => (route.reason === 'all' || r.reasons.includes(route.reason)) && (route.sev === 'all' || (r.cvss?.sev || 'none') === route.sev) && when(r) >= since);
@@ -579,7 +511,6 @@ async function viewKev(route, meta, cves, kev) {
   const since = route.range === 'all' ? '' : addDays(TODAY, -(+route.range - 1));
   let list = kev.filter(k => k.added >= since && (route.flag === 'all' || (route.flag === 'ransomware' ? k.ransomware : k.triage))).map(fromKev);
   if (route.sort === 'due') {
-    // 期限：還沒到期的依期限由近到遠，過期的排在最後
     const pastLast = r => r.kev.due < TODAY ? 1 : 0;
     list.sort((a, b) => pastLast(a) - pastLast(b) || (pastLast(a) ? b.kev.due.localeCompare(a.kev.due) : a.kev.due.localeCompare(b.kev.due)) || a.id.localeCompare(b.id));
   } else list.sort((a, b) => b.kev.added.localeCompare(a.kev.added) || a.id.localeCompare(b.id));
@@ -588,10 +519,7 @@ async function viewKev(route, meta, cves, kev) {
   return headHtml({ ...head, filters: filtersHtml(route, ['range', 'flag']), count: countHtml(route, list.length) }) + body;
 }
 
-/* =====================================================================
- * 頁面：CVE 詳細
- * ===================================================================== */
-// cls：頁面上的返回按鈕用 back；固定列裡的那一份用 d-mini-back，兩者行為相同
+/* ===== 頁面：CVE 詳細 ===== */
 function backHtml(cls = 'back') {
   const from = history.state?.from;
   if (from) {
@@ -600,21 +528,91 @@ function backHtml(cls = 'back') {
   }
   return `<a class="btn ${cls}" href="#/">${ICON.back}<span>${t('detail.toToday')}</span></a>`;
 }
+
+function parseCvssChips(vector) {
+  if (!vector) return '';
+  const map = new Map();
+  for (const part of String(vector).split('/')) {
+    const [k, v] = part.split(':');
+    if (k && v) map.set(k.toUpperCase(), v.toUpperCase());
+  }
+  const chips = [];
+  for (const [metric, prefix] of [['AV', 'cvss.av.'], ['AC', 'cvss.ac.'], ['PR', 'cvss.pr.'], ['UI', 'cvss.ui.']]) {
+    const val = map.get(metric);
+    const key = prefix + val;
+    if (val && DICT[key]) chips.push(`<li class="cvss-chip">${esc(DICT[key])}</li>`);
+  }
+  return chips.length ? `<ul class="cvss-chips">${chips.join('')}</ul>` : '';
+}
+
+let EPSS_HIST = null;
 function sparkHtml(hist, th) {
-  if (hist.length < 2) return '';
-  // 等比例縮放，文字不變形；底部留給頭尾兩天的日期
-  const W = 280, H = 96, padX = 10, padT = 8, padB = 22;
+  EPSS_HIST = hist && hist.length >= 2 ? hist : null;
+  if (!EPSS_HIST) return '';
+  const W = 280, H = 104, padX = 10, padT = 16, padB = 22;
   const top = Math.max(th * 1.6, ...hist.map(h => h.s)) * 1.05;
   const x = i => padX + (W - padX * 2) * i / (hist.length - 1);
   const y = v => padT + (H - padT - padB) * (1 - v / top);
   const pts = hist.map((h, i) => `${x(i).toFixed(1)},${y(h.s).toFixed(1)}`).join(' ');
   const last = hist[hist.length - 1];
-  return `<svg class="spark" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(t('detail.sparkAria', { from: hist[0].d, to: last.d, a: pctText(hist[0].s), b: pctText(last.s) }))}">
-    <line class="thr" x1="${padX}" x2="${W - padX}" y1="${y(th)}" y2="${y(th)}"/><text class="thr-label" x="${padX + 4}" y="${y(th) - 6}">${esc(t('detail.sparkThr', { th: pctText(th) }))}</text>
-    <polyline class="line" points="${pts}"/><circle class="end" cx="${x(hist.length - 1)}" cy="${y(last.s)}" r="4"/>
-    <text class="x-label" x="${padX}" y="${H - 4}">${short(hist[0].d)}</text><text class="x-label" x="${W - padX}" y="${H - 4}" text-anchor="end">${short(last.d)}</text></svg>`;
+  const yThr = y(th);
+  const thrTextY = yThr < padT + 14 ? yThr + 13 : yThr - 5;
+  return `<div class="spark-wrap" id="epssSparkWrap"><svg class="spark" id="epssSpark" viewBox="0 0 ${W} ${H}" tabindex="0" role="img" aria-label="${esc(t('detail.sparkAria', { from: hist[0].d, to: last.d, a: pctText(hist[0].s), b: pctText(last.s) }))}">
+    <line class="thr" x1="${padX}" x2="${W - padX}" y1="${yThr.toFixed(1)}" y2="${yThr.toFixed(1)}"/><text class="thr-label" x="${padX + 2}" y="${thrTextY.toFixed(1)}">${esc(t('detail.sparkThr', { th: pctText(th) }))}</text>
+    <polyline class="line" points="${pts}"/><circle class="end" cx="${x(hist.length - 1).toFixed(1)}" cy="${y(last.s).toFixed(1)}" r="4"/>
+    <circle class="hover-dot" id="epssDot" r="4.5" hidden/>
+    <text class="x-label" x="${padX}" y="${H - 4}">${short(hist[0].d)} (${esc(pctText(hist[0].s))})</text><text class="x-label" x="${W - padX}" y="${H - 4}" text-anchor="end">${short(last.d)} (${esc(pctText(last.s))})</text></svg>
+    <div class="spark-tip" id="epssTip" hidden></div></div>`;
 }
+function bindEpssSpark() {
+  const svg = $('#epssSpark'), tip = $('#epssTip'), dot = $('#epssDot');
+  if (!svg || !tip || !dot || !EPSS_HIST) return;
+  const hist = EPSS_HIST, n = hist.length;
+  const W = 280, H = 104, padX = 10, padT = 16, padB = 22;
+  const th = META?.thresholds?.epss || 0.1;
+  const top = Math.max(th * 1.6, ...hist.map(h => h.s)) * 1.05;
+  const x = i => padX + (W - padX * 2) * i / (n - 1);
+  const y = v => padT + (H - padT - padB) * (1 - v / top);
+  let cur = -1;
+  const show = i => {
+    cur = Math.max(0, Math.min(n - 1, i));
+    const h = hist[cur];
+    dot.setAttribute('cx', x(cur).toFixed(1));
+    dot.setAttribute('cy', y(h.s).toFixed(1));
+    dot.hidden = false;
+    tip.textContent = `${h.d} · ${pctText(h.s)}`;
+    tip.hidden = false;
+  };
+  const hide = () => { cur = -1; dot.hidden = true; tip.hidden = true; };
+  const idxAt = e => {
+    const r = svg.getBoundingClientRect();
+    const rel = (e.clientX - r.left) / (r.width || 1);
+    return Math.round(((rel * W) - padX) / (W - padX * 2) * (n - 1));
+  };
+  svg.onpointermove = e => show(idxAt(e));
+  svg.onpointerdown = e => show(idxAt(e));
+  svg.onpointerleave = hide;
+  svg.onblur = hide;
+  svg.onkeydown = e => {
+    if (e.key === 'ArrowRight') show(cur < 0 ? n - 1 : cur + 1);
+    else if (e.key === 'ArrowLeft') show(cur < 0 ? n - 1 : cur - 1);
+    else if (e.key === 'Home') show(0);
+    else if (e.key === 'End') show(n - 1);
+    else if (e.key === 'Escape') hide();
+    else return;
+    e.preventDefault();
+  };
+}
+
+const REF_PRIORITY = { patch: 0, 'vendor-advisory': 1, kev: 2, mitigation: 3 };
+function refRank(tags) {
+  let best = 9;
+  for (const tg of tags || []) if (Object.hasOwn(REF_PRIORITY, tg) && REF_PRIORITY[tg] < best) best = REF_PRIORITY[tg];
+  return best;
+}
+
 async function viewCve(route, meta, cves, kev) {
+  EPSS_HIST = null;
   const id = route.id.toUpperCase();
   const base = cves.find(r => r.id === id) || (kev.find(k => k.id === id) && fromKev(kev.find(k => k.id === id)));
   let d = null;
@@ -633,19 +631,20 @@ async function viewCve(route, meta, cves, kev) {
       <details><summary>${t('detail.action')}</summary><p lang="en">${esc(k.action)}</p></details></div>` : '';
   const affected = d.affected.length ? `<section class="block clip" aria-labelledby="dAff">${blockHeadHtml('dAff', t('detail.affected'))}<div class="tbl-wrap"><table class="tbl">
       <thead><tr><th scope="col">${t('detail.vendor')}</th><th scope="col">${t('detail.product')}</th><th scope="col">${t('detail.versions')}</th><th scope="col">${t('detail.fixed')}</th></tr></thead>
-      <tbody>${d.affected.map(a => `<tr><td>${esc(a.vendor)}</td><td>${esc(a.product)}</td><td class="mono">${esc(a.versions)}</td><td class="mono">${a.fixed ? esc(a.fixed) : `<span class="unk">${t('detail.unknown')}</span>`}</td></tr>`).join('')}</tbody></table></div></section>` : '';
+      <tbody>${d.affected.map((a, i) => `<tr${i >= DETAIL_ROWS_SHOWN ? ' hidden' : ''}><td>${esc(a.vendor)}</td><td>${esc(a.product)}</td><td class="mono">${esc(a.versions)}</td><td class="mono">${a.fixed ? esc(a.fixed) : `<span class="unk">${t('detail.unknown')}</span>`}</td></tr>`).join('')}</tbody></table></div>
+      ${d.affected.length > DETAIL_ROWS_SHOWN ? `<div class="block-foot"><button type="button" class="link-btn" data-expand-rows="tbody tr[hidden]">${esc(t('detail.affectedMore', { n: fmt(d.affected.length) }))}</button></div>` : ''}</section>` : '';
   const cwe = d.cwe.length ? `<section aria-labelledby="dCwe"><h3 id="dCwe">${t('detail.cwe')}</h3><ul class="cwe-list">${d.cwe.map(c => `<li>${ext(`https://cwe.mitre.org/data/definitions/${c.id.replace('CWE-', '')}.html`, esc(c.id))}<span lang="en">${esc(c.name)}</span></li>`).join('')}</ul></section>` : '';
   const tl = `<section aria-labelledby="dTl"><h3 id="dTl">${t('detail.timeline')}</h3><ol class="timeline">${d.timeline.map(e => `<li class="${esc(e.type)}"><time datetime="${esc(e.date)}">${esc(e.date)}</time><span>${esc(t('tl.' + e.type, { th: pctText(th) }))}</span></li>`).join('')}</ol></section>`;
-  // 參考連結的標籤只顯示認得的；x_ 開頭等自訂標籤不顯示
   const refTags = tags => [...new Set(tags.map(tg => DICT['ref.' + tg]).filter(Boolean))].map(x => `<span class="rt">${esc(x)}</span>`).join('');
-  const refs = d.references.length ? `<section class="block clip" aria-labelledby="dRef">${blockHeadHtml('dRef', t('detail.refs'), esc(t('detail.refsDesc')))}<ul class="refs">${d.references.map(x => {
+  const sortedRefs = d.references.map((x, idx) => ({ x, idx, rk: refRank(x.tags) })).sort((a, b) => a.rk - b.rk || a.idx - b.idx).map(o => o.x);
+  const refs = sortedRefs.length ? `<section class="block clip" aria-labelledby="dRef">${blockHeadHtml('dRef', t('detail.refs'), esc(t('detail.refsDesc')))}<ul class="refs">${sortedRefs.map((x, i) => {
     const tags = refTags(x.tags);
-    return `<li>${ext(x.url, `<span class="ref-url">${esc(x.url.replace(/^https:\/\//, ''))}</span>${tags ? `<span class="ref-tags">${tags}</span>` : ''}`)}</li>`;
-  }).join('')}</ul></section>` : '';
+    return `<li${i >= DETAIL_ROWS_SHOWN ? ' hidden' : ''}>${ext(x.url, `<span class="ref-url">${esc(x.url.replace(/^https:\/\//, ''))}</span>${tags ? `<span class="ref-tags">${tags}</span>` : ''}`)}</li>`;
+  }).join('')}</ul>${sortedRefs.length > DETAIL_ROWS_SHOWN ? `<div class="block-foot"><button type="button" class="link-btn" data-expand-rows=".refs li[hidden]">${esc(t('detail.refsMore', { n: fmt(sortedRefs.length) }))}</button></div>` : ''}</section>` : '';
   const c = d.cvss;
   const kv = (dt, dd, cls = '') => `<div${cls ? ` class="${cls}"` : ''}><dt>${dt}</dt><dd>${dd}</dd></div>`;
   const cvssPanel = `<section class="panel" aria-labelledby="pCvss"><h3 id="pCvss">CVSS</h3>${c
-    ? `<div class="score-big"><span class="num">${c.score.toFixed(1)}</span>${sevHtml(c, false)}</div><dl class="kv">${kv(t('detail.version'), esc(c.version))}${kv(t('detail.scoredBy'), t('src.' + c.source))}${kv(t('detail.vector'), esc(c.vector), 'vec')}</dl>`
+    ? `<div class="score-big"><span class="num">${c.score.toFixed(1)}</span>${sevHtml(c, false)}</div>${parseCvssChips(c.vector)}<dl class="kv">${kv(t('detail.version'), esc(c.version))}${kv(t('detail.scoredBy'), t('src.' + c.source))}<div class="vec"><dt class="vec-head"><span>${t('detail.vector')}</span><button type="button" class="link-btn" data-copy="${esc(c.vector)}">${t('detail.copyVector')}</button></dt><dd>${esc(c.vector)}</dd></div></dl>`
     : `<p class="muted">${t('detail.noCvss')}</p>`}</section>`;
   const e = r.epss;
   const epssPanel = `<section class="panel" aria-labelledby="pEpss"><h3 id="pEpss">EPSS</h3>${e
@@ -657,10 +656,10 @@ async function viewCve(route, meta, cves, kev) {
       ${link(`https://nvd.nist.gov/vuln/detail/${encodeURIComponent(id)}`, 'NVD')}
       ${k ? link('https://www.cisa.gov/known-exploited-vulnerabilities-catalog', 'CISA KEV') : ''}</ul></nav>`;
   return `<div class="d-page">${backHtml()}
-    <div class="d-mini" hidden><div class="d-mini-in">${backHtml('d-mini-back')}<span class="d-mini-title">${titleHtml(r)}</span></div></div>
+    <div class="d-mini" hidden><div class="d-mini-in">${backHtml('d-mini-back')}<span class="d-mini-id mono">${esc(id)}</span><span class="d-mini-title">${titleHtml(r)}</span></div></div>
     <div class="d-layout">
       <header class="d-head">
-        <p class="cve-id">${esc(id)}</p>
+        <div class="d-id-row"><p class="cve-id">${esc(id)}</p><button type="button" class="btn btn-sm" data-copy="${esc(id)}">${UI.ICON.copy}<span>${t('detail.copyId')}</span></button></div>
         <h2 tabindex="-1">${titleHtml(r)}</h2>
         <p class="d-sub">${esc(r.vendor)} · ${esc(r.product)}${r.published ? sep() + esc(t('row.published', { date: r.published })) : ''}</p>
         <div class="d-badges">${sevHtml(r.cvss)}${flagsHtml(r)}${stackChipHtml(r)}</div>
@@ -676,10 +675,8 @@ async function viewCve(route, meta, cves, kev) {
     </div></div>`;
 }
 
-/* =====================================================================
- * 頁面：我的技術棧
- * ===================================================================== */
-const STACK_PICKS = 12;  // 挑選清單最多幾項
+/* ===== 頁面：我的技術棧 ===== */
+const STACK_PICKS = 12;
 let stackPool = [];
 async function viewStack(route, meta, cves, kev) {
   const seen = new Map();
@@ -699,11 +696,10 @@ async function viewStack(route, meta, cves, kev) {
       <label class="f-label" for="stackText">${t('stack.label')}</label>
       <textarea id="stackText" rows="8" spellcheck="false" autocomplete="off" placeholder="${esc(t('stack.placeholder'))}" aria-describedby="stackHelp">${esc(stackText)}</textarea>
       <p class="muted" id="stackHelp">${esc(t('stack.help'))}</p>
-      <div class="stack-actions"><button type="button" class="btn primary" data-stack-save>${t('stack.save')}</button><button type="button" class="btn" data-stack-clear>${t('stack.clear')}</button><span class="muted" id="stackStatus" role="status"></span><button type="button" class="link-btn" id="stackUndo" data-stack-undo hidden>${t('stack.undo')}</button></div>
+      <div class="stack-actions"><button type="button" class="btn primary" data-stack-save>${t('stack.save')}</button><button type="button" class="btn" data-stack-copy>${t('stack.copy')}</button><button type="button" class="btn" data-stack-clear>${t('stack.clear')}</button><span class="muted" id="stackStatus" role="status"></span><a class="link-btn" id="stackViewHits" href="#/" hidden>${t('stack.viewHits')}</a><button type="button" class="link-btn" id="stackUndo" data-stack-undo hidden>${t('stack.undo')}</button></div>
     </div></section>
     <section class="block clip stack-preview" aria-labelledby="stackPrevT">${blockHeadHtml('stackPrevT', t('stack.preview'), esc(t('stack.coverage')))}<div id="stackPreview">${stackPreviewHtml(stackText)}</div></section>`;
 }
-// 網站資料裡的 (廠商, 產品) 與各有幾筆 CVE，給挑選清單用
 let stackProducts = null;
 function stackProductList() {
   if (stackProducts) return stackProducts;
@@ -719,14 +715,12 @@ function stackProductList() {
   return (stackProducts = [...m.values()].map(e => ({ v: e.v, p: e.p, n: e.ids.size, line: e.v ? `${e.v}: ${e.p}` : e.p }))
     .sort((a, b) => b.n - a.n || a.p.localeCompare(b.p)));
 }
-// 下拉選單：做法同頁首搜尋，↑↓ 移動、Enter 加入、Esc 關閉；已在清單的項目標為已加入、不能再選
 let stackPicks = [], stackActive = -1;
 function openStackPicks() {
   const q = words($('#stackFind').value);
   const have = new Set(parseStack($('#stackText').value).map(x => x.label.toLowerCase()));
   stackPicks = stackProductList().filter(e => !q.length || q.every(w => words(e.v + ' ' + e.p).some(x => x.startsWith(w)))).slice(0, STACK_PICKS)
     .map(e => ({ ...e, added: have.has(e.line.toLowerCase()) }));
-  // 第一列是輸入的關鍵字本身：比對名稱含這些詞的所有產品，不限廠商
   const raw = $('#stackFind').value.trim();
   const rule = raw && parseStack(raw)[0];
   if (rule && !rule.bad) stackPicks.unshift({ line: raw, free: true, n: stackPool.filter(r => stackMatch(rule, r)).length, added: have.has(raw.toLowerCase()) });
@@ -796,8 +790,13 @@ document.addEventListener('mousedown', e => {
 function stackPreviewHtml(text) {
   const rules = parseStack(text);
   if (!rules.length) return `<p class="muted">${t('stack.previewEmpty')}</p>`;
-  return `<div class="tbl-wrap"><table class="tbl"><thead><tr><th scope="col">${t('stack.colLine')}</th><th scope="col">${t('stack.colHits')}</th></tr></thead><tbody>${rules.map(rule =>
-    `<tr><td>${esc(rule.label)}</td><td>${rule.bad ? `<span class="st-bad">${t('stack.bad')}</span>` : esc(t('stack.hits', { n: fmt(stackPool.filter(r => stackMatch(rule, r)).length) }))}</td></tr>`).join('')}</tbody></table></div>`;
+  return `<div class="tbl-wrap"><table class="tbl left"><thead><tr><th scope="col">${t('stack.colLine')}</th><th scope="col">${t('stack.colHits')}</th></tr></thead><tbody>${rules.map(rule => {
+    if (rule.bad) return `<tr><td>${esc(rule.label)}</td><td><span class="st-bad">${t('stack.bad')}</span></td></tr>`;
+    const matched = stackPool.filter(r => stackMatch(rule, r));
+    if (!matched.length) return `<tr><td>${esc(rule.label)}</td><td>${esc(t('stack.hits', { n: fmt(0) }))}</td></tr>`;
+    const links = matched.slice(0, 12).map(r => `<li><a href="${cveHref(r.id)}" title="${esc(titleOf(r))}">${esc(r.id)}</a></li>`).join('');
+    return `<tr><td>${esc(rule.label)}</td><td><details class="stack-hits-details"><summary aria-label="${esc(t('stack.previewExpand'))}">${esc(t('stack.hits', { n: fmt(matched.length) }))}</summary><ul class="stack-hits-list">${links}${matched.length > 12 ? `<li class="muted">+${fmt(matched.length - 12)}</li>` : ''}</ul></details></td></tr>`;
+  }).join('')}</tbody></table></div>`;
 }
 let stackInputTimer = 0;
 let lastClearedStack = null;
@@ -807,6 +806,8 @@ function updateStackEditor() {
   $('#stackStatus').textContent = text === stackText ? '' : t('stack.unsaved');
   const undo = $('#stackUndo');
   if (undo && text !== '') undo.hidden = true;
+  const viewHits = $('#stackViewHits');
+  if (viewHits) viewHits.hidden = true;
 }
 window.addEventListener('beforeunload', e => {
   if (currentRoute?.name === 'stack' && $('#stackText') && $('#stackText').value !== stackText) e.preventDefault();
@@ -818,9 +819,6 @@ document.addEventListener('input', e => {
   stackInputTimer = setTimeout(updateStackEditor, 150);
 });
 
-/* =====================================================================
- * 頁面：關於資料（不在分頁列；入口是頁首的更新時間與停更提醒）
- * ===================================================================== */
 async function viewAbout(route, meta) {
   const stats = await getData('stats');
   const th = meta.thresholds;
@@ -843,15 +841,12 @@ async function viewAbout(route, meta) {
       <tbody>${epssRows}${cvssRows}<tr><td>${t('cal.kev')}</td><td>${stats.kev_per_day.toFixed(1)}</td></tr></tbody></table></div></details>`;
 }
 
-/* =====================================================================
- * 繪製流程
- * mode：'new' 新頁面｜'restore' 返回｜'update' 同一頁更新｜'init' 第一次載入
- * ===================================================================== */
 let renderToken = 0;
 async function render(mode = 'update') {
   const token = ++renderToken;
   const route = parseRoute();
   currentRoute = route;
+  $('#subnav').classList.toggle('scrolls', route.name === 'cve');
   const view = $('#view');
   renderTabs(route, META);
   let skeletonShown = false;
@@ -868,7 +863,6 @@ async function render(mode = 'update') {
     if (token !== renderToken) return;
     META = meta;
     setToday(meta.timezone);
-    // 範圍是我的技術棧時，今日、清單與分頁徽章只算命中的項目；詳細頁與設定頁用全部資料
     const mine = stackOn() ? { cves: cves.items.filter(r => stackHits(r).length), kev: kev.items.filter(k => stackHits(k).length) } : { cves: cves.items, kev: kev.items };
     META_COUNTS.cves = mine.cves.length;
     META_COUNTS.kev = countsFor([], mine.kev, null).kev_7d;
@@ -891,10 +885,10 @@ async function render(mode = 'update') {
     $('#live').textContent = t('live.failed');
   }
   document.title = routeLabel(route) + t('title.suffix');
-  // 繪製完成的網址；瀏覽器測試用它等待換頁完成。
   view.dataset.hash = location.hash;
   measureSticky();
   drawChart();
+  bindEpssSpark();
   afterPaint(mode, false);
   if (route.more) watchMore(route.more);
   else { moreIO?.disconnect(); moreIO = null; }
@@ -911,29 +905,26 @@ function afterPaint(mode, isSkeleton) {
     requestAnimationFrame(() => window.scrollTo(0, st.scrollY || 0));
   } else if (mode === 'new') {
     window.scrollTo(0, 0);
-    if (!isSkeleton) view.querySelector('h2')?.focus({ preventScroll: true });
+    if (!isSkeleton) view.querySelector('h1, h2')?.focus({ preventScroll: true });
   } else if (mode === 'init' && !isSkeleton && entry().scrollY) {
     window.scrollTo(0, entry().scrollY);
   }
 }
 
-/* ===== 吸頂高度 ===== */
 function measureSticky() {
-  // 手機上分頁列不吸頂，捲動定位不必讓出它的高度
   const subH = getComputedStyle($('#subnav')).position === 'sticky' ? $('#subnav').offsetHeight : 0;
   const filters = $('#filters');
   const desktop = matchMedia('(min-width: 721px)').matches;
   const root = document.documentElement;
-  // 詳細頁的固定列是 fixed，不佔版面；捲動定位仍要讓出它的高度
   const miniH = $('.d-mini') && desktop ? parseFloat(getComputedStyle(root).getPropertyValue('--mini-h')) : 0;
   root.style.setProperty('--tabs-h', subH + 'px');
   root.style.setProperty('--sticky-h', (subH + (filters && desktop ? filters.offsetHeight : 0) + miniH + 8) + 'px');
   updateStuck();
 }
 function updateStuck() {
-  // 詳細頁：標題捲到分頁列底下之後才顯示固定列
   const mini = $('.d-mini');
-  if (mini) mini.hidden = !(matchMedia('(min-width: 721px)').matches && $('.d-head h2').getBoundingClientRect().bottom <= $('#subnav').offsetHeight);
+  const head = $('.d-head h1, .d-head h2');
+  if (mini && head) mini.hidden = !(matchMedia('(min-width: 721px)').matches && head.getBoundingClientRect().bottom <= 0);
   const f = $('#filters');
   if (!f) return;
   const top = parseFloat(getComputedStyle(f).top) || 0;
@@ -942,14 +933,10 @@ function updateStuck() {
 let resizeTimer = 0;
 window.addEventListener('resize', () => { measureSticky(); clearTimeout(resizeTimer); resizeTimer = setTimeout(drawChart, 100); });
 
-/* =====================================================================
- * 導覽事件
- * ===================================================================== */
 document.addEventListener('click', e => {
   const a = e.target.closest('a[href^="#/"]');
   if (!a || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
   const href = a.getAttribute('href');
-  // 同一頁可能有多個連到同一網址的連結（例如數字與「查看全部」），記下是第幾個
   entry().focusHref = href;
   entry().focusIdx = Math.max(0, [...$('#view').querySelectorAll('a[href]')].filter(x => x.getAttribute('href') === href).indexOf(a));
 }, true);
@@ -958,7 +945,6 @@ window.addEventListener('scroll', () => {
   lastScrollY = window.scrollY;
   if (!scrollTick) { scrollTick = true; requestAnimationFrame(() => { scrollTick = false; updateStuck(); }); }
 }, { passive: true });
-// 跳到主要內容：不改網址，否則 hash 路由會把 #main 當成今日頁
 document.querySelector('.skip').addEventListener('click', e => { e.preventDefault(); $('#main').focus(); });
 window.addEventListener('hashchange', e => {
   if (prevEntryId) (entryStore[prevEntryId] ||= {}).scrollY = lastScrollY;
@@ -976,27 +962,34 @@ window.addEventListener('hashchange', e => {
 window.addEventListener('pagehide', () => { entry().scrollY = window.scrollY; saveStore(); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { entry().scrollY = window.scrollY; saveStore(); } });
 
-function scrollToListTop() {
-  const f = $('#filters');
-  if (!f) return;
-  f.style.position = 'static';
-  const y = f.getBoundingClientRect().top + window.scrollY - (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tabs-h')) || 0);
-  f.style.position = '';
-  if (window.scrollY > y) window.scrollTo(0, y);
-}
 function updateList(change, focusSel) {
-  // 篩選寫進網址但不新增歷史紀錄
   const r = { ...currentRoute };
   change(r);
   delete entry().shown;
-  scrollToListTop();
+  UI.scrollToListTop();
   history.replaceState(history.state, '', listHash(r));
   render('update').then(() => focusSel && $(focusSel)?.focus({ preventScroll: true }));
 }
 document.addEventListener('click', e => {
   const b = e.target.closest('button');
   if (!b || b.disabled) return;
-  if (b.dataset.f) {
+  if (b.dataset.copy) {
+    UI.copyText(b.dataset.copy).then(ok => {
+      if (!ok) return;
+      clearTimeout(b._copyTimer);
+      const orig = b._origHtml || (b._origHtml = b.innerHTML);
+      b.innerHTML = b.classList.contains('btn') ? `${UI.ICON.check}<span>${esc(t('detail.copied'))}</span>` : esc(t('detail.copied'));
+      $('#live').textContent = t('detail.copied');
+      b._copyTimer = setTimeout(() => { b.innerHTML = orig; }, 1800);
+    });
+  } else if (b.dataset.expandRows) {
+    const hidden = [...b.closest('.block').querySelectorAll(b.dataset.expandRows)];
+    hidden.forEach(x => { x.hidden = false; });
+    const first = hidden[0];
+    const focusEl = first?.querySelector('a') || first;
+    if (focusEl) { focusEl.setAttribute('tabindex', '-1'); focusEl.focus(); }
+    b.parentElement.remove();
+  } else if (b.dataset.f) {
     updateList(r => { r[b.dataset.f] = b.dataset.v; }, `[data-f="${b.dataset.f}"][data-v="${CSS.escape(b.dataset.v)}"]`);
   } else if (b.hasAttribute('data-clear')) {
     const first = Object.keys(FILTERS[currentRoute.name])[0];
@@ -1022,13 +1015,20 @@ document.addEventListener('click', e => {
     saveStack(stackText, v === 'mine');
     delete entry().shown;
     $('#live').textContent = t(stackOn() ? 'stack.liveOn' : 'stack.liveOff');
-    render('update').then(() => $(b.dataset.stackScope ? `[data-stack-scope="${v}"]` : '#view h2')?.focus({ preventScroll: true }));
+    render('update').then(() => $(b.dataset.stackScope ? `[data-stack-scope="${v}"]` : '#view h1, #view h2')?.focus({ preventScroll: true }));
   } else if (b.hasAttribute('data-stack-save')) {
     const had = stackRules.length > 0;
     lastClearedStack = null;
     saveStack($('#stackText').value, had ? stackOnly : true);
     $('#stackStatus').textContent = t('stack.saved');
+    if ($('#stackViewHits')) $('#stackViewHits').hidden = !stackRules.length;
     if ($('#stackUndo')) $('#stackUndo').hidden = true;
+  } else if (b.hasAttribute('data-stack-copy')) {
+    UI.copyText($('#stackText').value).then(ok => {
+      if (!ok) return;
+      $('#stackStatus').textContent = t('detail.copied');
+      $('#live').textContent = t('detail.copied');
+    });
   } else if (b.hasAttribute('data-stack-clear')) {
     const prevText = $('#stackText').value || stackText;
     lastClearedStack = prevText.trim() ? { text: prevText, only: stackOnly } : null;
@@ -1036,6 +1036,7 @@ document.addEventListener('click', e => {
     saveStack('', false);
     updateStackEditor();
     $('#stackStatus').textContent = t('stack.cleared');
+    if ($('#stackViewHits')) $('#stackViewHits').hidden = true;
     if ($('#stackUndo')) $('#stackUndo').hidden = !lastClearedStack;
   } else if (b.hasAttribute('data-stack-undo') && lastClearedStack) {
     const prev = lastClearedStack;
@@ -1048,36 +1049,9 @@ document.addEventListener('click', e => {
   }
 });
 
-/* =====================================================================
- * 主題：跟隨系統 → 淺色 → 深色
- * ===================================================================== */
-const THEMES = ['auto', 'light', 'dark'];
-let theme = 'auto';
-try { const v = localStorage.getItem('starfault-theme'); if (THEMES.includes(v)) theme = v; } catch (e) {}
-function applyTheme() {
-  if (theme === 'auto') document.documentElement.removeAttribute('data-theme');
-  else document.documentElement.setAttribute('data-theme', theme);
-  const name = t('theme.' + theme);
-  const btn = $('#themeBtn');
-  btn.innerHTML = ICON[theme] + `<span class="sr">${esc(t('theme.label', { name }))}</span>`;
-  btn.title = t('theme.title', { name });
-}
-$('#themeBtn').addEventListener('click', () => {
-  document.documentElement.classList.add('no-transition');
-  requestAnimationFrame(() => requestAnimationFrame(() => document.documentElement.classList.remove('no-transition')));
-  theme = THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length];
-  try { theme === 'auto' ? localStorage.removeItem('starfault-theme') : localStorage.setItem('starfault-theme', theme); } catch (e) {}
-  applyTheme();
-  $('#live').textContent = t('theme.label', { name: t('theme.' + theme) });
-});
-
-/* =====================================================================
- * 搜尋：比對 CVE 編號、廠商、產品、標題（原文與翻譯）
- * 範圍是 cves.json 與 kev.json，不含其他 CVE。
- * ===================================================================== */
-const q = $('#q'), panel = $('#qPanel'), listEl = $('#qList'), foot = $('#qFoot');
-let idxState = 'idle', idxRows = null, results = [], active = -1;
-let dismissed = false;
+/* ===== 搜尋 ===== */
+let idxState = 'idle', idxRows = null;
+let searchCtrl = null;
 function loadIndex() {
   if (idxState === 'loading' || idxState === 'ready') return;
   idxState = 'loading';
@@ -1087,88 +1061,58 @@ function loadIndex() {
     for (const r of [...cves.items, ...kev.items.map(fromKev)]) if (!seen.has(r.id)) seen.set(r.id, r);
     idxRows = [...seen.values()].map(r => ({ r, id: r.id.toLowerCase(), vp: `${r.vendor} ${r.product}`.toLowerCase(), title: `${r.title} ${r.title_tr || ''}`.toLowerCase() }));
     idxState = 'ready';
-  }, () => { idxState = 'error'; }).then(() => {
-    if (document.activeElement === q && !dismissed && q.value.trim()) updateSearch();
-  });
+  }, () => { idxState = 'error'; }).then(() => searchCtrl?.notifyLoaded());
 }
-const findTerm = (text, term) => new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'iu').exec(text);
-function markText(text, term) {
-  const m = findTerm(text, term);
-  if (!m) return esc(text);
-  return esc(text.slice(0, m.index)) + '<mark>' + esc(m[0]) + '</mark>' + esc(text.slice(m.index + m[0].length));
-}
-function openPanel() { panel.hidden = false; q.setAttribute('aria-expanded', 'true'); }
-function updateSearch() {
-  const raw = q.value.trim(), term = raw.toLowerCase();
-  if (!term) { closeSearch(); return; }
-  results = []; active = -1;
-  if (idxState !== 'ready') {
-    listEl.innerHTML = '';
-    foot.innerHTML = idxState === 'error'
-      ? `<div class="dd-empty"><span>${t('search.failed')}</span><button type="button" class="btn" id="qRetry">${t('error.retry')}</button></div>`
-      : `<div class="dd-empty">${t('search.loading')}</div>`;
-    if (idxState === 'idle') loadIndex();
-    openPanel(); syncActive();
-    return;
-  }
-  // 排序：編號開頭 > 編號包含 > 廠商或產品包含 > 標題包含；同級依最新事件日
-  const scored = [];
-  const bare = term.replace(/^cve-?/, '');
-  for (const x of idxRows) {
-    let score = -1;
-    if (x.id.startsWith(term) || x.id.slice(4).startsWith(bare) && bare) score = 0;
-    else if (bare.length >= 3 && x.id.includes(bare)) score = 1;
-    else if (x.vp.includes(term)) score = 2;
-    else if (term.length >= 2 && x.title.includes(term)) score = 3;
-    if (score >= 0) scored.push({ x, score });
-  }
-  scored.sort((a, b) => a.score - b.score || lastEvent(b.x.r).localeCompare(lastEvent(a.x.r)) || a.x.id.localeCompare(b.x.id));
-  results = scored.slice(0, MAX_RESULTS);
-  active = results.length ? 0 : -1;
-  listEl.innerHTML = results.map(({ x }, i) => `<li class="dd-item" role="option" id="opt${i}" aria-selected="${i === active}" data-id="${esc(x.r.id)}">
-      <span class="dd-name mono">${markText(x.r.id, bare && x.id.includes(bare) ? bare : term)}</span>${sevHtml(x.r.cvss)}
-      <span class="dd-repo">${markText(titleOf(x.r), term)}</span><span class="dd-snip">${markText(`${x.r.vendor} · ${x.r.product}`, term)}</span></li>`).join('');
-  foot.innerHTML = !results.length
+
+searchCtrl = UI.createSearch({
+  root: $('.search'),
+  input: $('#q'),
+  panel: $('#qPanel'),
+  listEl: $('#qList'),
+  footEl: $('#qFoot'),
+  clearBtn: $('#qClear'),
+  kbdEl: $('.search .kbd'),
+  loadIndex,
+  getState: () => idxState,
+  resetIndex: () => { idxState = 'idle'; },
+  maxResults: MAX_RESULTS,
+  openHref: href => { location.hash = href; },
+  t,
+  liveEl: $('#live'),
+  search: terms => {
+    const scored = [];
+    for (const x of idxRows) {
+      let worst = -1, ok = true;
+      for (const term of terms) {
+        const bare = term.replace(/^cve-?/, '');
+        let s = -1;
+        if (x.id.startsWith(term) || (x.id.slice(4).startsWith(bare) && bare)) s = 0;
+        else if (bare.length >= 3 && x.id.includes(bare)) s = 1;
+        else if (x.vp.includes(term)) s = 2;
+        else if ((term.length >= 2 || UI.isCjk(term)) && x.title.includes(term)) s = 3;
+        if (s < 0) { ok = false; break; }
+        if (s > worst) worst = s;
+      }
+      if (ok) scored.push({ x, score: worst });
+    }
+    scored.sort((a, b) => a.score - b.score || lastEvent(b.x.r).localeCompare(lastEvent(a.x.r)) || a.x.id.localeCompare(b.x.id));
+    return scored;
+  },
+  renderItem: ({ x }, i, isActive, terms) => {
+    const idTerms = terms.map(w => { const bare = w.replace(/^cve-?/, ''); return bare && x.id.includes(bare) ? bare : w; });
+    return `<li class="dd-item" role="option" id="opt${i}" aria-selected="${isActive}" data-id="${esc(x.r.id)}">
+      <a class="dd-link" href="${cveHref(x.r.id)}" tabindex="-1">
+        <span class="dd-name mono">${UI.markText(x.r.id, idTerms)}</span>${sevHtml(x.r.cvss)}
+        <span class="dd-repo">${UI.markText(titleOf(x.r), terms)}</span><span class="dd-snip">${UI.markText(`${x.r.vendor} · ${x.r.product}`, terms)}</span>
+      </a></li>`;
+  },
+  renderFooter: ({ total, shown, raw, maxResults }) => (!shown
     ? `<div class="dd-empty">${esc(t('search.none', { q: raw }))}</div>`
-    : `<div class="dd-foot">${t('search.count', { n: fmt(scored.length) })}${scored.length > MAX_RESULTS ? t('search.first', { m: MAX_RESULTS }) : ''}${t('search.hint')}</div>`;
-  openPanel(); syncActive();
-  $('#live').textContent = results.length ? t('search.live', { n: scored.length }) : t('search.liveNone');
-}
-function syncActive() {
-  listEl.querySelectorAll('.dd-item').forEach((li, i) => li.setAttribute('aria-selected', i === active));
-  if (active >= 0) { q.setAttribute('aria-activedescendant', 'opt' + active); $('#opt' + active).scrollIntoView({ block: 'nearest' }); }
-  else q.removeAttribute('aria-activedescendant');
-}
-function closeSearch() { panel.hidden = true; q.setAttribute('aria-expanded', 'false'); q.removeAttribute('aria-activedescendant'); active = -1; }
-function openCve(id) { closeSearch(); q.value = ''; q.blur(); location.hash = cveHref(id); }
-q.addEventListener('focus', () => { dismissed = false; loadIndex(); if (q.value.trim()) updateSearch(); });
-q.addEventListener('input', () => { dismissed = false; updateSearch(); });
-q.addEventListener('keydown', e => {
-  if (e.key === 'ArrowDown' && results.length) { active = (active + 1) % results.length; syncActive(); e.preventDefault(); }
-  else if (e.key === 'ArrowUp' && results.length) { active = (active - 1 + results.length) % results.length; syncActive(); e.preventDefault(); }
-  else if (e.key === 'Enter' && active >= 0) { openCve(results[active].x.r.id); e.preventDefault(); }
-  else if (e.key === 'Escape') { dismissed = true; if (!panel.hidden) closeSearch(); else { q.value = ''; q.blur(); } }
-});
-panel.addEventListener('mousedown', e => {
-  const li = e.target.closest('.dd-item');
-  if (li) { e.preventDefault(); openCve(li.dataset.id); return; }
-  if (e.target.closest('#qRetry')) e.preventDefault();
-});
-panel.addEventListener('click', e => {
-  if (e.target.closest('#qRetry')) { idxState = 'idle'; loadIndex(); updateSearch(); q.focus(); }
-});
-listEl.addEventListener('mousemove', e => { const li = e.target.closest('.dd-item'); if (li) { active = [...listEl.children].indexOf(li); syncActive(); } });
-document.addEventListener('mousedown', e => { if (!e.target.closest('.search')) closeSearch(); });
-$('.search').addEventListener('focusout', e => { if (!e.currentTarget.contains(e.relatedTarget)) closeSearch(); });
-document.addEventListener('keydown', e => {
-  if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) && !document.activeElement.isContentEditable) { e.preventDefault(); q.focus(); }
+    : `<div class="dd-foot">${t('search.count', { n: fmt(total) })}${total > maxResults ? t('search.first', { m: maxResults }) : ''}${t('search.hint')}</div>`),
 });
 
-/* =====================================================================
- * 啟動
- * ===================================================================== */
-applyStaticText();
-applyTheme();
+UI.applyStaticText(t);
+UI.initTheme({ storageKey: 'starfault-theme', btn: $('#themeBtn'), t, liveEl: $('#live'), icons: ICON });
 if (!history.state?.id) history.replaceState({ id: newId(), from: null }, '');
 prevEntryId = history.state.id;
 render('init');

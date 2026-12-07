@@ -647,12 +647,14 @@ def test_mini_bar_appears_after_the_title_scrolls_away(open_page: OpenPage, base
     expect(mini).to_be_hidden()
     pg.evaluate("window.scrollTo(0, 400)")
     expect(mini).to_be_visible()
+    expect(mini.locator(".d-mini-id")).to_have_text(FOCUS)
     expect(mini.locator(".d-mini-title")).to_have_text(pg.inner_text(".d-head h2"))
     tabs = pg.locator("#subnav").bounding_box()
     bar = mini.bounding_box()
     side = pg.locator(".d-side").bounding_box()
     assert tabs and bar and side
-    assert bar["y"] == tabs["y"] + tabs["height"], "固定列貼在分頁列下方"
+    assert tabs["y"] + tabs["height"] <= 0, "詳細頁的分頁列跟著捲走"
+    assert bar["y"] == 0, "固定列貼齊視窗頂端"
     assert bar["height"] <= 60, "固定列只佔一行"
     assert side["y"] >= bar["y"] + bar["height"], "右欄不被固定列蓋住"
     pg.evaluate("window.scrollTo(0, 0)")
@@ -1279,3 +1281,70 @@ def test_footer_stacks_on_phones(open_page: OpenPage, base_url: str) -> None:
     fam, src = pg.locator(".family").bounding_box(), pg.locator(".foot-src").bounding_box()
     assert fam and src and src["y"] > fam["y"] + fam["height"] - 1, "原始碼連結在家族導覽下方"
     assert pg.evaluate("document.documentElement.scrollWidth <= innerWidth"), "沒有橫向捲動"
+
+
+def test_detail_copy_cvss_chips_and_collapsed_refs(open_page: OpenPage, base_url: str) -> None:
+    """詳情頁提供編號與向量複製按鈕、CVSS 可讀標籤、超過 10 筆的參考連結收合與修補優先排序。"""
+    pg = open_page(1440, 900)
+    pg.add_init_script(
+        "Object.defineProperty(navigator, 'clipboard', "
+        "{ value: { writeText: t => { window.__copied = t; return Promise.resolve(); } } });"
+    )
+
+    def many_refs(d: dict[str, Any]) -> dict[str, Any]:
+        d["references"] = [
+            {"url": f"https://example.com/ref-{i}", "tags": []} for i in range(12)
+        ] + [{"url": "https://example.com/fix", "tags": ["patch"]}]
+        return d
+
+    patch_json(pg, f"cve/{FOCUS}", many_refs)
+    _go(pg, base_url + f"#/cve/{FOCUS}")
+    expect(pg.locator(".cvss-chip").first).to_be_visible()
+    # 修補連結排在第一位
+    expect(pg.locator(".refs li").first).to_contain_text("example.com/fix")
+    # 超過 10 筆時預設收合，點展開後全數顯示
+    assert pg.locator(".refs li:visible").count() == 10
+    pg.click('[data-expand-rows=".refs li[hidden]"]')
+    assert pg.locator(".refs li:visible").count() == 13
+    # 一鍵複製 CVE 編號
+    pg.locator(f'.d-head [data-copy="{FOCUS}"]').click()
+    assert pg.evaluate("window.__copied") == FOCUS
+
+
+def test_search_clear_and_multiword(open_page: OpenPage, base_url: str) -> None:
+    """搜尋欄支援清除按鈕、多詞交集與原生連結開新分頁。"""
+    pg = open_page()
+    _go(pg, base_url)
+    q = pg.locator("#q")
+    clear = pg.locator("#qClear")
+    expect(clear).to_be_hidden()
+    q.fill("CVE 2026")
+    expect(clear).to_be_visible()
+    expect(pg.locator("#qList .dd-item a.dd-link").first).to_have_attribute(
+        "href", re.compile(r"^#/cve/CVE-2026-")
+    )
+    clear.click()
+    expect(q).to_have_value("")
+    expect(clear).to_be_hidden()
+    expect(pg.locator("#qPanel")).to_be_hidden()
+
+
+def test_stack_today_empty_banner_and_preview_expand(open_page: OpenPage, base_url: str) -> None:
+    """技術棧頁預覽可展開命中 CVE，儲存後提供查看連結；今日頁無命中時顯示提示條。"""
+    pg = open_page()
+    _go(pg, base_url + "#/stack")
+    pg.fill("#stackText", "Sorell Hypervisor")
+    pg.click("[data-stack-save]")
+    expect(pg.locator("#stackViewHits")).to_be_visible()
+    expect(pg.locator("#stackViewHits")).to_have_attribute("href", "#/")
+    details = pg.locator("#stackPreview details.stack-hits-details").first
+    expect(details).to_be_visible()
+    details.locator("summary").click()
+    expect(details.locator(".stack-hits-list a").first).to_be_visible()
+    # 換成沒有命中的產品後，今日頁顯示無命中提示條與顯示全部按鈕
+    pg.fill("#stackText", "Unmatched Example Appliance")
+    pg.click("[data-stack-save]")
+    _go(pg, base_url)
+    expect(pg.locator(".stack-banner")).to_be_visible()
+    pg.click(".stack-banner [data-stack-off]")
+    expect(pg.locator(".stack-banner")).to_have_count(0)

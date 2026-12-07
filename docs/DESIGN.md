@@ -23,7 +23,7 @@ starfault 是每日 CVE 儀表板。它和 starstrata、starcore 是同一個家
 - 靜態網站，部署在 GitHub Pages；只用 HTML、CSS、原生 JavaScript，不用框架、不載入外部字型或 CDN。
 - 主題預設跟隨 `prefers-color-scheme`，頁首按鈕可以固定成淺色或深色，存在 `localStorage['starfault-theme']`。
 - 寬度支援 360px 到 2560px。介面語言在建置時決定（`zh-TW` 或 `en`），畫面上不提供切換。
-- 設計 token 在 `web/style.css` 開頭的 `:root`，淺色與深色主題各一組。
+- 基礎灰階與共用元件定義在 `web/shared/base.css`（共用工具在 `web/shared/shell.js`），本站主色 token 與專屬樣式覆寫在 `web/style.css` 開頭的 `:root`，淺色與深色主題各一組。
 
 ## 色彩
 
@@ -84,7 +84,7 @@ starfault 是每日 CVE 儀表板。它和 starstrata、starcore 是同一個家
 - 返回按鈕：頁面上與精簡列裡是同一顆外框按鈕（36px 高、`surface` 底、`control-border` 外框），hover 時邊框換主色、底色換 `accent-soft`。
 - 徽章依意思上色，不隨分頁是否選中而改變：數量用 `bg` 底、`ink` 字；KEV 的數量用 `warn-soft` 底、`warn` 字。
 - 頁尾：左邊是家族導覽（地層觀測站、starstrata、starcore、starfault 依序排列，各站是有外框的按鈕），右邊是 `owner/repo` 原始碼按鈕。目前這站用主色框與淺底標出，不做連結，加 `aria-current="page"`；其他站另開分頁。不放網站說明與更新時間。720px 以下兩塊改成上下排列。三個專案共用這條規則。
-- 詳細頁的標題捲到分頁列底下後，分頁列下方出現一行固定列（返回按鈕＋標題，太長時截斷），只在 721px 以上出現，不佔版面。
+- 詳細頁的分頁列隨頁面捲走；標題捲出畫面後，視窗頂端出現單一精簡固定列（返回按鈕＋CVE 編號＋標題，太長時截斷），只在 721px 以上出現，不佔版面。
 
 ## 內容原則
 
