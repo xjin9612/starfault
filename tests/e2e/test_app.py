@@ -699,6 +699,80 @@ def test_search(open_page: OpenPage, base_url: str) -> None:
     pg.fill("#q", "zzzz")
     expect(pg.locator("#qFoot")).to_contain_text("找不到")
     assert "找不到" in pg.inner_text("#qFoot")
+    # Tab 離開搜尋框時關閉下拉選單。
+    pg.keyboard.press("Tab")
+    expect(pg.locator("#qPanel")).to_be_hidden()
+
+
+def test_search_error_stops_retrying_and_allows_manual_retry(
+    open_page: OpenPage, base_url: str, errors: PageErrors
+) -> None:
+    """索引讀取失敗時不重試迴圈，按重試按鈕才重新讀取。"""
+    pg = open_page()
+    _go(pg, base_url)
+    # 讓 cache 過期後，只攔截下一次請求使其回 500。
+    pg.clock.set_fixed_time(NOW + timedelta(hours=1))
+    hits = {"n": 0, "fail": True}
+
+    def fail_cves(route: Route) -> None:
+        hits["n"] += 1
+        if hits["fail"]:
+            route.fulfill(status=500, body="error")
+        else:
+            route.fallback()
+
+    pg.route("**/data/cves.json", fail_cves)
+    pg.fill("#q", "sorell")
+    expect(pg.locator("#qRetry")).to_be_visible()
+    pg.wait_for_timeout(200)
+    assert hits["n"] == 1
+    errors.failed.clear()
+    hits["fail"] = False
+    pg.click("#qRetry")
+    expect(pg.locator("#qList .dd-item").first).to_be_visible()
+
+
+def test_filter_scrolls_back_to_list_top(open_page: OpenPage, base_url: str) -> None:
+    """在長清單中段切換篩選時捲回清單開頭，不留在頁尾。"""
+    pg = open_page(1440, 700)
+    patch_json(pg, "kev", _many_kev(250))
+    _go(pg, base_url + "#/kev?range=all")
+    pg.click("#moreBtn")
+    pg.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
+    pg.wait_for_function("window.scrollY > 500")
+    _click(pg, '[data-f="sort"][data-v="due"]', "#/kev?range=all&sort=due")
+    assert pg.evaluate("window.scrollY") < 300
+    assert _rows(pg) == 100
+
+
+def test_mobile_severity_filters_wrap_without_clipping(open_page: OpenPage, base_url: str) -> None:
+    """360px 寬度下，所有嚴重度篩選按鈕都在容器內可見，不被右側裁切。"""
+    pg = open_page(360, 800)
+    _go(pg, base_url + "#/cves")
+    seg = pg.locator("#filters .f-group:nth-child(3) .seg")
+    assert pg.evaluate("el => el.scrollWidth <= el.clientWidth", seg.element_handle())
+    expect(pg.locator('[data-f="sev"][data-v="none"]')).to_be_visible()
+
+
+def test_chart_pointerdown_selects_tapped_bar(open_page: OpenPage, base_url: str) -> None:
+    """觸控輕點特定長條時顯示該天提示，不跳到最後一天。"""
+    pg = open_page()
+    _go(pg, base_url)
+    _open_chart(pg)
+    bar = pg.locator('#chart .bar[data-i="5"] .hit')
+    box = bar.bounding_box()
+    assert box is not None
+    pg.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    expect(pg.locator("#chartTip")).to_contain_text("2026-11-01")
+
+
+def test_detail_sidebar_fits_in_laptop_viewport(open_page: OpenPage, base_url: str) -> None:
+    """768px 高度下右欄不超出視窗底緣，可捲動看到外部連結。"""
+    pg = open_page(1440, 768)
+    _go(pg, base_url + f"#/cve/{FOCUS}")
+    overflow_y = pg.evaluate("getComputedStyle(document.querySelector('.d-side')).overflowY")
+    max_h = pg.evaluate("parseFloat(getComputedStyle(document.querySelector('.d-side')).maxHeight)")
+    assert overflow_y == "auto" and max_h < 768
 
 
 # ===== 狀態 =====
@@ -1052,6 +1126,7 @@ def test_stack_page_saves_and_previews(open_page: OpenPage, base_url: str) -> No
     expect(pg.locator("#stackStatus")).to_have_text("還沒儲存")
     pg.click("[data-stack-save]")
     expect(pg.locator("#stackStatus")).to_have_text("已儲存")
+    expect(pg.locator(".stack-edit")).to_have_text("編輯我的技術棧")
     # 清單只存在 localStorage：不寫進網址，第一次儲存時打開「只看我的技術棧」。
     assert pg.evaluate("localStorage.getItem('starfault-stack-only')") == "1"
     assert "sorell" not in pg.url.lower()
@@ -1060,9 +1135,17 @@ def test_stack_page_saves_and_previews(open_page: OpenPage, base_url: str) -> No
     assert pg.input_value("#stackText").startswith(STACK)
     pg.click("[data-stack-clear]")
     expect(pg.locator("#stackStatus")).to_have_text("已清除")
+    expect(pg.locator(".stack-edit")).to_have_text("設定我的技術棧")
+    expect(pg.locator("#stackUndo")).to_be_visible()
     keys = ["starfault-stack", "starfault-stack-only"]
     stored = pg.evaluate("keys => keys.map(k => localStorage.getItem(k))", keys)
     assert stored == [None, None]
+    pg.click("#stackUndo")
+    expect(pg.locator("#stackStatus")).to_have_text("已復原")
+    expect(pg.locator(".stack-edit")).to_have_text("編輯我的技術棧")
+    assert pg.input_value("#stackText").startswith(STACK)
+    pg.click("[data-stack-clear]")
+    expect(pg.locator("#stackStatus")).to_have_text("已清除")
 
 
 def test_stack_picker_adds_products_from_the_site(open_page: OpenPage, base_url: str) -> None:

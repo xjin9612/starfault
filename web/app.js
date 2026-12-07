@@ -161,6 +161,7 @@ function saveStack(text, only) {
     text.trim() ? localStorage.setItem(STACK_KEY, text) : localStorage.removeItem(STACK_KEY);
     stackOnly ? localStorage.setItem(STACK_ONLY_KEY, '1') : localStorage.removeItem(STACK_ONLY_KEY);
   } catch (e) {}
+  if (currentRoute) renderStackTools(currentRoute);
 }
 function stackChipHtml(r) {
   const hits = stackRules.length ? stackHits(r) : [];
@@ -444,6 +445,20 @@ function drawChart() {
   const tip = $('#chartTip');
   wrap.innerHTML = svg;
   wrap.appendChild(tip);
+  wrap.onpointermove = e => {
+    const g = e.target.closest?.('.bar');
+    if (g) showTip(+g.dataset.i);
+  };
+  wrap.onpointerdown = e => {
+    const g = e.target.closest?.('.bar');
+    if (g) showTip(+g.dataset.i);
+  };
+  wrap.onpointerleave = () => {
+    if (document.activeElement?.id === 'chart') return;
+    tip.hidden = true;
+    chartSel = -1;
+    wrap.querySelectorAll('.bar.on').forEach(b => b.classList.remove('on'));
+  };
 }
 function showTip(i) {
   const wrap = $('#chartWrap'), tip = $('#chartTip');
@@ -459,11 +474,6 @@ function showTip(i) {
   if (left + tip.offsetWidth > wrap.clientWidth) tip.style.left = Math.max(0, bar.x - tip.offsetWidth - 12) + 'px';
   tip.style.top = '8px';
 }
-document.addEventListener('pointermove', e => {
-  const g = e.target.closest?.('#chart .bar');
-  if (g) showTip(+g.dataset.i);
-  else if (!e.target.closest?.('#chartWrap') && $('#chartTip') && !$('#chartTip').hidden && document.activeElement?.id !== 'chart') { $('#chartTip').hidden = true; chartSel = -1; $('#chartWrap')?.querySelectorAll('.bar.on').forEach(b => b.classList.remove('on')); }
-});
 document.addEventListener('keydown', e => {
   if (document.activeElement?.id !== 'chart') return;
   const n = CHART_DAYS.length;
@@ -546,6 +556,7 @@ function watchMore(more) {
 }
 
 async function viewCves(route, meta, cves) {
+  if (location.hash === route.hash && listHash(route) !== route.hash) history.replaceState(history.state, '', listHash(route));
   const desc = esc(t('cves.desc', { th: pctText(meta.thresholds.epss), cvss: meta.thresholds.cvss.toFixed(1) }));
   if (!cves.length) return headHtml({ title: t('cves.title'), desc }) + (stackOn() ? stackEmptyHtml() : emptyHtml('quiet', t('empty.zero'), t('empty.zeroText')));
   // 近 7 天依篩選的原因看對應的日期：今日頁的清單與這裡的筆數一致
@@ -561,6 +572,7 @@ async function viewCves(route, meta, cves) {
   return headHtml({ title: t('cves.title'), desc, filters: filtersHtml(route, ['reason', 'range', 'sev']), count: countHtml(route, list.length) }) + body;
 }
 async function viewKev(route, meta, cves, kev) {
+  if (location.hash === route.hash && listHash(route) !== route.hash) history.replaceState(history.state, '', listHash(route));
   const head = { title: t('kev.title'), desc: esc(t(meta.sources.kev.version ? 'kev.desc' : 'kev.descNoVersion', { n: fmt(meta.sources.kev.count), v: meta.sources.kev.version })),
     rule: `<div class="inset rule"><b>${t('kev.dueLabel')}</b><span>${esc(t('kev.dueNote'))}</span></div>` };
   if (!kev.length) return headHtml(head) + (stackOn() ? stackEmptyHtml() : emptyHtml('quiet', t('empty.zero'), t('empty.zeroText')));
@@ -687,7 +699,7 @@ async function viewStack(route, meta, cves, kev) {
       <label class="f-label" for="stackText">${t('stack.label')}</label>
       <textarea id="stackText" rows="8" spellcheck="false" autocomplete="off" placeholder="${esc(t('stack.placeholder'))}" aria-describedby="stackHelp">${esc(stackText)}</textarea>
       <p class="muted" id="stackHelp">${esc(t('stack.help'))}</p>
-      <div class="stack-actions"><button type="button" class="btn" data-stack-save>${t('stack.save')}</button><button type="button" class="btn" data-stack-clear>${t('stack.clear')}</button><span class="muted" id="stackStatus" role="status"></span></div>
+      <div class="stack-actions"><button type="button" class="btn primary" data-stack-save>${t('stack.save')}</button><button type="button" class="btn" data-stack-clear>${t('stack.clear')}</button><span class="muted" id="stackStatus" role="status"></span><button type="button" class="link-btn" id="stackUndo" data-stack-undo hidden>${t('stack.undo')}</button></div>
     </div></section>
     <section class="block clip stack-preview" aria-labelledby="stackPrevT">${blockHeadHtml('stackPrevT', t('stack.preview'), esc(t('stack.coverage')))}<div id="stackPreview">${stackPreviewHtml(stackText)}</div></section>`;
 }
@@ -766,11 +778,20 @@ document.addEventListener('keydown', e => {
   else if (e.key === 'Escape' && open) { closeStackPicks(); e.preventDefault(); }
 });
 document.addEventListener('focusin', e => { if (e.target.id === 'stackFind') openStackPicks(); });
-document.addEventListener('focusout', e => { if (e.target.id === 'stackFind') closeStackPicks(); });
+document.addEventListener('focusout', e => {
+  if (e.target.id === 'stackFind' && !e.target.closest('.stack-find')?.contains(e.relatedTarget)) closeStackPicks();
+});
+document.addEventListener('mousemove', e => {
+  const li = e.target.closest('#stackList .dd-item');
+  if (!li || li.getAttribute('aria-disabled') === 'true') return;
+  const i = [...li.parentNode.children].indexOf(li);
+  if (i !== stackActive) { stackActive = i; syncStackActive(); }
+});
 document.addEventListener('mousedown', e => {
   const li = e.target.closest('#stackList .dd-item');
-  if (li) { e.preventDefault(); addStackPick([...li.parentNode.children].indexOf(li)); }
-  else if (!e.target.closest('.stack-find')) closeStackPicks();
+  if (li) { e.preventDefault(); addStackPick([...li.parentNode.children].indexOf(li)); return; }
+  if (e.target.closest('#stackPanel')) { e.preventDefault(); return; }
+  if (!e.target.closest('.stack-find')) closeStackPicks();
 });
 function stackPreviewHtml(text) {
   const rules = parseStack(text);
@@ -779,11 +800,17 @@ function stackPreviewHtml(text) {
     `<tr><td>${esc(rule.label)}</td><td>${rule.bad ? `<span class="st-bad">${t('stack.bad')}</span>` : esc(t('stack.hits', { n: fmt(stackPool.filter(r => stackMatch(rule, r)).length) }))}</td></tr>`).join('')}</tbody></table></div>`;
 }
 let stackInputTimer = 0;
+let lastClearedStack = null;
 function updateStackEditor() {
   const text = $('#stackText').value;
   $('#stackPreview').innerHTML = stackPreviewHtml(text);
   $('#stackStatus').textContent = text === stackText ? '' : t('stack.unsaved');
+  const undo = $('#stackUndo');
+  if (undo && text !== '') undo.hidden = true;
 }
+window.addEventListener('beforeunload', e => {
+  if (currentRoute?.name === 'stack' && $('#stackText') && $('#stackText').value !== stackText) e.preventDefault();
+});
 document.addEventListener('input', e => {
   if (e.target.id === 'stackFind') { stackActive = -1; openStackPicks(); return; }
   if (e.target.id !== 'stackText') return;
@@ -797,7 +824,7 @@ document.addEventListener('input', e => {
 async function viewAbout(route, meta) {
   const stats = await getData('stats');
   const th = meta.thresholds;
-  const calibrating = TODAY <= th.calibrating_until;
+  const calibrating = !!th.calibrating_until && TODAY <= th.calibrating_until;
   const epssRows = stats.epss.map(x => `<tr class="${x.t === th.epss ? 'cur' : ''}"><td>EPSS ≥ ${esc(pctText(x.t))}${x.t === th.epss ? esc(t('cal.current')) : ''}</td><td>${x.per_day.toFixed(1)}</td></tr>`).join('');
   const cvssRows = stats.cvss.map(x => `<tr class="${x.t === th.cvss ? 'cur' : ''}"><td>CVSS ≥ ${x.t.toFixed(1)}${x.t === th.cvss ? esc(t('cal.current')) : ''}</td><td>${x.per_day.toFixed(1)}</td></tr>`).join('');
   const stale = new Set(staleSources(meta).map(s => s.key));
@@ -949,11 +976,20 @@ window.addEventListener('hashchange', e => {
 window.addEventListener('pagehide', () => { entry().scrollY = window.scrollY; saveStore(); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { entry().scrollY = window.scrollY; saveStore(); } });
 
+function scrollToListTop() {
+  const f = $('#filters');
+  if (!f) return;
+  f.style.position = 'static';
+  const y = f.getBoundingClientRect().top + window.scrollY - (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tabs-h')) || 0);
+  f.style.position = '';
+  if (window.scrollY > y) window.scrollTo(0, y);
+}
 function updateList(change, focusSel) {
   // 篩選寫進網址但不新增歷史紀錄
   const r = { ...currentRoute };
   change(r);
   delete entry().shown;
+  scrollToListTop();
   history.replaceState(history.state, '', listHash(r));
   render('update').then(() => focusSel && $(focusSel)?.focus({ preventScroll: true }));
 }
@@ -989,13 +1025,26 @@ document.addEventListener('click', e => {
     render('update').then(() => $(b.dataset.stackScope ? `[data-stack-scope="${v}"]` : '#view h2')?.focus({ preventScroll: true }));
   } else if (b.hasAttribute('data-stack-save')) {
     const had = stackRules.length > 0;
+    lastClearedStack = null;
     saveStack($('#stackText').value, had ? stackOnly : true);
     $('#stackStatus').textContent = t('stack.saved');
+    if ($('#stackUndo')) $('#stackUndo').hidden = true;
   } else if (b.hasAttribute('data-stack-clear')) {
+    const prevText = $('#stackText').value || stackText;
+    lastClearedStack = prevText.trim() ? { text: prevText, only: stackOnly } : null;
     $('#stackText').value = '';
     saveStack('', false);
     updateStackEditor();
     $('#stackStatus').textContent = t('stack.cleared');
+    if ($('#stackUndo')) $('#stackUndo').hidden = !lastClearedStack;
+  } else if (b.hasAttribute('data-stack-undo') && lastClearedStack) {
+    const prev = lastClearedStack;
+    lastClearedStack = null;
+    $('#stackText').value = prev.text;
+    saveStack(prev.text, prev.only);
+    updateStackEditor();
+    $('#stackStatus').textContent = t('stack.restored');
+    if ($('#stackUndo')) $('#stackUndo').hidden = true;
   }
 });
 
@@ -1028,6 +1077,7 @@ $('#themeBtn').addEventListener('click', () => {
  * ===================================================================== */
 const q = $('#q'), panel = $('#qPanel'), listEl = $('#qList'), foot = $('#qFoot');
 let idxState = 'idle', idxRows = null, results = [], active = -1;
+let dismissed = false;
 function loadIndex() {
   if (idxState === 'loading' || idxState === 'ready') return;
   idxState = 'loading';
@@ -1037,13 +1087,15 @@ function loadIndex() {
     for (const r of [...cves.items, ...kev.items.map(fromKev)]) if (!seen.has(r.id)) seen.set(r.id, r);
     idxRows = [...seen.values()].map(r => ({ r, id: r.id.toLowerCase(), vp: `${r.vendor} ${r.product}`.toLowerCase(), title: `${r.title} ${r.title_tr || ''}`.toLowerCase() }));
     idxState = 'ready';
-    if (q.value.trim()) updateSearch();
-  }, () => { idxState = 'error'; if (q.value.trim()) updateSearch(); });
+  }, () => { idxState = 'error'; }).then(() => {
+    if (document.activeElement === q && !dismissed && q.value.trim()) updateSearch();
+  });
 }
+const findTerm = (text, term) => new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'iu').exec(text);
 function markText(text, term) {
-  const i = text.toLowerCase().indexOf(term);
-  if (i < 0) return esc(text);
-  return esc(text.slice(0, i)) + '<mark>' + esc(text.slice(i, i + term.length)) + '</mark>' + esc(text.slice(i + term.length));
+  const m = findTerm(text, term);
+  if (!m) return esc(text);
+  return esc(text.slice(0, m.index)) + '<mark>' + esc(m[0]) + '</mark>' + esc(text.slice(m.index + m[0].length));
 }
 function openPanel() { panel.hidden = false; q.setAttribute('aria-expanded', 'true'); }
 function updateSearch() {
@@ -1052,8 +1104,10 @@ function updateSearch() {
   results = []; active = -1;
   if (idxState !== 'ready') {
     listEl.innerHTML = '';
-    foot.innerHTML = `<div class="dd-empty">${idxState === 'error' ? t('search.failed') : t('search.loading')}</div>`;
-    if (idxState === 'idle' || idxState === 'error') { idxState = 'idle'; loadIndex(); }
+    foot.innerHTML = idxState === 'error'
+      ? `<div class="dd-empty"><span>${t('search.failed')}</span><button type="button" class="btn" id="qRetry">${t('error.retry')}</button></div>`
+      : `<div class="dd-empty">${t('search.loading')}</div>`;
+    if (idxState === 'idle') loadIndex();
     openPanel(); syncActive();
     return;
   }
@@ -1087,17 +1141,25 @@ function syncActive() {
 }
 function closeSearch() { panel.hidden = true; q.setAttribute('aria-expanded', 'false'); q.removeAttribute('aria-activedescendant'); active = -1; }
 function openCve(id) { closeSearch(); q.value = ''; q.blur(); location.hash = cveHref(id); }
-q.addEventListener('focus', () => { loadIndex(); if (q.value.trim()) updateSearch(); });
-q.addEventListener('input', updateSearch);
+q.addEventListener('focus', () => { dismissed = false; loadIndex(); if (q.value.trim()) updateSearch(); });
+q.addEventListener('input', () => { dismissed = false; updateSearch(); });
 q.addEventListener('keydown', e => {
   if (e.key === 'ArrowDown' && results.length) { active = (active + 1) % results.length; syncActive(); e.preventDefault(); }
   else if (e.key === 'ArrowUp' && results.length) { active = (active - 1 + results.length) % results.length; syncActive(); e.preventDefault(); }
   else if (e.key === 'Enter' && active >= 0) { openCve(results[active].x.r.id); e.preventDefault(); }
-  else if (e.key === 'Escape') { if (!panel.hidden) closeSearch(); else { q.value = ''; q.blur(); } }
+  else if (e.key === 'Escape') { dismissed = true; if (!panel.hidden) closeSearch(); else { q.value = ''; q.blur(); } }
 });
-panel.addEventListener('mousedown', e => { const li = e.target.closest('.dd-item'); if (li) { e.preventDefault(); openCve(li.dataset.id); } });
+panel.addEventListener('mousedown', e => {
+  const li = e.target.closest('.dd-item');
+  if (li) { e.preventDefault(); openCve(li.dataset.id); return; }
+  if (e.target.closest('#qRetry')) e.preventDefault();
+});
+panel.addEventListener('click', e => {
+  if (e.target.closest('#qRetry')) { idxState = 'idle'; loadIndex(); updateSearch(); q.focus(); }
+});
 listEl.addEventListener('mousemove', e => { const li = e.target.closest('.dd-item'); if (li) { active = [...listEl.children].indexOf(li); syncActive(); } });
 document.addEventListener('mousedown', e => { if (!e.target.closest('.search')) closeSearch(); });
+$('.search').addEventListener('focusout', e => { if (!e.currentTarget.contains(e.relatedTarget)) closeSearch(); });
 document.addEventListener('keydown', e => {
   if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) && !document.activeElement.isContentEditable) { e.preventDefault(); q.focus(); }
 });
