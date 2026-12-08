@@ -271,10 +271,10 @@
         ? renderFooter({ total: matched.length, shown: results.length, raw, maxResults })
         : (!results.length
           ? `<div class="dd-empty">${esc(t('search.none', { q: raw }))}</div>`
-          : `<div class="dd-foot">${t('search.count', { n: matched.length })}${matched.length > maxResults ? t('search.first', { m: maxResults }) : ''}${t('search.hint')}</div>`);
+          : `<div class="dd-foot">${t(matched.length === 1 ? 'search.countOne' : 'search.count', { n: matched.length })}${matched.length > maxResults ? t('search.first', { m: maxResults }) : ''}${t('search.hint')}</div>`);
       openPanel();
       syncActive();
-      if (liveEl) liveEl.textContent = results.length ? t('search.live', { n: matched.length }) : t('search.liveNone');
+      if (liveEl) liveEl.textContent = results.length ? t(matched.length === 1 ? 'search.liveOne' : 'search.live', { n: matched.length }) : t('search.liveNone');
     }
 
     function notifyLoaded() {

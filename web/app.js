@@ -89,7 +89,7 @@ function dueHtml(due) {
   const n = daysFrom(TODAY, due);
   if (n < 0) return `<span class="${n < -30 ? 'past-old' : 'past'}">${esc(t('due.past', { date: due }))}</span>`;
   if (n === 0) return `<span class="due-soon">${esc(t('due.today', { date: due }))}</span>`;
-  return `<span class="${n <= 3 ? 'due-soon' : ''}">${esc(t('due.left', { date: due, n }))}</span>`;
+  return `<span class="${n <= 3 ? 'due-soon' : ''}">${esc(t(n === 1 ? 'due.leftOne' : 'due.left', { date: due, n }))}</span>`;
 }
 
 const fromKev = k => ({ id: k.id, title: k.title, title_tr: k.title_tr, vendor: k.vendor, product: k.product, products: k.products, cvss: k.cvss, epss: k.epss,
@@ -143,20 +143,20 @@ function renderStackTools(route) {
 }
 const stackEmptyHtml = () => emptyHtml('filter', t('stack.emptyTitle'), t('stack.emptyText'), `<button type="button" class="btn" data-stack-off>${t('stack.showAll')}</button>`);
 
-function rowHtml(r, focus = 'all') {
+function rowHtml(r, focus = 'all', heading = 'h2') {
   const meta = [], chip = stackChipHtml(r);
   if (r.published && focus !== 'kev') meta.push(esc(t('row.published', { date: r.published })));
   if (r.kev) { meta.push(esc(t('row.kevAdded', { date: r.kev.added }))); meta.push(dueHtml(r.kev.due)); }
   if (r.epss_cross && focus !== 'kev') meta.push(esc(t('row.epssCross', { date: r.epss_cross, th: pctText(META.thresholds.epss) })));
   return `<li><article class="row">
     <div class="r-top">${sevHtml(r.cvss)}${epssHtml(r.epss)}${r.kev || chip ? `<span class="r-flags">${flagsHtml(r)}${chip}</span>` : ''}</div>
-    <h3 class="r-title"><a href="${cveHref(r.id)}">${titleHtml(r)}</a></h3>
+    <${heading} class="r-title"><a href="${cveHref(r.id)}">${titleHtml(r)}</a></${heading}>
     <div class="r-sub"><span class="cve-id">${esc(r.id)}</span> · ${esc(r.vendor)} · ${esc(r.product)}</div>
     ${meta.length ? `<div class="r-meta">${meta.map(m => `<span>${m}</span>`).join('')}</div>` : ''}
   </article></li>`;
 }
 
-function emptyHtml(kind, title, text, action = '') {
+function emptyHtml(kind, title, text, action = '', pageTitle = false) {
   const G = ['#fed7aa', '#fb923c', '#ea580c', '#9a3412'];
   const layers = (dx, dy) => G.map((c, i) => `<path d="M${dx} ${50 + i * 8 + dy} L${dx + 58} ${48 + i * 8 + dy} L${dx + 58} ${56 + i * 8 + dy} L${dx} ${58 + i * 8 + dy} Z" fill="${c}"/>`).join('');
   const art = kind === 'error'
@@ -165,10 +165,10 @@ function emptyHtml(kind, title, text, action = '') {
       + '<polygon points="96,10 98.6,17 106,17.4 100.2,22 102.2,29.2 96,25 89.8,29.2 91.8,22 86,17.4 93.4,17" fill="#fdba74"/>';
   return `<div class="empty" role="status">
     <svg width="120" height="80" viewBox="0 0 120 80" aria-hidden="true"><rect width="120" height="80" rx="10" fill="#0f172a"/>${art}</svg>
-    <h3>${title}</h3><p>${text}</p>${action}</div>`;
+    ${pageTitle ? `<h1 tabindex="-1">${title}</h1>` : `<h2>${title}</h2>`}<p>${text}</p>${action}</div>`;
 }
-const blockHeadHtml = (hid, title, desc = '') => `<div class="block-head"><div><h3 id="${hid}">${title}</h3>${desc ? `<p>${desc}</p>` : ''}</div></div>`;
-const errorHtml = () => emptyHtml('error', t('error.title'), t('error.text'), `<button type="button" class="btn" data-retry>${t('error.retry')}</button>`);
+const blockHeadHtml = (hid, title, desc = '') => `<div class="block-head"><div><h2 id="${hid}">${title}</h2>${desc ? `<p>${desc}</p>` : ''}</div></div>`;
+const errorHtml = () => emptyHtml('error', t('error.title'), t('error.text'), `<button type="button" class="btn" data-retry>${t('error.retry')}</button>`, true);
 
 const skRows = n => `<ol class="rows" aria-hidden="true">${Array.from({ length: n }, () => `<li><div class="row sk-card">
   <span class="sk w50 h24"></span><span class="sk w70"></span><span class="sk w30"></span></div></li>`).join('')}</ol>`;
@@ -289,10 +289,10 @@ function kpisHtml(meta, c) {
 function sectionHtml(key, items, more, focus) {
   const th = { th: pctText(META.thresholds.epss), cvss: META.thresholds.cvss.toFixed(1) };
   const list = items.length
-    ? `<ol class="rows">${items.slice(0, SECTION_MAX).map(r => rowHtml(r, focus)).join('')}</ol>`
+    ? `<ol class="rows">${items.slice(0, SECTION_MAX).map(r => rowHtml(r, focus, 'h3')).join('')}</ol>`
     : `<p class="inset sec-empty">${esc(t(`sec.${key}.empty`, th))}</p>`;
   const link = items.length ? `<a class="head-link" href="${more}">${esc(t('sec.more', { n: fmt(items.length) }))}</a>` : '';
-  return `<section class="block clip sec" aria-labelledby="sec-${key}"><div class="block-head sec-head"><div><h3 id="sec-${key}">${esc(t(`sec.${key}`, th))}</h3><p>${esc(t(`sec.${key}.desc`, th))}</p></div>${link}</div>
+  return `<section class="block clip sec" aria-labelledby="sec-${key}"><div class="block-head sec-head"><div><h2 id="sec-${key}">${esc(t(`sec.${key}`, th))}</h2><p>${esc(t(`sec.${key}.desc`, th))}</p></div>${link}</div>
     ${list}</section>`;
 }
 async function viewToday(route, meta, cves, kevAll) {
@@ -302,7 +302,7 @@ async function viewToday(route, meta, cves, kevAll) {
   const crit = cves.filter(r => r.reasons.includes('critical') && r.published >= since).sort((a, b) => b.published.localeCompare(a.published) || b.cvss.score - a.cvss.score);
   const daily = await getData('daily');
   const kpis = kpisHtml(meta, countsFor(cves, kevAll, daily));
-  const head = `<div class="head head-row"><div><h2 tabindex="-1">${t('today.title')}</h2><p class="head-desc">${esc(t('today.desc'))}</p></div><time class="head-date" datetime="${TODAY}">${TODAY}</time></div>`;
+  const head = `<div class="head head-row"><div><h1 tabindex="-1">${t('today.title')}</h1><p class="head-desc">${esc(t('today.desc'))}</p></div><time class="head-date" datetime="${TODAY}">${TODAY}</time></div>`;
   if (!cves.length && !daily.days.length && !stackOn()) return staleHtml(meta) + head + kpis + emptyHtml('quiet', t('empty.zero'), t('empty.zeroText'));
   const stackBanner = stackOn() && !kev.length && !epss.length && !crit.length
     ? `<div class="stack-banner" role="status"><p>${esc(t('stack.todayEmpty'))}</p><button type="button" class="btn btn-sm" data-stack-off>${t('stack.showAll')}</button></div>`
@@ -324,7 +324,7 @@ function chartPanelHtml(days) {
   const rows = [...days].reverse().map(d => `<tr><td class="mono">${d.date}</td>${STACK.map(k => `<td>${fmt(d.sev[k])}</td>`).join('')}<td>${fmt(d.total)}</td></tr>`).join('');
   const open = chartOpen();
   return `<section class="block chart-panel${open ? '' : ' closed'}" id="chartPanel" aria-labelledby="chartT">
-    <div class="block-head"><div><h3 id="chartT">${t('chart.title')}</h3><p>${esc(t('chart.desc', { n: fmt(total), avg: fmt(Math.round(total / days.length)) }))}</p></div>
+    <div class="block-head"><div><h2 id="chartT">${t('chart.title')}</h2><p>${esc(t('chart.desc', { n: fmt(total), avg: fmt(Math.round(total / days.length)) }))}</p></div>
       <div class="chart-tools"><button type="button" class="btn" id="chartTblBtn" aria-expanded="false" aria-controls="chartTable"${open ? '' : ' hidden'}>${t('chart.table')}</button><button type="button" class="btn" id="chartBtn" aria-expanded="${open}" aria-controls="chartBody">${t(open ? 'chart.collapse' : 'chart.expand')}</button></div></div>
     <div class="block-body" id="chartBody"${open ? '' : ' hidden'}>
       <div class="chart-wrap" id="chartWrap"><div class="tip" id="chartTip" role="status" hidden></div></div>
@@ -442,12 +442,12 @@ function filtersHtml(route, keys) {
 function countHtml(route, n) {
   const conds = Object.keys(FILTERS[route.name]).filter(k => k !== 'sort' && (k === 'range' || route[k] !== filterDefault(route.name, k))).map(k => t(`f.${route.name}.${k}.${route[k]}`));
   const cond = stackOn() ? [t('stack.cond'), ...conds] : conds;
-  const text = esc(t('summary', { cond: cond.length ? cond.join(sep()) + sep() : '', n: '\u0000' })).replace('\u0000', `<b>${fmt(n)}</b>`);
+  const text = esc(t(n === 1 ? 'summaryOne' : 'summary', { cond: cond.length ? cond.join(sep()) + sep() : '', n: '\u0000' })).replace('\u0000', `<b>${fmt(n)}</b>`);
   return text + esc(sep() + t(`sort.${route.name}.${route.sort}`));
 }
 function headHtml({ title, desc = '', rule = '', filters = '', count = '' }) {
   const foot = filters || count;
-  return `<div class="head${foot ? ' has-foot' : ''}"><h2 tabindex="-1">${title}</h2>${desc ? `<p class="head-desc">${desc}</p>` : ''}${rule}</div>`
+  return `<div class="head${foot ? ' has-foot' : ''}"><h1 tabindex="-1">${title}</h1>${desc ? `<p class="head-desc">${desc}</p>` : ''}${rule}</div>`
     + (foot ? `<div class="head-foot${filters ? ' filters' : ''}"${filters ? ' id="filters"' : ''}>${filters}${count ? `<p class="head-count">${count}</p>` : ''}</div>` : '');
 }
 function moreListHtml(route, items, focus, label) {
@@ -617,7 +617,7 @@ async function viewCve(route, meta, cves, kev) {
   const base = cves.find(r => r.id === id) || (kev.find(k => k.id === id) && fromKev(kev.find(k => k.id === id)));
   let d = null;
   if (base) { try { d = await getData('cve/' + id); } catch (e) { if (!(e instanceof NotFound)) throw e; } }
-  if (!base || !d) return `<div class="d-page">` + backHtml() + emptyHtml('quiet', t('detail.notFound'), t('detail.notFoundText', { id: `<b class="mono">${esc(route.id)}</b>` }), `<a class="btn" href="#/cves">${t('detail.toCves')}</a>`) + '</div>';
+  if (!base || !d) return `<div class="d-page">` + backHtml() + emptyHtml('quiet', t('detail.notFound'), t('detail.notFoundText', { id: `<b class="mono">${esc(route.id)}</b>` }), `<a class="btn" href="#/cves">${t('detail.toCves')}</a>`, true) + '</div>';
   route.id = id;
   const r = base, k = d.kev, th = meta.thresholds.epss;
   const ext = (href, text, cls = '') => `<a${cls ? ` class="${cls}"` : ''} href="${esc(href)}" target="_blank" rel="noopener noreferrer">${text}<span class="sr">${t('newTab')}</span></a>`;
@@ -625,7 +625,7 @@ async function viewCve(route, meta, cves, kev) {
   const desc = trDesc
     ? `<p class="desc">${esc(d.desc_tr)}</p><details class="inset orig"><summary>${esc(t('detail.machine'))}</summary><p lang="en">${esc(d.desc)}</p></details>`
     : `<p class="desc" lang="en">${esc(d.desc)}</p>`;
-  const kevBox = k ? `<div class="kev-box" role="note"><h3>${ICON.warn}${esc(t('detail.kevHead', { date: k.added }))}</h3>
+  const kevBox = k ? `<div class="kev-box" role="note"><h2>${ICON.warn}${esc(t('detail.kevHead', { date: k.added }))}</h2>
       <p>${dueHtml(k.due)}${k.triage ? esc(t('detail.triage')) : ''}${k.ransomware ? esc(t('detail.ransom')) : ''}</p>
       <p class="note">${esc(t('detail.dueNote'))}</p>
       <details><summary>${t('detail.action')}</summary><p lang="en">${esc(k.action)}</p></details></div>` : '';
@@ -633,8 +633,8 @@ async function viewCve(route, meta, cves, kev) {
       <thead><tr><th scope="col">${t('detail.vendor')}</th><th scope="col">${t('detail.product')}</th><th scope="col">${t('detail.versions')}</th><th scope="col">${t('detail.fixed')}</th></tr></thead>
       <tbody>${d.affected.map((a, i) => `<tr${i >= DETAIL_ROWS_SHOWN ? ' hidden' : ''}><td>${esc(a.vendor)}</td><td>${esc(a.product)}</td><td class="mono">${esc(a.versions)}</td><td class="mono">${a.fixed ? esc(a.fixed) : `<span class="unk">${t('detail.unknown')}</span>`}</td></tr>`).join('')}</tbody></table></div>
       ${d.affected.length > DETAIL_ROWS_SHOWN ? `<div class="block-foot"><button type="button" class="link-btn" data-expand-rows="tbody tr[hidden]">${esc(t('detail.affectedMore', { n: fmt(d.affected.length) }))}</button></div>` : ''}</section>` : '';
-  const cwe = d.cwe.length ? `<section aria-labelledby="dCwe"><h3 id="dCwe">${t('detail.cwe')}</h3><ul class="cwe-list">${d.cwe.map(c => `<li>${ext(`https://cwe.mitre.org/data/definitions/${c.id.replace('CWE-', '')}.html`, esc(c.id))}<span lang="en">${esc(c.name)}</span></li>`).join('')}</ul></section>` : '';
-  const tl = `<section aria-labelledby="dTl"><h3 id="dTl">${t('detail.timeline')}</h3><ol class="timeline">${d.timeline.map(e => `<li class="${esc(e.type)}"><time datetime="${esc(e.date)}">${esc(e.date)}</time><span>${esc(t('tl.' + e.type, { th: pctText(th) }))}</span></li>`).join('')}</ol></section>`;
+  const cwe = d.cwe.length ? `<section aria-labelledby="dCwe"><h2 id="dCwe">${t('detail.cwe')}</h2><ul class="cwe-list">${d.cwe.map(c => `<li>${ext(`https://cwe.mitre.org/data/definitions/${c.id.replace('CWE-', '')}.html`, esc(c.id))}<span lang="en">${esc(c.name)}</span></li>`).join('')}</ul></section>` : '';
+  const tl = `<section aria-labelledby="dTl"><h2 id="dTl">${t('detail.timeline')}</h2><ol class="timeline">${d.timeline.map(e => `<li class="${esc(e.type)}"><time datetime="${esc(e.date)}">${esc(e.date)}</time><span>${esc(t('tl.' + e.type, { th: pctText(th) }))}</span></li>`).join('')}</ol></section>`;
   const refTags = tags => [...new Set(tags.map(tg => DICT['ref.' + tg]).filter(Boolean))].map(x => `<span class="rt">${esc(x)}</span>`).join('');
   const sortedRefs = d.references.map((x, idx) => ({ x, idx, rk: refRank(x.tags) })).sort((a, b) => a.rk - b.rk || a.idx - b.idx).map(o => o.x);
   const refs = sortedRefs.length ? `<section class="block clip" aria-labelledby="dRef">${blockHeadHtml('dRef', t('detail.refs'), esc(t('detail.refsDesc')))}<ul class="refs">${sortedRefs.map((x, i) => {
@@ -643,15 +643,15 @@ async function viewCve(route, meta, cves, kev) {
   }).join('')}</ul>${sortedRefs.length > DETAIL_ROWS_SHOWN ? `<div class="block-foot"><button type="button" class="link-btn" data-expand-rows=".refs li[hidden]">${esc(t('detail.refsMore', { n: fmt(sortedRefs.length) }))}</button></div>` : ''}</section>` : '';
   const c = d.cvss;
   const kv = (dt, dd, cls = '') => `<div${cls ? ` class="${cls}"` : ''}><dt>${dt}</dt><dd>${dd}</dd></div>`;
-  const cvssPanel = `<section class="panel" aria-labelledby="pCvss"><h3 id="pCvss">CVSS</h3>${c
+  const cvssPanel = `<section class="panel" aria-labelledby="pCvss"><h2 id="pCvss">CVSS</h2>${c
     ? `<div class="score-big"><span class="num">${c.score.toFixed(1)}</span>${sevHtml(c, false)}</div>${parseCvssChips(c.vector)}<dl class="kv">${kv(t('detail.version'), esc(c.version))}${kv(t('detail.scoredBy'), t('src.' + c.source))}<div class="vec"><dt class="vec-head"><span>${t('detail.vector')}</span><button type="button" class="link-btn" data-copy="${esc(c.vector)}">${t('detail.copyVector')}</button></dt><dd>${esc(c.vector)}</dd></div></dl>`
     : `<p class="muted">${t('detail.noCvss')}</p>`}</section>`;
   const e = r.epss;
-  const epssPanel = `<section class="panel" aria-labelledby="pEpss"><h3 id="pEpss">EPSS</h3>${e
+  const epssPanel = `<section class="panel" aria-labelledby="pEpss"><h2 id="pEpss">EPSS</h2>${e
     ? `<div class="score-big"><span class="num">${esc(pctText(e.s))}</span><span class="muted">${esc(t('detail.pct', { p: pctile(e.p) }))}</span></div>${sparkHtml(d.epss_hist, th)}<dl class="kv">${kv(t('detail.epssDate'), `<span class="mono">${esc(e.date)}</span>`)}${r.epss_cross ? kv(esc(t('detail.crossed', { th: pctText(th) })), `<span class="mono">${esc(r.epss_cross)}</span>`) : ''}</dl>`
     : `<p class="muted">${t('detail.noEpss')}</p>`}</section>`;
   const link = (href, text) => `<li>${ext(href, text + ICON.ext, 'btn')}</li>`;
-  const links = `<nav class="panel" aria-labelledby="pLinks"><h3 id="pLinks">${t('detail.links')}</h3><ul class="links">
+  const links = `<nav class="panel" aria-labelledby="pLinks"><h2 id="pLinks">${t('detail.links')}</h2><ul class="links">
       ${link(`https://www.cve.org/CVERecord?id=${encodeURIComponent(id)}`, 'CVE.org')}
       ${link(`https://nvd.nist.gov/vuln/detail/${encodeURIComponent(id)}`, 'NVD')}
       ${k ? link('https://www.cisa.gov/known-exploited-vulnerabilities-catalog', 'CISA KEV') : ''}</ul></nav>`;
@@ -660,7 +660,7 @@ async function viewCve(route, meta, cves, kev) {
     <div class="d-layout">
       <header class="d-head">
         <div class="d-id-row"><p class="cve-id">${esc(id)}</p><button type="button" class="btn btn-sm" data-copy="${esc(id)}">${UI.ICON.copy}<span>${t('detail.copyId')}</span></button></div>
-        <h2 tabindex="-1">${titleHtml(r)}</h2>
+        <h1 tabindex="-1">${titleHtml(r)}</h1>
         <p class="d-sub">${esc(r.vendor)} · ${esc(r.product)}${r.published ? sep() + esc(t('row.published', { date: r.published })) : ''}</p>
         <div class="d-badges">${sevHtml(r.cvss)}${flagsHtml(r)}${stackChipHtml(r)}</div>
         ${kevBox}
@@ -836,7 +836,7 @@ async function viewAbout(route, meta) {
       <div class="block-body"><p>${esc(t('about.scopeText', { th: pctText(th.epss), cvss: th.cvss.toFixed(1) }))}</p></div></section>
     <section class="block" aria-labelledby="crT">${blockHeadHtml('crT', t('credit.title'))}<div class="block-body"><ul class="credits">
       <li>${t('credit.cve')}</li><li>${t('credit.kev')}</li><li>${t('credit.epss')}</li></ul></div></section>
-    <details class="block clip cal" id="cal"><summary class="block-head"><div><h3>${t('cal.title')}</h3><p>${esc(t(calibrating ? 'cal.descOn' : 'cal.descOff', { from: stats.window.from, to: stats.window.to, n: fmt(stats.window.new_cves), until: th.calibrating_until }))}</p></div></summary>
+    <details class="block clip cal" id="cal"><summary class="block-head"><div><h2>${t('cal.title')}</h2><p>${esc(t(calibrating ? 'cal.descOn' : 'cal.descOff', { from: stats.window.from, to: stats.window.to, n: fmt(stats.window.new_cves), until: th.calibrating_until }))}</p></div></summary>
       <div class="tbl-wrap"><table class="tbl"><thead><tr><th scope="col">${t('cal.rule')}</th><th scope="col">${t('cal.perDay')}</th></tr></thead>
       <tbody>${epssRows}${cvssRows}<tr><td>${t('cal.kev')}</td><td>${stats.kev_per_day.toFixed(1)}</td></tr></tbody></table></div></details>`;
 }
@@ -1108,7 +1108,7 @@ searchCtrl = UI.createSearch({
   },
   renderFooter: ({ total, shown, raw, maxResults }) => (!shown
     ? `<div class="dd-empty">${esc(t('search.none', { q: raw }))}</div>`
-    : `<div class="dd-foot">${t('search.count', { n: fmt(total) })}${total > maxResults ? t('search.first', { m: maxResults }) : ''}${t('search.hint')}</div>`),
+    : `<div class="dd-foot">${t(total === 1 ? 'search.countOne' : 'search.count', { n: fmt(total) })}${total > maxResults ? t('search.first', { m: maxResults }) : ''}${t('search.hint')}</div>`),
 });
 
 UI.applyStaticText(t);

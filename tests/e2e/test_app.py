@@ -183,12 +183,12 @@ def test_back_focuses_the_link_that_was_clicked(
 
 
 def test_today_heading_comes_first(open_page: OpenPage, base_url: str) -> None:
-    """換頁後焦點在 h2，往下 Tab 依序經過數字列、圖表與清單。"""
+    """換頁後焦點在 h1，往下 Tab 依序經過數字列、圖表與清單。"""
     pg = open_page()
     _go(pg, base_url + "#/kev")
     _click(pg, '.tab[href="#/"]', "#/")
-    assert pg.evaluate("document.activeElement.tagName") == "H2"
-    assert pg.evaluate("document.querySelector('#view h2, #view h3').tagName") == "H2"
+    assert pg.evaluate("document.activeElement.tagName") == "H1"
+    assert pg.evaluate("document.querySelector('#view h1, #view h2').tagName") == "H1"
     pg.keyboard.press("Tab")
     assert pg.evaluate("!!document.activeElement.closest('.kpi')")
 
@@ -425,8 +425,8 @@ def test_detail_and_back(open_page: OpenPage, base_url: str) -> None:
     target.click()
     expect(pg).to_have_url(re.compile(re.escape(href) + "$"))
     _ready(pg)
-    assert pg.url.endswith(href) and pg.locator(".d-head h2").count() == 1
-    assert pg.evaluate("document.activeElement.tagName") == "H2"
+    assert pg.url.endswith(href) and pg.locator(".d-head h1").count() == 1
+    assert pg.evaluate("document.activeElement.tagName") == "H1"
     assert "返回關注 CVE" in pg.inner_text(".back")
     # 詳細頁標出返回的目的地分頁，但不是這一頁本身。
     expect(pg.locator(".tab.is-on")).to_have_attribute("href", "#/cves")
@@ -487,7 +487,8 @@ def test_reference_tags_show_only_known_labels(open_page: OpenPage, base_url: st
         "[...document.querySelectorAll('.refs li')].map(li =>"
         " [...li.querySelectorAll('.rt')].map(x => x.textContent))"
     )
-    assert labels == [["政府資源"], [], ["修補"]]
+    # 修補連結排最前，未知與重複標籤濾掉。
+    assert labels == [["修補"], ["政府資源"], []]
 
 
 # ===== 長清單 =====
@@ -648,7 +649,7 @@ def test_mini_bar_appears_after_the_title_scrolls_away(open_page: OpenPage, base
     pg.evaluate("window.scrollTo(0, 400)")
     expect(mini).to_be_visible()
     expect(mini.locator(".d-mini-id")).to_have_text(FOCUS)
-    expect(mini.locator(".d-mini-title")).to_have_text(pg.inner_text(".d-head h2"))
+    expect(mini.locator(".d-mini-title")).to_have_text(pg.inner_text(".d-head h1"))
     tabs = pg.locator("#subnav").bounding_box()
     bar = mini.bounding_box()
     side = pg.locator(".d-side").bounding_box()
@@ -754,6 +755,11 @@ def test_mobile_severity_filters_wrap_without_clipping(open_page: OpenPage, base
     seg = pg.locator("#filters .f-group:nth-child(3) .seg")
     assert pg.evaluate("el => el.scrollWidth <= el.clientWidth", seg.element_handle())
     expect(pg.locator('[data-f="sev"][data-v="none"]')).to_be_visible()
+    # 360px 寬度下，每個分頁按鈕背景完整包住文字與徽章，文字不超出按鈕外緣。
+    tabs_fit = pg.evaluate(
+        "[...document.querySelectorAll('#tabs .tab')].every(el => el.scrollWidth <= el.clientWidth)"
+    )
+    assert tabs_fit
 
 
 def test_chart_pointerdown_selects_tapped_bar(open_page: OpenPage, base_url: str) -> None:
@@ -965,7 +971,7 @@ def test_about(open_page: OpenPage, base_url: str) -> None:
 def test_old_rules_url_opens_today(open_page: OpenPage, base_url: str) -> None:
     pg = open_page()
     _go(pg, base_url + "#/rules")
-    expect(pg.locator("#view h2")).to_have_text("今日")
+    expect(pg.locator("#view h1")).to_have_text("今日")
 
 
 # ===== 無障礙 =====
@@ -1348,3 +1354,21 @@ def test_stack_today_empty_banner_and_preview_expand(open_page: OpenPage, base_u
     expect(pg.locator(".stack-banner")).to_be_visible()
     pg.click(".stack-banner [data-stack-off]")
     expect(pg.locator(".stack-banner")).to_have_count(0)
+
+
+@pytest.mark.parametrize("route", ["#/", "#/cves", "#/kev", f"#/cve/{FOCUS}", "#/about", "#/stack"])
+def test_every_route_has_single_h1_and_unbroken_headings(
+    open_page: OpenPage, base_url: str, route: str
+) -> None:
+    """每個頁面只有一個 h1，且可見標題不跳級。"""
+    pg = open_page()
+    _go(pg, base_url + route)
+    levels: list[int] = pg.evaluate(
+        "[...document.querySelectorAll('#view h1, #view h2, #view h3, #view h4')]"
+        ".filter(e => e.offsetParent !== null || e.classList.contains('sr'))"
+        ".map(e => Number(e.tagName[1]))"
+    )
+    assert levels.count(1) == 1
+    assert levels[0] == 1
+    for i in range(len(levels) - 1):
+        assert levels[i + 1] <= levels[i] + 1, f"{route} skipped heading level: {levels}"
