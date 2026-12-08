@@ -292,7 +292,7 @@
     ["CVE-2026-140048",6.9,"medium",null],
     ["CVE-2026-140049",8.5,"high",null],
     ["CVE-2026-141270",6.4,"medium",null],
-    ["CVE-2026-141271",null,"none",null],
+    ["CVE-2026-141271",9.8,"critical",null],
     ["CVE-2026-141353",10.0,"critical",{"0.01":"2026-12-03"}],
     ["CVE-2026-141441",5.4,"medium",null],
     ["CVE-2026-141442",6.5,"medium",null],

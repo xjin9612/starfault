@@ -419,7 +419,7 @@
     ["CVE-2026-58852",8.4,"high",null],
     ["CVE-2026-58855",4.0,"medium",null],
     ["CVE-2026-58858",8.4,"high",null],
-    ["CVE-2026-58861",null,"none",null],
+    ["CVE-2026-58861",8.4,"high",null],
     ["CVE-2026-58862",6.7,"medium",null],
     ["CVE-2026-58863",6.2,"medium",null],
     ["CVE-2026-58864",7.8,"high",null],
