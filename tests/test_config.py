@@ -14,7 +14,7 @@ def test_repo_config_loads() -> None:
     assert cfg.thresholds.epss == 0.10
     assert cfg.thresholds.cvss == 9.0
     assert cfg.thresholds.epss_window_days == 30
-    assert cfg.thresholds.calibrating_until == date(2026, 12, 4)
+    assert cfg.thresholds.calibrating_until is None
     assert cfg.translation.target == "zh-TW"
     assert cfg.translation.models == ("gemini-3.5-flash-lite", "gemini-3.5-flash")
     assert cfg.watchlist.cvss == 7.0
@@ -34,11 +34,21 @@ def test_family_urls_get_trailing_slash_or_stay_empty() -> None:
     assert cfg.family.starcore == ""
 
 
-def test_calibrating_until_is_optional() -> None:
-    text = "\n".join(
-        line for line in config_text().splitlines() if not line.startswith("calibrating_until")
-    )
-    assert parse_config(text).thresholds.calibrating_until is None
+def calibrating_config(value: str) -> str:
+    """repo 的 config.toml 在 [thresholds] 末尾加上 calibrating_until。"""
+    line = f'calibrating_until = "{value}"\n'
+    return config_text().replace("\n[translation]", f"{line}\n[translation]", 1)
+
+
+def test_calibrating_until_parses() -> None:
+    cfg = parse_config(calibrating_config("2026-12-04"))
+    assert cfg.thresholds.calibrating_until == date(2026, 12, 4)
+
+
+@pytest.mark.parametrize("value", ["12/02", "20261202", "2026-W49-3"])
+def test_calibrating_until_rejects_other_formats(value: str) -> None:
+    with pytest.raises(ConfigError, match=r"thresholds\.calibrating_until"):
+        parse_config(calibrating_config(value))
 
 
 @pytest.mark.parametrize(
@@ -48,7 +58,6 @@ def test_calibrating_until_is_optional() -> None:
         ({"thresholds__cvss": 0.0}, "thresholds.cvss"),
         ({"watchlist__cvss": 11.0}, "watchlist.cvss"),
         ({"epss_window_days": 0}, "thresholds.epss_window_days"),
-        ({"calibrating_until": "12/02"}, "thresholds.calibrating_until"),
         ({"locale": "ja"}, "site.locale"),
         ({"timezone": "Mars/Base"}, "site.timezone"),
         ({"url": "http://example.test/"}, "site.url"),
@@ -89,8 +98,6 @@ def test_range_boundaries(key: str, inside: list[object], outside: list[object])
 @pytest.mark.parametrize(
     ("key", "value"),
     [
-        ("calibrating_until", "20261202"),
-        ("calibrating_until", "2026-W49-3"),
         ("url", "https://"),
         ("url", "https:///path"),
         ("site__url", "https://example.test/?a=1"),
