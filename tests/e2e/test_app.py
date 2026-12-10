@@ -1624,6 +1624,10 @@ def test_detail_copy_cvss_chips_and_collapsed_refs(open_page: OpenPage, base_url
     # 一鍵複製 CVE 編號
     pg.locator(f'.d-head [data-copy="{FOCUS}"]').click()
     assert pg.evaluate("window.__copied") == FOCUS
+    # 一鍵複製 CVSS 向量
+    vector = pg.locator(".vec dd").inner_text()
+    pg.locator(".vec [data-copy]").click()
+    assert pg.evaluate("window.__copied") == vector
 
 
 def test_expanded_reference_link_stays_in_tab_order(open_page: OpenPage, base_url: str) -> None:
