@@ -1423,6 +1423,25 @@ def test_detail_copy_cvss_chips_and_collapsed_refs(open_page: OpenPage, base_url
     assert pg.evaluate("window.__copied") == FOCUS
 
 
+def test_expanded_reference_link_stays_in_tab_order(open_page: OpenPage, base_url: str) -> None:
+    pg = open_page()
+
+    def many_refs(d: dict[str, Any]) -> dict[str, Any]:
+        d["references"] = [{"url": f"https://example.com/ref-{i}", "tags": []} for i in range(13)]
+        return d
+
+    patch_json(pg, f"cve/{FOCUS}", many_refs)
+    _go(pg, base_url + f"#/cve/{FOCUS}")
+    pg.locator('[data-expand-rows=".refs li[hidden]"]').focus()
+    pg.keyboard.press("Enter")
+    links = pg.locator(".refs a")
+    expect(links.nth(10)).to_be_focused()
+    expect(links.nth(10)).not_to_have_attribute("tabindex", "-1")
+    links.nth(9).focus()
+    pg.keyboard.press("Tab")
+    expect(links.nth(10)).to_be_focused()
+
+
 def test_search_clear_and_multiword(open_page: OpenPage, base_url: str) -> None:
     """搜尋欄支援清除按鈕、多詞交集與原生連結開新分頁。"""
     pg = open_page()

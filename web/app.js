@@ -985,9 +985,9 @@ document.addEventListener('click', e => {
   } else if (b.dataset.expandRows) {
     const hidden = [...b.closest('.block').querySelectorAll(b.dataset.expandRows)];
     hidden.forEach(x => { x.hidden = false; });
-    const first = hidden[0];
-    const focusEl = first?.querySelector('a') || first;
-    if (focusEl) { focusEl.setAttribute('tabindex', '-1'); focusEl.focus(); }
+    const first = hidden[0], link = first?.querySelector('a');
+    if (link) link.focus();
+    else if (first) { first.setAttribute('tabindex', '-1'); first.focus(); }
     b.parentElement.remove();
   } else if (b.dataset.f) {
     updateList(r => { r[b.dataset.f] = b.dataset.v; }, `[data-f="${b.dataset.f}"][data-v="${CSS.escape(b.dataset.v)}"]`);
