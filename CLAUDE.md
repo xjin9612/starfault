@@ -7,4 +7,5 @@
 - 技術棧清單只存在 secret `STARFAULT_WATCHLIST` 與本機的 `watchlist.toml`。程式、測試、fixture、文件、commit 訊息只用虛構的產品；log、`state/`、網站不得出現清單內容與比對結果，`tests/test_privacy.py` 會檢查。
 - 使用者文件是 `README.md`（英文）與 `README.zh-TW.md`（繁體中文），改一份時同步另一份。
 - `docs/` 底下只寫繁體中文。
-- 共用的前端元件、Telegram 發送與翻譯以 starstrata 為準，改的時候兩邊一起看。
+- `web/shared/` 是三站共用的外殼，三站的內容相同，不在本站修改。
+- Telegram 發送與翻譯以 starstrata 為準，改的時候兩邊一起看。
