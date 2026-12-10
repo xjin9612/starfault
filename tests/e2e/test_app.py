@@ -491,6 +491,29 @@ def test_reference_tags_show_only_known_labels(open_page: OpenPage, base_url: st
     assert labels == [["修補"], ["政府資源"], []]
 
 
+def _gaps(pg: Page, parent: str) -> list[float]:
+    """parent 相鄰子元素之間的垂直間距。"""
+    gaps: list[float] = pg.evaluate(
+        "sel => { const kids = [...document.querySelector(sel).children]"
+        ".filter(e => e.offsetParent !== null).map(e => e.getBoundingClientRect());"
+        " return kids.slice(1).map((r, i) => Math.round(r.top - kids[i].bottom)); }",
+        parent,
+    )
+    return gaps
+
+
+def test_page_sections_are_16px_apart(open_page: OpenPage, base_url: str) -> None:
+    pg = open_page()
+    _go(pg, base_url + f"#/cve/{FOCUS}")
+    detail = _gaps(pg, ".d-body")
+    assert len(detail) >= 3 and set(detail) == {16}, detail
+    _go(pg, base_url + "#/cves")
+    # 篩選列接在頁首卡下方，不留間距。
+    assert _gaps(pg, "#view") == [0, 16]
+    _go(pg, base_url)
+    assert set(_gaps(pg, "#view")) == {16}
+
+
 # ===== 長清單 =====
 
 

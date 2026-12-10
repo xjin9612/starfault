@@ -32,10 +32,10 @@
 /* 主體間距由 #view > * + * 統一控制 */
 .wrap { padding-top: 0; }
 #view { padding-top: 16px; }
+.head, .head-foot, .block, .kpis, .list-more { margin: 0; }
 #view > * + *, .d-page > * + *, .d-body > * + * { margin-top: 16px; }
 #view > .head.has-foot + .head-foot { margin-top: 0; }
 .d-page > .d-mini { margin-top: 0; }
-.head, .head-foot, .block, .kpis, .list-more { margin: 0; }
 .tabbar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 6px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); }
 .tabs { display: flex; gap: 4px; min-width: 0; padding: 0; background: none; border: 0; border-radius: 0; overflow: visible; }
 .tab { gap: 6px; }
