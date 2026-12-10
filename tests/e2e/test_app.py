@@ -885,6 +885,19 @@ def test_chart_touch_tap_shows_the_tapped_day(open_page: OpenPage, base_url: str
     expect(pg.locator("#chart .bar.on")).to_have_count(0)
 
 
+def test_epss_trend_touch_tap_keeps_the_tip(open_page: OpenPage, base_url: str) -> None:
+    pg = open_page(390, 800)
+    _go(pg, base_url + f"#/cve/{FOCUS}")
+    pg.locator("#epssSpark").scroll_into_view_if_needed()
+    _touch_tap(pg, "#epssSpark")
+    expect(pg.locator("#epssSpark")).to_be_focused()
+    pg.evaluate(TWO_FRAMES)
+    tip = pg.locator("#epssTip")
+    expect(tip).to_be_visible()
+    _touch_tap(pg, "#view h1")
+    expect(tip).to_be_hidden()
+
+
 def test_detail_sidebar_fits_in_laptop_viewport(open_page: OpenPage, base_url: str) -> None:
     """768px 高度下右欄不超出視窗底緣，可捲動看到外部連結。"""
     pg = open_page(1440, 768)

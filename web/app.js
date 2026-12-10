@@ -596,7 +596,8 @@ function bindEpssSpark() {
   };
   svg.onpointermove = e => show(idxAt(e));
   svg.onpointerdown = e => show(idxAt(e));
-  svg.onpointerleave = hide;
+  // 觸控點按後瀏覽器緊接著送出 pointerleave；觸控的提示留到走勢圖失去焦點才收起
+  svg.onpointerleave = e => { if (e.pointerType !== 'touch') hide(); };
   svg.onblur = hide;
   svg.onkeydown = e => {
     if (e.key === 'ArrowRight') show(cur < 0 ? n - 1 : cur + 1);
