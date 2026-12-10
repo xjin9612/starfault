@@ -698,6 +698,16 @@ def test_mini_bar_is_not_used_on_narrow_screens(open_page: OpenPage, base_url: s
     expect(pg.locator(".d-mini")).to_be_hidden()
 
 
+@pytest.mark.parametrize(("width", "title"), [(390, "22px"), (1280, "28px")])
+def test_kev_box_heading_keeps_its_size_under_detail_title(
+    open_page: OpenPage, base_url: str, width: int, title: str
+) -> None:
+    pg = open_page(width, 800)
+    _go(pg, base_url + f"#/cve/{FOCUS}")
+    expect(pg.locator(".d-head > h1")).to_have_css("font-size", title)
+    expect(pg.locator(".kev-box h2")).to_have_css("font-size", "14px")
+
+
 # ===== 搜尋 =====
 
 

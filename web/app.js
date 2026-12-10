@@ -982,7 +982,7 @@ function measureSticky() {
 }
 function updateStuck() {
   const mini = $('.d-mini');
-  const head = $('.d-head h1, .d-head h2');
+  const head = $('.d-head > h1');
   // 詳細頁：桌面寬度且標題捲出視窗後才顯示固定列
   if (mini && head) mini.hidden = !(matchMedia('(min-width: 721px)').matches && head.getBoundingClientRect().bottom <= 0);
   const f = $('#filters');
