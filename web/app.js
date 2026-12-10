@@ -127,7 +127,7 @@ function saveStack(text, only) {
     text.trim() ? localStorage.setItem(STACK_KEY, text) : localStorage.removeItem(STACK_KEY);
     stackOnly ? localStorage.setItem(STACK_ONLY_KEY, '1') : localStorage.removeItem(STACK_ONLY_KEY);
   } catch (e) {}
-  if (currentRoute) renderStackTools(currentRoute);
+  if (currentRoute) { setCounts(myItems()); renderTabs(currentRoute, META); }
 }
 function stackChipHtml(r) {
   const hits = stackRules.length ? stackHits(r) : [];
@@ -248,6 +248,15 @@ function renderTabs(route, meta) {
   }).join('');
 }
 const META_COUNTS = { cves: 0, kev: 0 };
+let baseItems = { cves: [], kev: [] };
+function myItems() {
+  const { cves, kev } = baseItems;
+  return stackOn() ? { cves: cves.filter(r => stackHits(r).length), kev: kev.filter(k => stackHits(k).length) } : { cves, kev };
+}
+function setCounts(mine) {
+  META_COUNTS.cves = mine.cves.length;
+  META_COUNTS.kev = countsFor([], mine.kev, null).kev_7d;
+}
 
 function staleSources(meta) {
   const out = [];
@@ -815,6 +824,7 @@ function saveStackDraft(text) {
 let stackInputTimer = 0;
 let lastClearedStack = null;
 function updateStackEditor() {
+  clearTimeout(stackInputTimer);
   const ta = $('#stackText');
   if (!ta) return;
   const text = ta.value;
@@ -881,9 +891,9 @@ async function render(mode = 'update') {
     if (token !== renderToken) return;
     META = meta;
     setToday(meta.timezone);
-    const mine = stackOn() ? { cves: cves.items.filter(r => stackHits(r).length), kev: kev.items.filter(k => stackHits(k).length) } : { cves: cves.items, kev: kev.items };
-    META_COUNTS.cves = mine.cves.length;
-    META_COUNTS.kev = countsFor([], mine.kev, null).kev_7d;
+    baseItems = { cves: cves.items, kev: kev.items };
+    const mine = myItems();
+    setCounts(mine);
     const fn = { today: viewToday, cves: viewCves, kev: viewKev, cve: viewCve, about: viewAbout, stack: viewStack }[route.name];
     const all = route.name === 'cve' || route.name === 'stack';
     const html = await fn(route, meta, all ? cves.items : mine.cves, all ? kev.items : mine.kev);
@@ -989,6 +999,8 @@ function updateList(change, focusSel) {
   render('update').then(() => focusSel && $(focusSel)?.focus({ preventScroll: true }));
 }
 document.addEventListener('click', e => {
+  // 「只看我的技術棧」只存在 localStorage，網址沒有對應的參數；點連結時直接打開
+  if (e.target.closest('#stackViewHits')) { saveStack(stackText, true); return; }
   const b = e.target.closest('button');
   if (!b || b.disabled) return;
   if (b.dataset.copy) {
@@ -1038,7 +1050,7 @@ document.addEventListener('click', e => {
     const had = stackRules.length > 0;
     lastClearedStack = null;
     saveStack($('#stackText').value, had ? stackOnly : true);
-    saveStackDraft(stackText);
+    updateStackEditor();
     $('#stackStatus').textContent = t('stack.saved');
     if ($('#stackViewHits')) $('#stackViewHits').hidden = !stackRules.length;
     if ($('#stackUndo')) $('#stackUndo').hidden = true;
@@ -1049,8 +1061,8 @@ document.addEventListener('click', e => {
       $('#live').textContent = t('detail.copied');
     });
   } else if (b.hasAttribute('data-stack-clear')) {
-    const prevText = $('#stackText').value || stackText;
-    lastClearedStack = prevText.trim() ? { text: prevText, only: stackOnly } : null;
+    const prevText = $('#stackText').value;
+    lastClearedStack = prevText.trim() || stackText.trim() ? { text: prevText, saved: stackText, only: stackOnly } : null;
     $('#stackText').value = '';
     saveStack('', false);
     updateStackEditor();
@@ -1061,9 +1073,9 @@ document.addEventListener('click', e => {
     const prev = lastClearedStack;
     lastClearedStack = null;
     $('#stackText').value = prev.text;
-    saveStack(prev.text, prev.only);
+    saveStack(prev.saved, prev.only);
     updateStackEditor();
-    $('#stackStatus').textContent = t('stack.restored');
+    $('#stackStatus').textContent = t(prev.text === stackText ? 'stack.restored' : 'stack.restoredUnsaved');
     if ($('#stackUndo')) $('#stackUndo').hidden = true;
   }
 });

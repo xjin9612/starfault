@@ -1304,6 +1304,76 @@ def test_stack_page_saves_and_previews(open_page: OpenPage, base_url: str) -> No
     expect(pg.locator("#stackStatus")).to_have_text("已清除")
 
 
+def _saved_stack(pg: Page) -> str | None:
+    saved: str | None = pg.evaluate("localStorage.getItem('starfault-stack')")
+    return saved
+
+
+def test_stack_undo_returns_to_the_state_before_clearing(
+    open_page: OpenPage, base_url: str
+) -> None:
+    pg = open_page()
+    _go(pg, base_url + "#/stack")
+    # 從沒儲存過的輸入：復原後仍是未儲存。
+    pg.fill("#stackText", "Zeta Router")
+    pg.click("[data-stack-clear]")
+    pg.click("#stackUndo")
+    expect(pg.locator("#stackText")).to_have_value("Zeta Router")
+    expect(pg.locator("#stackStatus")).to_have_text("已復原，還沒儲存")
+    assert _saved_stack(pg) is None
+    # 已儲存的清單加上未儲存的修改：復原已儲存的清單，修改仍是未儲存。
+    _set_stack(pg, STACK, only=False)
+    pg.fill("#stackText", f"{STACK}\nZeta Router")
+    pg.click("[data-stack-clear]")
+    assert _saved_stack(pg) is None
+    pg.click("#stackUndo")
+    expect(pg.locator("#stackText")).to_have_value(f"{STACK}\nZeta Router")
+    expect(pg.locator("#stackStatus")).to_have_text("已復原，還沒儲存")
+    assert _saved_stack(pg) == STACK
+    # 沒有修改的已儲存清單：復原後是已儲存。
+    pg.fill("#stackText", STACK)
+    pg.click("[data-stack-clear]")
+    pg.click("#stackUndo")
+    expect(pg.locator("#stackStatus")).to_have_text("已復原")
+    assert _saved_stack(pg) == STACK
+
+
+def test_stack_saved_status_stays_after_the_preview_delay(
+    open_page: OpenPage, base_url: str
+) -> None:
+    pg = open_page()
+    _go(pg, base_url + "#/stack")
+    pg.evaluate(
+        "() => { const ta = document.querySelector('#stackText'); ta.value = 'Zeta Router';"
+        " ta.dispatchEvent(new Event('input', { bubbles: true }));"
+        " document.querySelector('[data-stack-save]').click(); }"
+    )
+    pg.evaluate("new Promise(r => setTimeout(r, 200))")
+    expect(pg.locator("#stackStatus")).to_have_text("已儲存")
+
+
+def test_stack_view_hits_shows_only_my_stack(open_page: OpenPage, base_url: str) -> None:
+    pg = open_page()
+    _go(pg, base_url + "#/stack")
+    _set_stack(pg, STACK, only=False)
+    pg.click("[data-stack-save]")
+    _click(pg, "#stackViewHits", "#/")
+    expect(pg.locator('[data-stack-scope="mine"]')).to_have_attribute("aria-pressed", "true")
+    assert pg.evaluate("localStorage.getItem('starfault-stack-only')") == "1"
+
+
+def test_tab_badges_follow_stack_save_and_clear(open_page: OpenPage, base_url: str) -> None:
+    pg = open_page()
+    _go(pg, base_url + "#/stack")
+    badge = pg.locator('.tab[href="#/cves"] .badge')
+    expect(badge).to_have_text(str(CVES))
+    pg.fill("#stackText", STACK)
+    pg.click("[data-stack-save]")
+    expect(badge).to_have_text(str(len(_stack_ids(pg, "cves"))))
+    pg.click("[data-stack-clear]")
+    expect(badge).to_have_text(str(CVES))
+
+
 def test_leaving_the_stack_page_right_after_typing(
     open_page: OpenPage, base_url: str, errors: PageErrors
 ) -> None:
