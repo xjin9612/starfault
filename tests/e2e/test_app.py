@@ -1158,7 +1158,22 @@ def test_about(open_page: OpenPage, base_url: str) -> None:
     assert cal.get_attribute("open") is None
     cal.locator("summary").click()
     assert pg.locator(".cal tr.cur").count() == 2
-    assert "暫定值" in pg.inner_text(".cal summary p")
+    expect(pg.locator(".cal summary p")).to_contain_text("下表是")
+    expect(pg.locator(".cal summary p")).not_to_contain_text("暫定值")
+
+
+def test_about_marks_thresholds_provisional_while_calibrating(
+    open_page: OpenPage, base_url: str
+) -> None:
+    pg = open_page()
+
+    def calibrating(meta: Any) -> Any:
+        meta["thresholds"]["calibrating_until"] = "2099-12-31"
+        return meta
+
+    patch_json(pg, "meta", calibrating)
+    _go(pg, base_url + "#/about")
+    expect(pg.locator(".cal summary p")).to_contain_text("門檻在 2099-12-31 之前是暫定值")
 
 
 def test_old_rules_url_opens_today(open_page: OpenPage, base_url: str) -> None:
