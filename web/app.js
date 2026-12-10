@@ -584,11 +584,11 @@ function bindEpssSpark() {
     const h = hist[cur];
     dot.setAttribute('cx', x(cur).toFixed(1));
     dot.setAttribute('cy', y(h.s).toFixed(1));
-    dot.hidden = false;
+    dot.removeAttribute('hidden');
     tip.textContent = `${h.d} · ${pctText(h.s)}`;
     tip.hidden = false;
   };
-  const hide = () => { cur = -1; dot.hidden = true; tip.hidden = true; };
+  const hide = () => { cur = -1; dot.setAttribute('hidden', ''); tip.hidden = true; };
   const idxAt = e => {
     const r = svg.getBoundingClientRect();
     const rel = (e.clientX - r.left) / (r.width || 1);

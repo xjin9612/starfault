@@ -898,6 +898,18 @@ def test_epss_trend_touch_tap_keeps_the_tip(open_page: OpenPage, base_url: str) 
     expect(tip).to_be_hidden()
 
 
+def test_epss_trend_marks_the_hovered_day(open_page: OpenPage, base_url: str) -> None:
+    pg = open_page()
+    _go(pg, base_url + f"#/cve/{FOCUS}")
+    dot = pg.locator("#epssDot")
+    expect(dot).to_be_hidden()
+    pg.hover("#epssSpark")
+    expect(pg.locator("#epssTip")).to_be_visible()
+    expect(dot).to_be_visible()
+    pg.mouse.move(0, 0)
+    expect(dot).to_be_hidden()
+
+
 def test_detail_sidebar_fits_in_laptop_viewport(open_page: OpenPage, base_url: str) -> None:
     """768px 高度下右欄不超出視窗底緣，可捲動看到外部連結。"""
     pg = open_page(1440, 768)
