@@ -14,6 +14,7 @@ const DETAIL_ROWS_SHOWN = 10;
 const STALE = { cve: 3, kev: 3 };
 const EPSS_STALE_DAYS = 2;
 
+// 語言由產生器依 site.locale 寫入的 <html lang> 決定
 const LOCALE = document.documentElement.lang.toLowerCase().startsWith('en') ? 'en' : 'zh-TW';
 const DICT = window.I18N[LOCALE];
 const t = (key, vars = {}) => (DICT[key] ?? key).replace(/\{(\w+)\}/g, (_, n) => (vars[n] ?? ''));
@@ -46,11 +47,14 @@ function tzParts(ms, tz) {
     .formatToParts(new Date(ms)).map(x => [x.type, x.value]));
 }
 const fmtTime = (iso, tz) => { const p = tzParts(Date.parse(iso), tz); return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}`; };
+// 來源從未成功讀取時沒有時間
 const fmtAt = (iso, tz) => iso ? fmtTime(iso, tz) : '—';
+// TODAY 依瀏覽器時鐘換算成網站時區的日期，跨過午夜後不必等網站重新產生
 let TODAY = null;
 const setToday = tz => { const p = tzParts(Date.now(), tz); TODAY = `${p.year}-${p.month}-${p.day}`; };
 const pctText = s => s == null ? '' : s < 0.001 ? '<0.1%' : (s * 100).toFixed(s >= 0.1 ? 1 : 2).replace(/\.?0+$/, '') + '%';
 const short = d => d.slice(5);
+// 百分位無條件捨去到小數一位，0.99999 才不會顯示成 100.0
 const pctile = p => (Math.floor(p * 1000) / 10).toFixed(1);
 
 const ICON = {
@@ -66,6 +70,7 @@ const ICON = {
 let META = null;
 const TR = () => !!META?.translation;
 const titleOf = r => (TR() && r.title_tr) || r.title;
+// 顯示原文（英文）時標上 lang，螢幕閱讀器才會用正確的發音
 const titleHtml = r => (TR() && r.title_tr) ? esc(r.title_tr) : `<span lang="en">${esc(r.title)}</span>`;
 
 const SEVS = ['critical', 'high', 'medium', 'low', 'none'];
@@ -93,11 +98,13 @@ function dueHtml(due) {
   return `<span class="${n <= 3 ? 'due-soon' : ''}">${esc(t(n === 1 ? 'due.leftOne' : 'due.left', { date: due, n }))}</span>`;
 }
 
+// KEV 清單的項目攤平成和 cves.json 一樣的形狀
 const fromKev = k => ({ id: k.id, title: k.title, title_tr: k.title_tr, vendor: k.vendor, product: k.product, products: k.products, cvss: k.cvss, epss: k.epss,
   kev: { added: k.added, due: k.due, ransomware: k.ransomware, triage: k.triage } });
 const lastEvent = r => [r.published, r.kev?.added, r.epss_cross].filter(Boolean).sort().pop() || '';
 
 /* ===== 我的技術棧 =====
+ * 清單與開關只存在這個瀏覽器的 localStorage，不寫進網址、不送出。
  * 比對規則同 src/starfault/watchlist.py；測試案例在 tests/fixtures/stack_match.json。 */
 const STACK_KEY = 'starfault-stack', STACK_ONLY_KEY = 'starfault-stack-only', STACK_DRAFT_KEY = 'starfault-stack-draft';
 const words = s => String(s ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim().split(' ').filter(Boolean);
@@ -159,6 +166,7 @@ function rowHtml(r, focus = 'all', heading = 'h2') {
 
 function emptyHtml(kind, title, text, action = '', pageTitle = false) {
   const G = ['#fed7aa', '#fb923c', '#ea580c', '#9a3412'];
+  // 插圖：error 是錯開的地層（斷層）；其他是平整的地層，上方一顆星
   const layers = (dx, dy) => G.map((c, i) => `<path d="M${dx} ${50 + i * 8 + dy} L${dx + 58} ${48 + i * 8 + dy} L${dx + 58} ${56 + i * 8 + dy} L${dx} ${58 + i * 8 + dy} Z" fill="${c}"/>`).join('');
   const art = kind === 'error'
     ? layers(0, 0) + layers(62, -10) + '<path d="M60 30 L57 52 L63 60 L59 80" stroke="#fef3c7" stroke-width="2" fill="none"/>'
@@ -179,6 +187,7 @@ function skeletonHtml(route) {
 }
 
 if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+// history.state 存 { id, from }；捲動位置與點過的連結存在 entryStore[id]，並寫進 sessionStorage
 const STORE_KEY = 'starfault-entries';
 let entryStore = {};
 try { entryStore = JSON.parse(sessionStorage.getItem(STORE_KEY) || '{}'); } catch (e) {}
@@ -187,6 +196,7 @@ const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2
 const entry = () => (entryStore[history.state?.id] ||= {});
 let lastScrollY = 0, currentRoute = null, prevEntryId = null;
 
+// 每個列表的篩選，依按鈕順序排列。預設值是第一個，FILTER_DEFAULTS 另外指定的除外；預設值不寫進網址
 const FILTERS = {
   cves: { reason: ['all', 'kev', 'epss', 'critical'], range: ['90', '7'], sev: ['all', ...SEVS], sort: ['new', 'epss', 'cvss'] },
   kev: { range: ['7', '30', '90', 'all'], flag: ['all', 'ransomware', 'triage'], sort: ['added', 'due'] }
@@ -234,6 +244,7 @@ function renderHeader(meta) {
   const parts = label.split('\u0000');
   $('#hdrInfo').innerHTML = `<a href="#/about"><span class="hdr-lbl">${parts[0]}</span>${timeHtml}${parts[1] ? `<span class="hdr-lbl">${parts[1]}</span>` : ''}</a>`;
 }
+// 詳細頁標出返回按鈕要回去的分頁，只加底色、不加 aria-current；直接開啟時返回今日
 function parentTab(route) {
   if (route.name !== 'cve') return null;
   const from = history.state?.from;
@@ -364,6 +375,7 @@ function toggleChartTable() {
   btn.setAttribute('aria-expanded', open);
   btn.textContent = t(open ? 'chart.tableHide' : 'chart.table');
 }
+// 刻度間距取 1、2、5 乘以 10 的次方，最多 5 條刻度
 function niceStep(max) {
   const raw = Math.max(1, max) / 4, mag = 10 ** Math.floor(Math.log10(raw));
   return [1, 2, 5, 10].map(m => m * mag).find(v => v >= raw);
@@ -393,6 +405,7 @@ function drawChart() {
       const v = d.sev[k];
       if (!v) return;
       const y0 = y(acc), y1 = y(acc + v);
+      // 只有最上面一段加 2px 圓角
       segs += `<rect class="c-${k}" x="${x}" y="${y1}" width="${bw}" height="${Math.max(0, y0 - y1)}"${si === STACK.length - 1 || STACK.slice(si + 1).every(n => !d.sev[n]) ? ' rx="2"' : ''}/>`;
       acc += v;
     });
@@ -455,11 +468,13 @@ function filtersHtml(route, keys) {
   return `<div class="f-row">${keys.map(k => segHtml(route, k)).join('')}${cond}<div class="f-right">${segHtml(route, 'sort')}</div></div>`;
 }
 function countHtml(route, n) {
+  // 時間範圍即使是預設值也寫出來，筆數才不會被當成全部
   const conds = Object.keys(FILTERS[route.name]).filter(k => k !== 'sort' && (k === 'range' || route[k] !== filterDefault(route.name, k))).map(k => t(`f.${route.name}.${k}.${route[k]}`));
   const cond = stackOn() ? [t('stack.cond'), ...conds] : conds;
   const text = esc(t(n === 1 ? 'summaryOne' : 'summary', { cond: cond.length ? cond.join(sep()) + sep() : '', n: '\u0000' })).replace('\u0000', `<b>${fmt(n)}</b>`);
   return text + esc(sep() + t(`sort.${route.name}.${route.sort}`));
 }
+// 篩選列與筆數在獨立的 #filters 區塊，和上方畫成同一張卡；桌面寬度時這一塊吸頂，不能包在標題的容器裡
 function headHtml({ title, desc = '', rule = '', filters = '', count = '' }) {
   const foot = filters || count;
   return `<div class="head${foot ? ' has-foot' : ''}"><h1 tabindex="-1">${title}</h1>${desc ? `<p class="head-desc">${desc}</p>` : ''}${rule}</div>`
@@ -477,6 +492,8 @@ const listMoreHtml = (shown, total) => shown < total
 
 let moreIO = null;
 let loadMore = null;
+// 新的列接在清單後面，不重繪已顯示的列。按鈕給鍵盤與螢幕閱讀器使用：
+// 瀏覽模式移動閱讀位置時不一定捲動頁面，自動載入不一定會觸發。
 function watchMore(more) {
   moreIO?.disconnect();
   moreIO = null;
@@ -495,8 +512,10 @@ function watchMore(more) {
   };
   if (!('IntersectionObserver' in window)) return;
   moreIO = new IntersectionObserver(records => {
+    // 焦點在按鈕上時不自動載入：重建按鈕會讓焦點掉回 body
     if (!records.some(r => r.isIntersecting) || document.activeElement?.id === 'moreBtn') return;
     if (list.children.length >= AUTO_LOAD_MAX || !loadMore()) { moreIO.disconnect(); return; }
+    // 接上後按鈕仍在範圍內時不會再觸發，重新觀察以取得新的初始判定
     moreIO.unobserve(box);
     moreIO.observe(box);
   }, { rootMargin: '0px 0px 400px 0px' });
@@ -508,6 +527,7 @@ async function viewCves(route, meta, cves) {
   const desc = esc(t('cves.desc', { th: pctText(meta.thresholds.epss), cvss: meta.thresholds.cvss.toFixed(1) }));
   if (!cves.length) return headHtml({ title: t('cves.title'), desc }) + (stackOn() ? stackEmptyHtml() : emptyHtml('quiet', t('empty.zero'), t('empty.zeroText')));
   const since = route.range === '7' ? addDays(TODAY, -(RECENT_DAYS - 1)) : '';
+  // 近 7 天依篩選的原因看對應的日期：今日頁的清單與這裡的筆數一致
   const when = r => ({ kev: r.kev?.added, epss: r.epss_cross, critical: r.published }[route.reason] ?? lastEvent(r)) || '';
   let list = cves.filter(r => (route.reason === 'all' || r.reasons.includes(route.reason)) && (route.sev === 'all' || (r.cvss?.sev || 'none') === route.sev) && when(r) >= since);
   const byNew = (a, b) => lastEvent(b).localeCompare(lastEvent(a)) || a.id.localeCompare(b.id);
@@ -526,6 +546,7 @@ async function viewKev(route, meta, cves, kev) {
   const since = route.range === 'all' ? '' : addDays(TODAY, -(+route.range - 1));
   let list = kev.filter(k => k.added >= since && (route.flag === 'all' || (route.flag === 'ransomware' ? k.ransomware : k.triage))).map(fromKev);
   if (route.sort === 'due') {
+    // 還沒到期的依期限由近到遠，過期的排在最後
     const pastLast = r => r.kev.due < TODAY ? 1 : 0;
     list.sort((a, b) => pastLast(a) - pastLast(b) || (pastLast(a) ? b.kev.due.localeCompare(a.kev.due) : a.kev.due.localeCompare(b.kev.due)) || a.id.localeCompare(b.id));
   } else list.sort((a, b) => b.kev.added.localeCompare(a.kev.added) || a.id.localeCompare(b.id));
@@ -535,6 +556,7 @@ async function viewKev(route, meta, cves, kev) {
 }
 
 /* ===== 頁面：CVE 詳細 ===== */
+// cls：頁面上的返回按鈕用 back；固定列裡的那一份用 d-mini-back，兩者行為相同
 function backHtml(cls = 'back') {
   const from = history.state?.from;
   if (from) {
@@ -651,6 +673,7 @@ async function viewCve(route, meta, cves, kev) {
       ${d.affected.length > DETAIL_ROWS_SHOWN ? `<div class="block-foot"><button type="button" class="link-btn" data-expand-rows="tbody tr[hidden]">${esc(t('detail.affectedMore', { n: fmt(d.affected.length) }))}</button></div>` : ''}</section>` : '';
   const cwe = d.cwe.length ? `<section aria-labelledby="dCwe"><h2 id="dCwe">${t('detail.cwe')}</h2><ul class="cwe-list">${d.cwe.map(c => `<li>${ext(`https://cwe.mitre.org/data/definitions/${c.id.replace('CWE-', '')}.html`, esc(c.id))}<span lang="en">${esc(c.name)}</span></li>`).join('')}</ul></section>` : '';
   const tl = `<section aria-labelledby="dTl"><h2 id="dTl">${t('detail.timeline')}</h2><ol class="timeline">${d.timeline.map(e => `<li class="${esc(e.type)}"><time datetime="${esc(e.date)}">${esc(e.date)}</time><span>${esc(t('tl.' + e.type, { th: pctText(th) }))}</span></li>`).join('')}</ol></section>`;
+  // 參考連結的標籤只顯示認得的；x_ 開頭等自訂標籤不顯示
   const refTags = tags => [...new Set(tags.map(tg => DICT['ref.' + tg]).filter(Boolean))].map(x => `<span class="rt">${esc(x)}</span>`).join('');
   const sortedRefs = d.references.map((x, idx) => ({ x, idx, rk: refRank(x.tags) })).sort((a, b) => a.rk - b.rk || a.idx - b.idx).map(o => o.x);
   const refs = sortedRefs.length ? `<section class="block clip" aria-labelledby="dRef">${blockHeadHtml('dRef', t('detail.refs'), esc(t('detail.refsDesc')))}<ul class="refs">${sortedRefs.map((x, i) => {
@@ -718,6 +741,7 @@ async function viewStack(route, meta, cves, kev) {
     <section class="block clip stack-preview" aria-labelledby="stackPrevT">${blockHeadHtml('stackPrevT', t('stack.preview'), esc(t('stack.coverage')))}<div id="stackPreview">${stackPreviewHtml(text)}</div></section>`;
 }
 let stackProducts = null;
+// 網站資料裡的 (廠商, 產品) 與各有幾筆 CVE，給挑選清單用
 function stackProductList() {
   if (stackProducts) return stackProducts;
   const m = new Map();
@@ -740,6 +764,7 @@ function openStackPicks() {
     .map(e => ({ ...e, added: have.has(e.line.toLowerCase()) }));
   const raw = $('#stackFind').value.trim();
   const rule = raw && parseStack(raw)[0];
+  // 第一列是輸入的關鍵字本身：比對名稱含這些詞的所有產品，不限廠商
   if (rule && !rule.bad) stackPicks.unshift({ line: raw, free: true, n: stackPool.filter(r => stackMatch(rule, r)).length, added: have.has(raw.toLowerCase()) });
   if (!(stackPicks[stackActive] && !stackPicks[stackActive].added)) stackActive = stackPicks.findIndex(e => !e.added);
   $('#stackList').innerHTML = stackPicks.map((e, i) => `<li class="dd-item" role="option" id="sopt${i}" aria-selected="${i === stackActive}"${e.added ? ' aria-disabled="true"' : ''}>
@@ -871,6 +896,7 @@ async function viewAbout(route, meta) {
 }
 
 let renderToken = 0;
+// mode：'new' 新頁面｜'restore' 返回｜'update' 同一頁更新｜'init' 第一次載入
 async function render(mode = 'update') {
   const token = ++renderToken;
   const route = parseRoute();
@@ -892,6 +918,7 @@ async function render(mode = 'update') {
     if (token !== renderToken) return;
     META = meta;
     setToday(meta.timezone);
+    // 範圍是我的技術棧時，今日、清單與分頁徽章只算命中的項目；詳細頁與設定頁用全部資料
     baseItems = { cves: cves.items, kev: kev.items };
     const mine = myItems();
     setCounts(mine);
@@ -914,6 +941,7 @@ async function render(mode = 'update') {
     $('#live').textContent = t('live.failed');
   }
   document.title = routeLabel(route) + t('title.suffix');
+  // 繪製完成的網址；瀏覽器測試用它等待換頁完成
   view.dataset.hash = location.hash;
   measureSticky();
   drawChart();
@@ -941,10 +969,12 @@ function afterPaint(mode, isSkeleton) {
 }
 
 function measureSticky() {
+  // 手機上分頁列不吸頂，捲動定位不必讓出它的高度
   const subH = getComputedStyle($('#subnav')).position === 'sticky' ? $('#subnav').offsetHeight : 0;
   const filters = $('#filters');
   const desktop = matchMedia('(min-width: 721px)').matches;
   const root = document.documentElement;
+  // 詳細頁的固定列是 fixed，不佔版面；捲動定位仍要讓出它的高度
   const miniH = $('.d-mini') && desktop ? parseFloat(getComputedStyle(root).getPropertyValue('--mini-h')) : 0;
   root.style.setProperty('--tabs-h', subH + 'px');
   root.style.setProperty('--sticky-h', (subH + (filters && desktop ? filters.offsetHeight : 0) + miniH + 8) + 'px');
@@ -953,6 +983,7 @@ function measureSticky() {
 function updateStuck() {
   const mini = $('.d-mini');
   const head = $('.d-head h1, .d-head h2');
+  // 詳細頁：桌面寬度且標題捲出視窗後才顯示固定列
   if (mini && head) mini.hidden = !(matchMedia('(min-width: 721px)').matches && head.getBoundingClientRect().bottom <= 0);
   const f = $('#filters');
   if (!f) return;
@@ -967,6 +998,7 @@ document.addEventListener('click', e => {
   if (!a || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
   const href = a.getAttribute('href');
   entry().focusHref = href;
+  // 同一頁可能有多個連到同一網址的連結（例如數字與「查看全部」），記下是第幾個
   entry().focusIdx = Math.max(0, [...$('#view').querySelectorAll('a[href]')].filter(x => x.getAttribute('href') === href).indexOf(a));
 }, true);
 let scrollTick = false;
@@ -974,6 +1006,7 @@ window.addEventListener('scroll', () => {
   lastScrollY = window.scrollY;
   if (!scrollTick) { scrollTick = true; requestAnimationFrame(() => { scrollTick = false; updateStuck(); }); }
 }, { passive: true });
+// 跳到主要內容：不改網址，否則 hash 路由會把 #main 當成今日頁
 document.querySelector('.skip').addEventListener('click', e => { e.preventDefault(); $('#main').focus(); });
 window.addEventListener('hashchange', e => {
   if (prevEntryId) (entryStore[prevEntryId] ||= {}).scrollY = lastScrollY;
@@ -996,6 +1029,7 @@ function updateList(change, focusSel) {
   change(r);
   delete entry().shown;
   UI.scrollToListTop();
+  // 篩選寫進網址但不新增歷史紀錄
   history.replaceState(history.state, '', listHash(r));
   render('update').then(() => focusSel && $(focusSel)?.focus({ preventScroll: true }));
 }
@@ -1081,7 +1115,8 @@ document.addEventListener('click', e => {
   }
 });
 
-/* ===== 搜尋 ===== */
+/* ===== 搜尋 =====
+ * 比對 CVE 編號、廠商、產品、標題（原文與翻譯）；範圍是 cves.json 與 kev.json，不含其他 CVE。 */
 let idxState = 'idle', idxRows = null, idxGen = 0;
 let searchCtrl = null;
 function resetIndex() {
@@ -1134,6 +1169,7 @@ searchCtrl = UI.createSearch({
       }
       if (ok) scored.push({ x, score: worst });
     }
+    // 排序：編號開頭 > 編號包含 > 廠商或產品包含 > 標題包含；同級依最新事件日
     scored.sort((a, b) => a.score - b.score || lastEvent(b.x.r).localeCompare(lastEvent(a.x.r)) || a.x.id.localeCompare(b.x.id));
     return scored;
   },
