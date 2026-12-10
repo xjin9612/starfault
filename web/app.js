@@ -811,7 +811,7 @@ function stackPreviewHtml(text) {
     const matched = stackPool.filter(r => stackMatch(rule, r));
     if (!matched.length) return `<tr><td>${esc(rule.label)}</td><td>${esc(t('stack.hits', { n: fmt(0) }))}</td></tr>`;
     const links = matched.slice(0, 12).map(r => `<li><a href="${cveHref(r.id)}" title="${esc(titleOf(r))}">${esc(r.id)}</a></li>`).join('');
-    return `<tr><td>${esc(rule.label)}</td><td><details class="stack-hits-details"><summary aria-label="${esc(t('stack.previewExpand'))}">${esc(t('stack.hits', { n: fmt(matched.length) }))}</summary><ul class="stack-hits-list">${links}${matched.length > 12 ? `<li class="muted">+${fmt(matched.length - 12)}</li>` : ''}</ul></details></td></tr>`;
+    return `<tr><td>${esc(rule.label)}</td><td><details class="stack-hits-details"><summary>${esc(t('stack.hits', { n: fmt(matched.length) }))}<span class="sr">${esc(sep() + t('stack.previewExpand'))}</span></summary><ul class="stack-hits-list">${links}${matched.length > 12 ? `<li class="muted">+${fmt(matched.length - 12)}</li>` : ''}</ul></details></td></tr>`;
   }).join('')}</tbody></table></div>`;
 }
 // 未儲存的編輯存在 sessionStorage，站內換頁後回到技術棧頁時還原；與清單一樣不送出、不寫進網址

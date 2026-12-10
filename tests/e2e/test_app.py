@@ -1624,6 +1624,11 @@ def test_stack_today_empty_banner_and_preview_expand(open_page: OpenPage, base_u
     expect(pg.locator("#stackViewHits")).to_have_attribute("href", "#/")
     details = pg.locator("#stackPreview details.stack-hits-details").first
     expect(details).to_be_visible()
+    # 可及名稱以畫面上的筆數開頭，再補上展開的說明。
+    total = len(set(_stack_ids(pg, "cves")) | set(_stack_ids(pg, "kev")))
+    expect(details.locator("summary")).to_have_accessible_name(
+        re.compile(rf"^{total} 筆\s*・查看命中清單$")
+    )
     details.locator("summary").click()
     expect(details.locator(".stack-hits-list a").first).to_be_visible()
     # 換成沒有命中的產品後，今日頁顯示無命中提示條與顯示全部按鈕
