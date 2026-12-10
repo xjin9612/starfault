@@ -98,7 +98,7 @@ const lastEvent = r => [r.published, r.kev?.added, r.epss_cross].filter(Boolean)
 
 /* ===== 我的技術棧 =====
  * 比對規則同 src/starfault/watchlist.py；測試案例在 tests/fixtures/stack_match.json。 */
-const STACK_KEY = 'starfault-stack', STACK_ONLY_KEY = 'starfault-stack-only';
+const STACK_KEY = 'starfault-stack', STACK_ONLY_KEY = 'starfault-stack-only', STACK_DRAFT_KEY = 'starfault-stack-draft';
 const words = s => String(s ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim().split(' ').filter(Boolean);
 const hasWords = (ws, term) => ws.some((_, i) => term.every((w, j) => ws[i + j] === w));
 function parseStack(text) {
@@ -689,6 +689,7 @@ async function viewStack(route, meta, cves, kev) {
   for (const r of [...cves, ...kev]) if (!seen.has(r.id)) seen.set(r.id, r);
   stackPool = [...seen.values()];
   stackProducts = null;
+  const draft = stackDraft(), text = draft ?? stackText;
   return headHtml({ title: t('stack.title'), desc: esc(t('stack.desc')) }) + `
     <section class="block" aria-labelledby="stackT">${blockHeadHtml('stackT', t('stack.editTitle'), esc(t('stack.privacy')))}
     <div class="block-body stack-form">
@@ -700,11 +701,11 @@ async function viewStack(route, meta, cves, kev) {
       </div>
       <p class="muted" id="stackPickHint">${esc(t('stack.pickHint'))}</p>
       <label class="f-label" for="stackText">${t('stack.label')}</label>
-      <textarea id="stackText" rows="8" spellcheck="false" autocomplete="off" placeholder="${esc(t('stack.placeholder'))}" aria-describedby="stackHelp">${esc(stackText)}</textarea>
+      <textarea id="stackText" rows="8" spellcheck="false" autocomplete="off" placeholder="${esc(t('stack.placeholder'))}" aria-describedby="stackHelp">${esc(text)}</textarea>
       <p class="muted" id="stackHelp">${esc(t('stack.help'))}</p>
-      <div class="stack-actions"><button type="button" class="btn primary" data-stack-save>${t('stack.save')}</button><button type="button" class="btn" data-stack-copy>${t('stack.copy')}</button><button type="button" class="btn" data-stack-clear>${t('stack.clear')}</button><span class="muted" id="stackStatus" role="status"></span><a class="link-btn" id="stackViewHits" href="#/" hidden>${t('stack.viewHits')}</a><button type="button" class="link-btn" id="stackUndo" data-stack-undo hidden>${t('stack.undo')}</button></div>
+      <div class="stack-actions"><button type="button" class="btn primary" data-stack-save>${t('stack.save')}</button><button type="button" class="btn" data-stack-copy>${t('stack.copy')}</button><button type="button" class="btn" data-stack-clear>${t('stack.clear')}</button><span class="muted" id="stackStatus" role="status">${draft == null ? '' : t('stack.unsaved')}</span><a class="link-btn" id="stackViewHits" href="#/" hidden>${t('stack.viewHits')}</a><button type="button" class="link-btn" id="stackUndo" data-stack-undo hidden>${t('stack.undo')}</button></div>
     </div></section>
-    <section class="block clip stack-preview" aria-labelledby="stackPrevT">${blockHeadHtml('stackPrevT', t('stack.preview'), esc(t('stack.coverage')))}<div id="stackPreview">${stackPreviewHtml(stackText)}</div></section>`;
+    <section class="block clip stack-preview" aria-labelledby="stackPrevT">${blockHeadHtml('stackPrevT', t('stack.preview'), esc(t('stack.coverage')))}<div id="stackPreview">${stackPreviewHtml(text)}</div></section>`;
 }
 let stackProducts = null;
 function stackProductList() {
@@ -804,12 +805,20 @@ function stackPreviewHtml(text) {
     return `<tr><td>${esc(rule.label)}</td><td><details class="stack-hits-details"><summary aria-label="${esc(t('stack.previewExpand'))}">${esc(t('stack.hits', { n: fmt(matched.length) }))}</summary><ul class="stack-hits-list">${links}${matched.length > 12 ? `<li class="muted">+${fmt(matched.length - 12)}</li>` : ''}</ul></details></td></tr>`;
   }).join('')}</tbody></table></div>`;
 }
+// 未儲存的編輯存在 sessionStorage，站內換頁後回到技術棧頁時還原；與清單一樣不送出、不寫進網址
+function stackDraft() {
+  try { const d = sessionStorage.getItem(STACK_DRAFT_KEY); return d === stackText ? null : d; } catch (e) { return null; }
+}
+function saveStackDraft(text) {
+  try { text === stackText ? sessionStorage.removeItem(STACK_DRAFT_KEY) : sessionStorage.setItem(STACK_DRAFT_KEY, text); } catch (e) {}
+}
 let stackInputTimer = 0;
 let lastClearedStack = null;
 function updateStackEditor() {
   const ta = $('#stackText');
   if (!ta) return;
   const text = ta.value;
+  saveStackDraft(text);
   $('#stackPreview').innerHTML = stackPreviewHtml(text);
   $('#stackStatus').textContent = text === stackText ? '' : t('stack.unsaved');
   const undo = $('#stackUndo');
@@ -823,6 +832,7 @@ window.addEventListener('beforeunload', e => {
 document.addEventListener('input', e => {
   if (e.target.id === 'stackFind') { stackActive = -1; openStackPicks(); return; }
   if (e.target.id !== 'stackText') return;
+  saveStackDraft(e.target.value);
   clearTimeout(stackInputTimer);
   stackInputTimer = setTimeout(updateStackEditor, 150);
 });
@@ -1028,6 +1038,7 @@ document.addEventListener('click', e => {
     const had = stackRules.length > 0;
     lastClearedStack = null;
     saveStack($('#stackText').value, had ? stackOnly : true);
+    saveStackDraft(stackText);
     $('#stackStatus').textContent = t('stack.saved');
     if ($('#stackViewHits')) $('#stackViewHits').hidden = !stackRules.length;
     if ($('#stackUndo')) $('#stackUndo').hidden = true;

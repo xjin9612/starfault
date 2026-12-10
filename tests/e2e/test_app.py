@@ -1319,6 +1319,33 @@ def test_leaving_the_stack_page_right_after_typing(
     assert errors.errors == []
 
 
+def _stack_storage(pg: Page) -> list[str | None]:
+    """localStorage 的清單與 sessionStorage 的草稿。"""
+    stored: list[str | None] = pg.evaluate(
+        "[localStorage.getItem('starfault-stack'), sessionStorage.getItem('starfault-stack-draft')]"
+    )
+    return stored
+
+
+def test_stack_keeps_unsaved_edits_across_pages(open_page: OpenPage, base_url: str) -> None:
+    pg = open_page()
+    _go(pg, base_url + "#/stack")
+    _set_stack(pg, STACK)
+    pg.fill("#stackText", f"{STACK}\nZeta Router")
+    _click(pg, '.tab[href="#/cves"]', "#/cves")
+    _click(pg, ".stack-edit", "#/stack")
+    expect(pg.locator("#stackText")).to_have_value(f"{STACK}\nZeta Router")
+    expect(pg.locator("#stackStatus")).to_have_text("還沒儲存")
+    expect(pg.locator("#stackPreview tbody tr")).to_have_count(2)
+    # 草稿只在這個分頁的 sessionStorage，儲存前不改 localStorage 的清單。
+    assert _stack_storage(pg) == [STACK, f"{STACK}\nZeta Router"]
+    pg.click("[data-stack-save]")
+    assert _stack_storage(pg) == [f"{STACK}\nZeta Router", None]
+    _click(pg, '.tab[href="#/cves"]', "#/cves")
+    _click(pg, ".stack-edit", "#/stack")
+    expect(pg.locator("#stackStatus")).to_have_text("")
+
+
 def test_stack_picker_adds_products_from_the_site(open_page: OpenPage, base_url: str) -> None:
     pg = open_page()
     _go(pg, base_url + "#/stack")
