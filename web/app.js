@@ -807,7 +807,9 @@ function stackPreviewHtml(text) {
 let stackInputTimer = 0;
 let lastClearedStack = null;
 function updateStackEditor() {
-  const text = $('#stackText').value;
+  const ta = $('#stackText');
+  if (!ta) return;
+  const text = ta.value;
   $('#stackPreview').innerHTML = stackPreviewHtml(text);
   $('#stackStatus').textContent = text === stackText ? '' : t('stack.unsaved');
   const undo = $('#stackUndo');

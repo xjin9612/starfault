@@ -1304,6 +1304,21 @@ def test_stack_page_saves_and_previews(open_page: OpenPage, base_url: str) -> No
     expect(pg.locator("#stackStatus")).to_have_text("已清除")
 
 
+def test_leaving_the_stack_page_right_after_typing(
+    open_page: OpenPage, base_url: str, errors: PageErrors
+) -> None:
+    pg = open_page()
+    _go(pg, base_url + "#/stack")
+    pg.evaluate(
+        "() => { const ta = document.querySelector('#stackText'); ta.value = 'Zeta Router';"
+        " ta.dispatchEvent(new Event('input', { bubbles: true })); location.hash = '#/cves'; }"
+    )
+    _ready(pg)
+    # 預覽在輸入後 150ms 才更新；等這個計時器跑過。
+    pg.evaluate("new Promise(r => setTimeout(r, 200))")
+    assert errors.errors == []
+
+
 def test_stack_picker_adds_products_from_the_site(open_page: OpenPage, base_url: str) -> None:
     pg = open_page()
     _go(pg, base_url + "#/stack")
