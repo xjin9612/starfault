@@ -735,6 +735,77 @@ def test_search_error_stops_retrying_and_allows_manual_retry(
     expect(pg.locator("#qList .dd-item").first).to_be_visible()
 
 
+def test_search_error_retries_when_the_box_is_focused_again(
+    open_page: OpenPage, base_url: str, errors: PageErrors
+) -> None:
+    pg = open_page()
+    _go(pg, base_url)
+    pg.clock.set_fixed_time(NOW + timedelta(hours=1))
+    failing = {"on": True}
+
+    def fail_cves(route: Route) -> None:
+        if failing["on"]:
+            route.fulfill(status=500, body="error")
+        else:
+            route.fallback()
+
+    pg.route("**/data/cves.json", fail_cves)
+    q = pg.locator("#q")
+    q.fill("sorell")
+    expect(pg.locator("#qRetry")).to_be_visible()
+    errors.failed.clear()
+    failing["on"] = False
+    q.blur()
+    q.focus()
+    expect(pg.locator("#qList .dd-item").first).to_be_visible()
+
+
+def test_data_requests_revalidate_with_the_server(open_page: OpenPage, base_url: str) -> None:
+    pg = open_page()
+    pg.add_init_script("""
+      window.__fetches = [];
+      const orig = window.fetch;
+      window.fetch = (url, init) => {
+        window.__fetches.push({ url: String(url), cache: init?.cache ?? null });
+        return orig(url, init);
+      };
+    """)
+    _go(pg, base_url + f"#/cve/{FOCUS}")
+    fetches: list[dict[str, Any]] = pg.evaluate("window.__fetches")
+    data = [f for f in fetches if "data/" in f["url"]]
+    assert data
+    assert all(f["cache"] == "no-cache" for f in data), data
+
+
+def _outline(pg: Page, selector: str) -> str:
+    style: str = pg.locator(selector).evaluate("e => getComputedStyle(e).outlineStyle")
+    return style
+
+
+def test_focus_moved_by_keyboard_shows_outline_except_page_title(
+    open_page: OpenPage, base_url: str
+) -> None:
+    pg = open_page()
+
+    def many_affected(d: dict[str, Any]) -> dict[str, Any]:
+        row = {"vendor": "Sorell", "product": STACK, "versions": "< 1.0", "fixed": "1.0"}
+        d["affected"] = [row] * 12
+        return d
+
+    patch_json(pg, f"cve/{FOCUS}", many_affected)
+    _go(pg, base_url + "#/cves")
+    pg.locator(f'#view a[href="#/cve/{FOCUS}"]').focus()
+    pg.keyboard.press("Enter")
+    _ready(pg)
+    expect(pg.locator("#view h1")).to_be_focused()
+    assert _outline(pg, "#view h1") == "none"
+    pg.locator("[data-expand-rows]").first.focus()
+    pg.keyboard.press("Enter")
+    rows = pg.locator(".d-body .tbl tbody tr")
+    expect(rows.nth(10)).to_be_focused()
+    assert _outline(pg, ".d-body .tbl tbody tr:focus") == "solid"
+
+
 def test_filter_scrolls_back_to_list_top(open_page: OpenPage, base_url: str) -> None:
     """在長清單中段切換篩選時捲回清單開頭，不留在頁尾。"""
     pg = open_page(1440, 700)
@@ -837,6 +908,18 @@ def test_error_and_retry(open_page: OpenPage, base_url: str, errors: PageErrors)
     pg.click("[data-retry]")
     _ready(pg)
     expect(pg.locator(".kpis")).to_be_visible()
+
+
+def test_error_title_uses_the_empty_state_size(
+    open_page: OpenPage, base_url: str, errors: PageErrors
+) -> None:
+    pg = open_page()
+    pg.route("**/data/*.json", lambda route: route.abort())
+    pg.goto(base_url)
+    title = pg.locator(".empty h1")
+    expect(title).to_be_visible()
+    assert title.evaluate("e => getComputedStyle(e).fontSize") == "20px"
+    errors.errors.clear()
 
 
 def test_stale_sources(open_page: OpenPage, base_url: str) -> None:

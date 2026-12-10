@@ -1,4 +1,4 @@
-/* 共用外殼工具（StrataUI）：資料快取、歷史狀態、主題切換、搜尋下拉、清單分段載入、語言色票與複製按鈕。 */
+/* 共用外殼工具（StrataUI）：跳脫與圖示、語言色票、靜態文案、資料快取、主題切換、搜尋（切分、比對、高亮、下拉）、捲回清單開頭與複製。 */
 (() => {
   'use strict';
 
@@ -67,7 +67,8 @@
     function get(name) {
       const hit = map.get(name);
       if (hit && Date.now() - hit.at < ttlMs) return hit.promise;
-      const promise = fetch(`${base}${name}.json`).then(r => {
+      // data/*.json 的網址沒有版本參數，要向伺服器確認，不能直接用 HTTP 快取裡的舊版
+      const promise = fetch(`${base}${name}.json`, { cache: 'no-cache' }).then(r => {
         if (NotFound && r.status === 404) throw new NotFound(name);
         if (!r.ok) throw new Error(`${name}: ${r.status}`);
         return r.json();
@@ -133,7 +134,6 @@
     return { apply, get: () => theme };
   }
 
-  /* 搜尋詞切分與 Unicode 安全高亮（避免 toLowerCase 改變字元長度造成切錯位置） */
   function splitTerms(raw) {
     const seen = new Set();
     const out = [];
@@ -160,6 +160,7 @@
     return new RegExp(pat, 'iu').exec(String(text || ''));
   }
 
+  /* 在原字串上用正規表示式比對；不拿 toLowerCase 後的位置切原字串，轉小寫會改變部分字元的長度 */
   function markText(text, term) {
     const src = String(text || '');
     const terms = Array.isArray(term) ? term.filter(Boolean) : (term ? [term] : []);
@@ -283,6 +284,7 @@
 
     input.addEventListener('focus', () => {
       dismissed = false;
+      if (getState() === 'error') resetIndex();
       if (getState() === 'idle') loadIndex();
       if (input.value.trim()) update();
     });
@@ -370,7 +372,7 @@
     if (window.scrollY > y) window.scrollTo(0, y);
   }
 
-  /* 剪貼簿複製（附 execCommand 降級，供程式碼區塊與詳情按鈕共用） */
+  /* 回傳是否複製成功；Clipboard API 不可用或被拒時改用 execCommand */
   async function copyText(text) {
     try {
       if (navigator.clipboard?.writeText) {
