@@ -783,6 +783,41 @@ def test_search_error_retries_when_the_box_is_focused_again(
     expect(pg.locator("#qList .dd-item").first).to_be_visible()
 
 
+def _next_day(pg: Page) -> None:
+    """瀏覽器時鐘跨過 UTC 日期後，分頁回到前景。"""
+    pg.clock.set_fixed_time(NOW + timedelta(days=1))
+    pg.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+
+
+def test_search_after_the_day_changes(open_page: OpenPage, base_url: str) -> None:
+    pg = open_page()
+    _go(pg, base_url)
+    q, title = pg.locator("#q"), pg.locator("#qList .dd-item .dd-repo").first
+    q.fill("sorell")
+    expect(title).to_have_text(CJK)
+    requests: list[str] = []
+    pg.on("request", lambda r: requests.append(r.url))
+    _next_day(pg)
+    q.fill("sorell hyper")
+    expect(title).to_have_text(CJK)
+    assert any(u.endswith("/data/cves.json") for u in requests), requests
+
+
+def test_loading_more_after_the_day_changes(open_page: OpenPage, base_url: str) -> None:
+    pg = open_page()
+
+    def many(d: dict[str, Any]) -> dict[str, Any]:
+        base = d["items"][0] | {"epss_cross": "2026-11-20"}
+        d["items"] = [base | {"id": f"CVE-2026-{80000 + i}"} for i in range(150)]
+        return d
+
+    patch_json(pg, "cves", many)
+    _go(pg, base_url + "#/cves")
+    _next_day(pg)
+    pg.click("#moreBtn")
+    expect(pg.locator("#view .rows > li")).to_have_count(150)
+
+
 def test_data_requests_revalidate_with_the_server(open_page: OpenPage, base_url: str) -> None:
     pg = open_page()
     pg.add_init_script("""

@@ -24,7 +24,8 @@ const dataCache = UI.createDataCache({
   base: DATA_BASE,
   ttlMs: 10 * 60000,
   NotFound,
-  onInvalidate: () => { META = null; },
+  // 跨日失效時保留 META 給畫面上的頁面繼續使用，下一次繪製會換成新的
+  onInvalidate: () => { resetIndex(); },
 });
 function getData(path) {
   return dataCache.get(path.split('/').map(encodeURIComponent).join('/'));
@@ -1081,18 +1082,25 @@ document.addEventListener('click', e => {
 });
 
 /* ===== 搜尋 ===== */
-let idxState = 'idle', idxRows = null;
+let idxState = 'idle', idxRows = null, idxGen = 0;
 let searchCtrl = null;
+function resetIndex() {
+  idxState = 'idle';
+  idxRows = null;
+  idxGen++;
+}
 function loadIndex() {
   if (idxState === 'loading' || idxState === 'ready') return;
   idxState = 'loading';
+  const gen = idxGen;
   loadBase().then(([meta, cves, kev]) => {
+    if (gen !== idxGen) return;
     META ||= meta;
     const seen = new Map();
     for (const r of [...cves.items, ...kev.items.map(fromKev)]) if (!seen.has(r.id)) seen.set(r.id, r);
     idxRows = [...seen.values()].map(r => ({ r, id: r.id.toLowerCase(), vp: `${r.vendor} ${r.product}`.toLowerCase(), title: `${r.title} ${r.title_tr || ''}`.toLowerCase() }));
     idxState = 'ready';
-  }, () => { idxState = 'error'; }).then(() => searchCtrl?.notifyLoaded());
+  }, () => { if (gen === idxGen) idxState = 'error'; }).then(() => searchCtrl?.notifyLoaded());
 }
 
 searchCtrl = UI.createSearch({
@@ -1105,7 +1113,7 @@ searchCtrl = UI.createSearch({
   kbdEl: $('.search .kbd'),
   loadIndex,
   getState: () => idxState,
-  resetIndex: () => { idxState = 'idle'; },
+  resetIndex,
   maxResults: MAX_RESULTS,
   openHref: href => { location.hash = href; },
   t,
