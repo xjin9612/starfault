@@ -1570,6 +1570,20 @@ def test_english_stack_has_no_chinese(open_page: OpenPage, base_url_en: str) -> 
     assert not CJK.search(pg.evaluate(UI_TEXT_JS))
 
 
+def test_header_time_link_keeps_its_label_on_phones(open_page: OpenPage, base_url: str) -> None:
+    pg = open_page(390, 800)
+    _go(pg, base_url)
+    link = pg.locator("#hdrInfo a")
+    expect(link).to_have_accessible_name(re.compile(r"^資料更新\s*2026-\s*11-25 11:20$"))
+    # 畫面上只顯示 MM-DD HH:MM。
+    expect(link).to_have_text(re.compile(r"11-25 11:20"))
+    widths: list[float] = pg.evaluate(
+        "[...document.querySelectorAll('#hdrInfo .hdr-lbl, #hdrInfo .hdr-yr')]"
+        ".map(e => e.getBoundingClientRect().width)"
+    )
+    assert widths and all(w <= 1 for w in widths), widths
+
+
 def test_footer_stacks_on_phones(open_page: OpenPage, base_url: str) -> None:
     pg = open_page(390, 800)
     _go(pg, base_url)
