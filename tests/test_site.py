@@ -238,7 +238,7 @@ def test_index_html_is_filled(site: Path) -> None:
     assert "site:repo-link" not in html
     assert (site / "icon.svg").is_file() and (site / "social-preview.png").is_file()
     # 真正的 index.html 引用的 css、js 都帶上內容 hash
-    for name in ("style.css", "i18n.js", "app.js"):
+    for name in ("shared/base.css", "shared/shell.js", "style.css", "i18n.js", "app.js"):
         assert f'"{name}?v=' in html
 
 
