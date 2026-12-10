@@ -64,7 +64,7 @@ config.toml               門檻、翻譯、技術棧門檻、站台設定
 watchlist.example.toml    技術棧清單的格式範例（虛構內容）
 src/starfault/            抓取、解析、狀態、網站資料產生、通知
 state/                    狀態檔，由 workflow commit
-web/                      前端：index.html、style.css、i18n.js、app.js；family/ 是頁尾的家族 icon
+web/                      前端：index.html、style.css、i18n.js、app.js；shared/ 是三站共用的外殼，family/ 是頁尾的家族 icon
 assets/                   icon、社群分享圖、bot 頭像
 scripts/                  開發用腳本
 docs/                     開發說明、設計規則（DESIGN.md）、頁面規格（pages.md）、README 截圖
@@ -278,7 +278,8 @@ note = "前端代理"                  # 選填：顯示在推播
 - `cve/<CVE>.json` 為 `cves.json` 與 `kev.json` 的每一筆產生。KEV 項目沒有完整紀錄時，描述、廠商、產品、CWE 取自 KEV，參考連結取 `notes` 裡的網址。
 - `epss/` 只保存已在關注清單或 KEV 的 CVE。時間軸的「第一次有 EPSS」只在 CVE 因 Critical 或 KEV 開始保存的日子不早於保存的第一天、且早於走勢第一天時列出；因 EPSS 跨過才加入的 CVE 不知道更早的分數，不列出。
 - `index.html` 的填入位置：`<html lang>`、`<!-- site:meta -->`，以及頁尾三段 `<!-- site:repo-link -->`、`<!-- site:starstrata-link -->`、`<!-- site:starcore-link -->`（各到對應的 `<!-- /site:… -->`）。repo 依序取 `GITHUB_REPOSITORY` 與 git 的 `origin` remote；取不到 repo、或 `starstrata.url`、`starcore.url` 是空字串時，移除對應那段。
-- 同目錄的 `.css`、`.js` 網址加上 `?v=` 與檔案內容 SHA-256 的前 10 碼。檔案一改網址就變，瀏覽器不會沿用 GitHub Pages 快取的舊檔。
+- `index.html` 引用的本地 `.css`、`.js`（含 `shared/` 子目錄）網址加上 `?v=` 與檔案內容 SHA-256 的前 10 碼。檔案一改網址就變，瀏覽器不會沿用 GitHub Pages 快取的舊檔。
+- `data/*.json` 的網址沒有版本參數，前端讀取時帶 `cache: 'no-cache'`，每次向伺服器確認是否更新。
 
 ### 門檻校準
 
@@ -293,15 +294,17 @@ note = "前端代理"                  # 選填：顯示在推播
 
 與 starstrata 同一套做法：純 HTML/CSS/JS，不經過建置，不載入外部字型或 CDN。視覺與元件沿用 starstrata 家族的設計，`web/` 是唯一的實作。設計規則見 [DESIGN.md](DESIGN.md)，頁面規格與驗收清單見 [pages.md](pages.md)。
 
+- `web/shared/` 是三站共用的外殼：`base.css` 是基礎樣式與共用元件，`shell.js` 是資料快取、主題、搜尋下拉等工具。三站的內容相同，不在本站修改。
 - 介面文字只寫在 `i18n.js`，兩種語言的 key 與變數必須相同。`tests/test_web_files.py` 檢查 key 一致、程式用到的 key 都存在、英文沒有中文。
 - 介面語言取自 `site_page` 寫入的 `<html lang>`。
 - 插入 HTML 的資料一律先經過 `esc()` 跳脫。
 - 「今天」依 `meta.timezone` 換算瀏覽器的現在時間。
 - 停更判定：CVE 或 KEV 超過 3 小時沒有成功更新，或 `ok` 為 `false`；EPSS 的資料日期比今天早超過 2 天。從未成功讀取的來源，提醒寫「還沒有讀取成功」，「關於資料」頁的最後更新顯示 `—`。
-- 搜尋範圍是 `cves.json` 與 `kev.json`。
-- 參考連結的標籤有對應文字時顯示文字，否則顯示原始標籤。
+- 搜尋範圍是 `cves.json` 與 `kev.json`；比對與排序規則見 [pages.md](pages.md)「搜尋」。
+- 我的技術棧未儲存的編輯存在 sessionStorage（`starfault-stack-draft`），與清單一樣不送出、不寫進網址。
+- 參考連結的標籤只顯示 `i18n.js` 有對應文字的，其他標籤不顯示。
 - 繪製完成後，`#view` 的 `data-hash` 寫入目前網址；瀏覽器測試用它等待換頁完成。
-- `web/family/` 的 icon 複製自其他 repo，對方換 icon 時要重新複製：`starstrata.svg`、`starcore.svg` 來自各 repo 的 `assets/icon.svg`，`observatory.svg` 來自 starbedrock 的 `telegram/group-photo.svg`。
+- `web/family/` 的 icon 是複本，來源換 icon 時要重新複製：`starstrata.svg`、`starcore.svg` 來自各 repo 的 `assets/icon.svg`；`observatory.svg` 是地層觀測站的群組頭像。
 - `pctText` 與 `cveHref` 和 `view.pct_text`、`notify.detail_url` 一致，`tests/test_web_files.py` 檢查兩邊；改其中一邊時一起改。
 
 ## Telegram

@@ -16,7 +16,7 @@ starfault 是每日 CVE 儀表板：追蹤已遭利用（CISA KEV）、EPSS 升�
 - **KEV 新增即時推播**：每小時檢查 CISA KEV，新增的 CVE 一則一則推播，附期限、是否需鑑識。
 - **每日摘要**：EPSS 首次跨過門檻的新 CVE、CVSS ≥ 9 但還沒有 EPSS 的新 CVE。
 - **技術棧特別關注**：私人清單裡的產品出現新漏洞時，列在每日摘要最上面。清單只存在 GitHub secret，不出現在網站、log 或 repo。
-- **網站上的「我的技術棧」**：每個訪客可以在網站上列出自己用的產品，命中的 CVE 會標出來；分頁列右側從「全部」切到「我的技術棧」後，今日、關注 CVE、KEV 只顯示命中的項目。清單只存在該瀏覽器的 localStorage，和 Telegram 用的 secret 無關。
+- **網站上的「我的技術棧」**：每個訪客可以在網站上列出自己用的產品，命中的 CVE 會標出來；分頁列右側從「全部」切到「我的技術棧」後，今日、關注 CVE、KEV 只顯示命中的項目。清單與未儲存的編輯只存在該瀏覽器（localStorage 與 sessionStorage），不會送出，和 Telegram 用的 secret 無關。
 - **網站**：今日頁、關注 CVE、KEV 目錄、CVE 詳細頁、「關於資料」頁（資料來源與門檻校準）。介面可選繁體中文或英文，CVE 標題與描述可翻成 `translation.target` 設定的語言。
 - 全部在 GitHub Actions 上執行，狀態存成 repo 裡的 JSON，不需要伺服器或資料庫。
 
