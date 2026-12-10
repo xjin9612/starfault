@@ -391,7 +391,7 @@
     ["CVE-2026-144133",5.3,"medium",null],
     ["CVE-2026-144134",5.3,"medium",null],
     ["CVE-2026-144700",8.3,"high",null],
-    ["CVE-2026-144738",null,"none",null],
+    ["CVE-2026-144738",6.5,"medium",null],
     ["CVE-2026-144739",null,"none",null],
     ["CVE-2026-144940",9.4,"critical",null],
     ["CVE-2026-145373",8.7,"high",null],
