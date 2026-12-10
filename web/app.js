@@ -397,8 +397,9 @@ function drawChart() {
   wrap.appendChild(tip);
   wrap.onpointermove = e => { const b = e.target.closest?.('.bar'); if (b) showTip(+b.dataset.i); };
   wrap.onpointerdown = e => { const b = e.target.closest?.('.bar'); if (b) showTip(+b.dataset.i); };
-  wrap.onpointerleave = () => {
-    if (document.activeElement?.id === 'chart') return;
+  // 觸控點按後瀏覽器緊接著送出 pointerleave；觸控的提示留到圖表失去焦點才收起
+  wrap.onpointerleave = e => {
+    if (e.pointerType === 'touch' || document.activeElement?.id === 'chart') return;
     tip.hidden = true;
     chartSel = -1;
     wrap.querySelectorAll('.bar.on').forEach(b => b.classList.remove('on'));
@@ -427,7 +428,11 @@ document.addEventListener('keydown', e => {
   else if (e.key === 'Escape') { $('#chartTip').hidden = true; }
 });
 document.addEventListener('focusin', e => { if (e.target.id === 'chart') showTip(chartSel < 0 ? CHART_DAYS.length - 1 : chartSel); });
-document.addEventListener('focusout', e => { if (e.target.id === 'chart') { $('#chartTip').hidden = true; } });
+document.addEventListener('focusout', e => {
+  if (e.target.id !== 'chart') return;
+  $('#chartTip').hidden = true;
+  e.target.querySelectorAll('.bar.on').forEach(b => b.classList.remove('on'));
+});
 
 function segHtml(route, key) {
   const vals = FILTERS[route.name][key];

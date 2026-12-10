@@ -856,16 +856,33 @@ def test_mobile_severity_filters_wrap_without_clipping(open_page: OpenPage, base
     assert tabs_fit
 
 
-def test_chart_pointerdown_selects_tapped_bar(open_page: OpenPage, base_url: str) -> None:
-    """觸控輕點特定長條時顯示該天提示，不跳到最後一天。"""
+def _touch_tap(pg: Page, selector: str) -> None:
+    """以觸控事件點按元素中心；瀏覽器會依序送出 pointer、相容的 mouse 事件與 focus。"""
+    box = pg.locator(selector).bounding_box()
+    assert box is not None
+    point = {"x": box["x"] + box["width"] / 2, "y": box["y"] + box["height"] / 2}
+    cdp = pg.context.new_cdp_session(pg)
+    cdp.send("Emulation.setTouchEmulationEnabled", {"enabled": True, "maxTouchPoints": 1})
+    cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [point]})
+    cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+
+
+TWO_FRAMES = "new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))"
+
+
+def test_chart_touch_tap_shows_the_tapped_day(open_page: OpenPage, base_url: str) -> None:
     pg = open_page()
     _go(pg, base_url)
     _open_chart(pg)
-    bar = pg.locator('#chart .bar[data-i="5"] .hit')
-    box = bar.bounding_box()
-    assert box is not None
-    pg.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-    expect(pg.locator("#chartTip")).to_contain_text("2026-11-01")
+    _touch_tap(pg, '#chart .bar[data-i="5"] .hit')
+    expect(pg.locator("#chart")).to_be_focused()
+    pg.evaluate(TWO_FRAMES)
+    tip = pg.locator("#chartTip")
+    expect(tip).to_be_visible()
+    expect(tip).to_contain_text("2026-11-01")
+    _touch_tap(pg, "#view h1")
+    expect(tip).to_be_hidden()
+    expect(pg.locator("#chart .bar.on")).to_have_count(0)
 
 
 def test_detail_sidebar_fits_in_laptop_viewport(open_page: OpenPage, base_url: str) -> None:
