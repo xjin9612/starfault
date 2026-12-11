@@ -1,8 +1,5 @@
 {
-  "baseline": [
-    "CVE-2026-146696",
-    "CVE-2026-146835"
-  ],
+  "baseline": [],
   "date": "2026-12-08",
   "new": [
     ["CVE-2025-14818",null,"none",null],
@@ -159,7 +156,7 @@
     ["CVE-2026-120176",6.6,"medium",null],
     ["CVE-2026-120177",6.4,"medium",null],
     ["CVE-2026-120179",7.5,"high",null],
-    ["CVE-2026-120973",3.2,"low",null],
+    ["CVE-2026-120973",5.7,"medium",null],
     ["CVE-2026-121004",7.3,"high",null],
     ["CVE-2026-121005",7.3,"high",null],
     ["CVE-2026-121788",8.2,"high",null],
