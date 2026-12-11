@@ -41,7 +41,7 @@ jobs:
           ref: ${{ github.ref_name }}
       # uv 的 checksum 內建在固定 SHA 的 setup-uv 裡，require-checksums 讓不在內建清單的版本直接失敗。
       # Dependabot 不會更新 version。快取的 key 與 CI 相同但不含 dev 群組，所以關閉。
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.13.9"
           python-version: "3.14"
