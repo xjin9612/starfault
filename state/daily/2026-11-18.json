@@ -933,7 +933,7 @@
     ["CVE-2026-130674",9.3,"critical",null],
     ["CVE-2026-130675",9.3,"critical",null],
     ["CVE-2026-130676",5.1,"medium",null],
-    ["CVE-2026-130677",8.7,"high",null],
+    ["CVE-2026-130677",2.3,"low",null],
     ["CVE-2026-130678",9.4,"critical",null],
     ["CVE-2026-130679",9.4,"critical",null],
     ["CVE-2026-130680",9.4,"critical",null],
