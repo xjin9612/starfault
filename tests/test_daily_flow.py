@@ -12,7 +12,10 @@ from typing import Any
 
 import pytest
 
-from starfault.state import State
+from starfault.notify import _critical_pending
+from starfault.records import parse_record
+from starfault.state import State, Watch
+from starfault.view import Entry, Epss
 from tests.builders import FIXTURES, SITE_URL, config_text, cve, epss_csv
 from tests.conftest import Run
 from tests.fakes import FakeSources
@@ -178,7 +181,7 @@ def test_digest_sections(run: Run, fake: FakeSources, telegram: None) -> None:
         "<b>EPSS 跨過 10%（1）</b>",
         link("CVE-2026-91002") + "  Nimbra agent authentication bypass  25%",
         "",
-        "<b>CVSS ≥ 9.0 且還沒有 EPSS（3）</b>",
+        "<b>CVSS ≥ 9.0（3）</b>",
         link("CVE-2026-91001") + "  Pellmar CivicForms hard-coded credentials  9.8",
         link("CVE-2026-91007") + "  Management plugin path traversal  9.1",
         link("CVE-2026-91006") + "  Acme cache flaw  9.0",
@@ -197,7 +200,7 @@ def test_subscribe_digest_lists_only_your_stack(
     lines = fake.sent[0].text.splitlines()
     assert lines[2] == "<b>你的技術棧（3）</b>"
     # 公開規則只列筆數；EPSS 跨過門檻的 Nimbra 沒有命中，不列出。
-    assert lines[-1] == "公開規則：KEV 新增 0、EPSS 跨過 10% 1、CVSS ≥ 9.0 且還沒有 EPSS 3"
+    assert lines[-1] == "公開規則：KEV 新增 0、EPSS 跨過 10% 1、Critical（CVSS ≥ 9.0）3"
     assert "Nimbra" not in fake.sent[0].text and "Pellmar" not in fake.sent[0].text
     assert fake.sent[0].silent is False
     # 公開規則的項目照樣標記，和全發模式一樣不會再出現。
@@ -234,7 +237,7 @@ def test_subscribe_digest_without_hits_is_one_silent_line(
     assert fake.sent[0].text.splitlines() == [
         "<b>starfault 每日摘要 2026-11-26</b>",
         "",
-        "公開規則：KEV 新增 0、EPSS 跨過 10% 1、CVSS ≥ 9.0 且還沒有 EPSS 3",
+        "公開規則：KEV 新增 0、EPSS 跨過 10% 1、Critical（CVSS ≥ 9.0）3",
     ]
     assert fake.sent[0].silent is True
 
@@ -351,6 +354,26 @@ def test_critical_rule_stops_once_epss_exists(run: Run, fake: FakeSources, teleg
     assert "CVE-2026-91001" not in fake.sent[0].text
 
 
+@pytest.mark.parametrize(
+    ("cross_day", "notified", "sent"),
+    [
+        (None, {}, False),
+        (date(2026, 11, 25), {}, False),
+        (date(2026, 11, 26), {}, True),
+        (date(2026, 11, 26), {"epss": "2026-11-26T22:00:00Z"}, False),
+        (date(2026, 11, 26), {"critical": "2026-11-26T22:00:00Z"}, False),
+    ],
+)
+def test_late_critical_ignores_epss(
+    cross_day: date | None, notified: dict[str, str], sent: bool
+) -> None:
+    """發布 7 天以上才達到門檻的不看 EPSS；未滿 7 天的照舊。"""
+    pub = date(2026, 11, 19)
+    w = Watch(parse_record(cve("CVE-2026-91001", score=9.8)), cvss_cross=cross_day)
+    e = Entry(w.id, w.record, None, w, pub, Epss(0.002, 0.1, date(2026, 11, 26)))
+    assert _critical_pending(e, notified) is sent
+
+
 def test_failed_send_writes_nothing(
     run: Run, fake: FakeSources, workdir: Path, telegram: None
 ) -> None:
@@ -405,7 +428,7 @@ def test_thresholds_in_digest_follow_config(
     _daily(run)
     text = fake.sent[0].text
     assert "<b>EPSS 跨過 20%（1）</b>" in text
-    assert "<b>CVSS ≥ 9.5 且還沒有 EPSS（1）</b>" in text
+    assert "<b>CVSS ≥ 9.5（1）</b>" in text
 
 
 def test_empty_digest_is_not_sent_but_progress_moves(

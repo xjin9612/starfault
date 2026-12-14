@@ -124,6 +124,7 @@ def test_cves_items(site: Path) -> None:
         "cvss",
         "epss",
         "epss_cross",
+        "cvss_cross",
         "kev",
         "reasons",
     }

@@ -14,7 +14,7 @@
 starfault is a daily CVE dashboard. It tracks exploited vulnerabilities (CISA KEV), rising EPSS scores and critical CVEs, and the Telegram bot "the Geologist" sends the alerts. It belongs to the same family as starstrata and starcore and shares their layout, components and bot.
 
 - **New KEV entries, right away**: CISA KEV is checked hourly. Each new CVE gets its own alert with the due date and whether forensic triage is required.
-- **Daily digest**: new CVEs whose EPSS first crosses the threshold, and new CVEs with CVSS ≥ 9 that have no EPSS yet.
+- **Daily digest**: new CVEs whose EPSS first crosses the threshold, new CVEs with CVSS ≥ 9 that have no EPSS yet, and CVEs that reach CVSS ≥ 9 seven or more days after publication.
 - **Your stack**: when a product on your private list gets a new vulnerability, it goes to the top of the daily digest. The list lives only in a GitHub secret; it never appears on the site, in logs or in the repo.
 - **My stack on the site**: each visitor can list the products they use on the site. Matching CVEs are marked, and switching the tab bar from "All" to "My stack" hides the rest on Today, Watched CVEs and KEV. The list and any unsaved edits stay in that browser (localStorage and sessionStorage), are never sent anywhere, and are separate from the secret used for Telegram.
 - **Website**: Today, watched CVEs, the KEV catalog, CVE detail pages, and an About the data page with data sources and threshold calibration. The interface is in Traditional Chinese or English, and CVE titles and descriptions can be translated into the language set in `translation.target`.
@@ -123,7 +123,7 @@ note = "front proxy"                   # optional: shown in alerts
 - The list never appears on the site, in state files, in Actions logs or in commits: logs do not print product names, matching CVEs or match counts. CVEs that match only your stack are not added to the site; their alerts link to CVE.org and NVD.
 - **Subscribe mode** (`watchlist.subscribe = true`, on in this repository's `config.toml`): Telegram only sends what matches your list.
   - KEV alerts go out only for CVEs that match.
-  - The daily digest lists "Your stack", then EPSS crossings that match, then one line that counts the alert rules, for example "Alert rules: 2 added to KEV, 1 crossed EPSS 10%, 23 with CVSS ≥ 9.0 and no EPSS yet". Use the site for the rest.
+  - The daily digest lists "Your stack", then EPSS crossings that match, then one line that counts the alert rules, for example "Alert rules: 2 added to KEV, 1 crossed EPSS 10%, 23 critical (CVSS ≥ 9.0)". Use the site for the rest.
   - When a message for subscribe mode fails to send, it is not retried and the run still succeeds, so public outputs never show whether something matched.
   - Without a list, or with `subscribe = false`, every alert rule is sent as described above.
 - If a daily digest contains only the "Your stack" section and Telegram fails, later runs do not resend it, and the run still succeeds. A failed run or a resend would show in public that something matched.

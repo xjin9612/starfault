@@ -14,7 +14,7 @@
 starfault 是每日 CVE 儀表板：追蹤已遭利用（CISA KEV）、EPSS 升溫與 Critical 漏洞，並由 Telegram bot「地質學家」推播。它和 starstrata、starcore 屬於同一個家族，共用版面、元件與 bot。
 
 - **KEV 新增即時推播**：每小時檢查 CISA KEV，新增的 CVE 一則一則推播，附期限、是否需鑑識。
-- **每日摘要**：EPSS 首次跨過門檻的新 CVE、CVSS ≥ 9 但還沒有 EPSS 的新 CVE。
+- **每日摘要**：EPSS 首次跨過門檻的新 CVE、CVSS ≥ 9 但還沒有 EPSS 的新 CVE，以及發布 7 天以上才達到 CVSS ≥ 9 的 CVE。
 - **技術棧特別關注**：私人清單裡的產品出現新漏洞時，列在每日摘要最上面。清單只存在 GitHub secret，不出現在網站、log 或 repo。
 - **網站上的「我的技術棧」**：每個訪客可以在網站上列出自己用的產品，命中的 CVE 會標出來；分頁列右側從「全部」切到「我的技術棧」後，今日、關注 CVE、KEV 只顯示命中的項目。清單與未儲存的編輯只存在該瀏覽器（localStorage 與 sessionStorage），不會送出，和 Telegram 用的 secret 無關。
 - **網站**：今日頁、關注 CVE、KEV 目錄、CVE 詳細頁、「關於資料」頁（資料來源與門檻校準）。介面可選繁體中文或英文，CVE 標題與描述可翻成 `translation.target` 設定的語言。
@@ -123,7 +123,7 @@ note = "前端代理"                       # 選填：顯示在推播
 - 清單不會出現在網站、狀態檔、Actions log 或 commit：log 不印產品名稱、命中的 CVE 或命中數；只因技術棧命中的 CVE 不收錄進網站，推播連到 CVE.org 與 NVD。
 - **訂閱模式**（`watchlist.subscribe = true`，本 repo 的 `config.toml` 已開啟）：Telegram 只發命中清單的項目。
   - KEV 即時推播只發命中的 CVE。
-  - 每日摘要依序是「你的技術棧」、命中清單的 EPSS 跨過，最後一行公開規則的筆數，例如「公開規則：KEV 新增 2、EPSS 跨過 10% 1、CVSS ≥ 9.0 且還沒有 EPSS 23」。其他內容到網站看。
+  - 每日摘要依序是「你的技術棧」、命中清單的 EPSS 跨過，最後一行公開規則的筆數，例如「公開規則：KEV 新增 2、EPSS 跨過 10% 1、Critical（CVSS ≥ 9.0）23」。其他內容到網站看。
   - 訂閱模式的訊息發送失敗時不重試，workflow 照樣成功，公開輸出才看不出有沒有命中。
   - 沒有清單，或 `subscribe = false` 時，照推播規則全部發送。
 - 每日摘要只有「你的技術棧」段落時，Telegram 發送失敗後不再補發，workflow 照樣成功。失敗或補發都會公開透露有命中。

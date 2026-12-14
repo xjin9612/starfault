@@ -350,6 +350,25 @@ def test_cves_range_uses_the_date_of_the_reason(open_page: OpenPage, base_url: s
     assert _rows(pg) == 4
 
 
+def test_critical_counts_from_the_day_cvss_reached_the_threshold(
+    open_page: OpenPage, base_url: str
+) -> None:
+    pg = open_page()
+
+    def late(d: dict[str, Any]) -> dict[str, Any]:
+        base = next(i for i in d["items"] if i["reasons"] == ["critical"])
+        late = {"id": "CVE-2026-80001", "published": "2026-11-05", "cvss_cross": "2026-11-24"}
+        d["items"].append(base | late)
+        return d
+
+    patch_json(pg, "cves", late)
+    _go(pg, base_url)
+    assert _kpis(pg)[2] == "10"
+    _go(pg, base_url + "#/cves?reason=critical&range=7")
+    assert _rows(pg) == 10
+    assert "CVSS 達到 9.0：2026-11-24" in pg.inner_text("#view")
+
+
 def test_epss_section_without_a_current_score(open_page: OpenPage, base_url: str) -> None:
     """跨過門檻的 CVE 不在最新一天的 EPSS 檔時，epss 為 null。"""
     pg = open_page()

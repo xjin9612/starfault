@@ -303,6 +303,15 @@ def _epss_section(
     return [head, *lines], ids
 
 
+def _critical_pending(e: Entry, notified: Mapping[str, str]) -> bool:
+    """還沒有 EPSS 的才推播。發布 CRITICAL_DAYS 天後才達到門檻的不看 EPSS，因 EPSS 推播過的除外。"""
+    if notified.get("critical"):
+        return False
+    if e.cvss_cross and e.published and (e.cvss_cross - e.published).days >= CRITICAL_DAYS:
+        return not notified.get("epss")
+    return e.epss is None
+
+
 def _critical_section(
     ctx: Context, notified: Mapping[str, Mapping[str, str]], today: date
 ) -> tuple[list[str], list[str]]:
@@ -312,10 +321,9 @@ def _critical_section(
         e
         for e in ctx.view.cves
         if "critical" in e.reasons(ctx.cfg)
-        and e.published is not None
-        and e.published >= since
-        and e.epss is None
-        and not notified.get(e.id, {}).get("critical")
+        and (start := e.critical_since) is not None
+        and start >= since
+        and _critical_pending(e, notified.get(e.id, {}))
     ]
     items.sort(key=lambda e: (-(e.cvss.score if e.cvss else 0), e.id))
     lines = [

@@ -97,6 +97,7 @@ def _cve_item(e: Entry, cfg: Config, tx: _Text) -> dict[str, Any]:
         "cvss": _cvss(e),
         "epss": _epss(e),
         "epss_cross": e.epss_cross.isoformat() if e.epss_cross else None,
+        "cvss_cross": e.cvss_cross.isoformat() if e.cvss_cross else None,
         "kev": _kev(e),
         "reasons": e.reasons(cfg),
     }

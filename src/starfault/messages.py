@@ -58,11 +58,9 @@ ZH_TW = Messages(
     digest_head="starfault 每日摘要 {date}",
     stack_section="你的技術棧（{n}）",
     epss_stack_section="EPSS 跨過 {th}，命中你的技術棧（{n}）",
-    others=(
-        "公開規則：KEV 新增 {kev}、EPSS 跨過 {th} {epss}、CVSS ≥ {cvss} 且還沒有 EPSS {critical}"
-    ),
+    others="公開規則：KEV 新增 {kev}、EPSS 跨過 {th} {epss}、Critical（CVSS ≥ {cvss}）{critical}",
     epss_section="EPSS 跨過 {th}（{n}）",
-    critical_section="CVSS ≥ {th} 且還沒有 EPSS（{n}）",
+    critical_section="CVSS ≥ {th}（{n}）",
     unscored="未評分",
     affected="受影響 {v}",
     affected_unknown="受影響版本不明",
@@ -94,10 +92,10 @@ EN = Messages(
     epss_stack_section="EPSS crossed {th}, matching your stack ({n})",
     others=(
         "Alert rules: {kev} added to KEV, {epss} crossed EPSS {th},"
-        " {critical} with CVSS ≥ {cvss} and no EPSS yet"
+        " {critical} critical (CVSS ≥ {cvss})"
     ),
     epss_section="EPSS crossed {th} ({n})",
-    critical_section="CVSS ≥ {th} with no EPSS yet ({n})",
+    critical_section="CVSS ≥ {th} ({n})",
     unscored="not scored",
     affected="affected {v}",
     affected_unknown="affected versions unknown",

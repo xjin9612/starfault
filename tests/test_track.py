@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 from pathlib import Path
+from typing import Any
 
 from starfault.epss import EpssData
 from starfault.http import Http
@@ -15,8 +16,10 @@ from starfault.track import (
     apply_records,
     fill_records,
     prune,
+    qualifies_critical,
     update_kev,
 )
+from starfault.view import build_view
 from tests.builders import cve, kev_feed, kev_item, make_config
 from tests.fakes import FakeSources
 
@@ -269,3 +272,73 @@ def test_epss_window_boundary(tmp_path: Path) -> None:
         result = apply_epss(state, http, data, CFG, TODAY, set())
     # 門檻含等號；發布超過 epss_window_days 天的不看。
     assert result.crossed == ["CVE-2026-94001"]
+
+
+def _apply(
+    state: State, today: date, *, published: str = "2026-11-10T00:00:00Z", **kw: Any
+) -> None:
+    record = parse_record(cve("CVE-2026-94001", published=published, **kw))
+    apply_records(state, [record], CFG, today, set(), SINCE)
+
+
+def test_critical_counts_from_the_day_cvss_reaches_the_threshold(tmp_path: Path) -> None:
+    state = State(tmp_path)
+    _apply(state, date(2026, 11, 10), score=None)
+    _apply(state, TODAY, updated="2026-11-26T02:00:00Z", score=9.8)
+    w = state.load_watch()["CVE-2026-94001"]
+    assert (w.cvss_cross, w.critical) == (TODAY, TODAY)
+    # 之後的更新沿用第一次達到門檻的日期。
+    _apply(state, TODAY + timedelta(days=1), updated="2026-11-27T02:00:00Z", score=10.0)
+    assert state.load_watch()["CVE-2026-94001"].cvss_cross == TODAY
+
+
+def test_raised_score_counts_from_the_day_it_crosses(tmp_path: Path) -> None:
+    state = State(tmp_path)
+    _apply(state, date(2026, 11, 10), score=7.5)
+    _apply(state, TODAY, updated="2026-11-26T02:00:00Z", score=9.1)
+    assert state.load_watch()["CVE-2026-94001"].cvss_cross == TODAY
+
+
+def test_cvss_cross_window_boundaries(tmp_path: Path) -> None:
+    state = State(tmp_path)
+    _apply(state, date(2026, 11, 10), score=None)
+    # backfill 讀到的舊版本：dateUpdated 是第 7 天，還在期間內。
+    _apply(state, TODAY, updated="2026-11-20T02:00:00Z", score=9.0)
+    assert state.load_watch()["CVE-2026-94001"].critical == TODAY
+    other = State(tmp_path / "other")
+    _apply(other, date(2026, 11, 10), score=None)
+    # 第 8 天：不符合。
+    _apply(other, TODAY, updated="2026-11-19T02:00:00Z", score=9.0)
+    assert other.load_watch() == {}
+
+
+def test_cvss_cross_is_not_recorded_without_a_daily_row(tmp_path: Path) -> None:
+    state = State(tmp_path)
+    # since 之前發布，daily/ 沒有這列，看不出之前的分數。
+    pub = "2026-10-20T00:00:00Z"
+    _apply(state, date(2026, 11, 20), published=pub, score=None)
+    _apply(state, TODAY, published=pub, updated="2026-11-26T02:00:00Z", score=9.8)
+    assert state.load_watch() == {}
+
+
+def test_cvss_cross_is_not_recorded_once_critical(tmp_path: Path) -> None:
+    state = State(tmp_path)
+    _apply(state, date(2026, 11, 10), score=9.8)
+    _apply(state, date(2026, 11, 11), updated="2026-11-11T02:00:00Z", score=8.0)
+    _apply(state, TODAY, updated="2026-11-26T02:00:00Z", score=9.8)
+    w = state.load_watch()["CVE-2026-94001"]
+    assert (w.cvss_cross, w.critical) == (None, date(2026, 11, 10))
+    assert "cvss_cross" not in w.to_json()
+
+
+def test_critical_since_follows_a_later_publish_date(tmp_path: Path) -> None:
+    state = State(tmp_path)
+    _apply(state, date(2026, 11, 10), score=None)
+    _apply(state, date(2026, 11, 20), updated="2026-11-20T02:00:00Z", score=9.8)
+    _apply(
+        state, TODAY, published="2026-11-25T00:00:00Z", updated="2026-11-26T02:00:00Z", score=9.8
+    )
+    e = build_view(state, CFG, TODAY).get("CVE-2026-94001")
+    assert e is not None and e.record is not None
+    assert e.critical_since == date(2026, 11, 25)
+    assert qualifies_critical(e.record, CFG, date(2026, 12, 1), e.cvss_cross)

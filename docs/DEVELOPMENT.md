@@ -186,7 +186,7 @@ flowchart TD
 | `digest.json` | `{ "last_day": "2026-11-24" }`：每日摘要的技術棧段落處理到哪一天 |
 | `cvelist.json` | `eod_through`：讀過 end_of_day delta 的最後一個 UTC 日；`since`：每日紀錄完整的第一天 |
 | `sources.json` | 各來源最後一次成功的時間 `at` 與這次是否成功 `ok` |
-| `watch/<CVE>.json` | 關注清單每筆 CVE 的解析後紀錄，加上 `epss_cross`（首次跨過門檻的 EPSS 日期）與 `critical`（符合 Critical 規則的日期） |
+| `watch/<CVE>.json` | 關注清單每筆 CVE 的解析後紀錄，加上 `epss_cross`（首次跨過門檻的 EPSS 日期）、`critical`（符合 Critical 規則的日期），以及 `cvss_cross`（CVSS 在發布後才達到 `thresholds.cvss` 的日期，沒有時省略） |
 | `daily/<YYYY-MM-DD>.json` | 當天（`site.timezone`）發布的全部新 CVE：`new` 每列 `[id, cvss, sev, cross]`；當天第一次有 CVSS 的 `rescored` 每列 `[id, cvss, sev]`；`baseline` 是還沒和 EPSS 比對過的晚到 CVE。保留 90 天 |
 | `epss.json` | 最新 EPSS 檔的 `date`、`model`、`score_date` |
 | `epss/<YYYY-MM-DD>.json` | 當天關注清單與 KEV 的 EPSS 分數 `{ "date": …, "scores": { CVE: [epss, percentile] } }`，詳細頁的走勢圖用。保留 30 天 |
@@ -199,12 +199,13 @@ flowchart TD
 - `--backfill-days` 讀到第一天的 end_of_day 時，`since` 往前移到那天加一天，不會往後移；讀不到時 `since` 不變並記警告。
 - end_of_day 一次最多補讀 7 天。停跑超過 7 天時，中間的日子不完整，要用 `--backfill-days` 補讀。
 - `rescored`：前一次執行記下的未評分 CVE，之後的紀錄有了 CVSS，就寫進 `dateUpdated` 那天的 `rescored`。同一個 CVE 只記一次。
+- `cvss_cross`：`new` 裡的列原本未評分或低於 `thresholds.cvss`，之後的紀錄達到門檻時，記錄 `dateUpdated` 那天。只在還沒符合 Critical 時記錄，同一個 CVE 只記第一次。`new` 沒有的 CVE（保留期間外或 `since` 之前發布）看不出之前的分數，不記錄。
 - REJECTED 的 CVE 從 `new` 與 `rescored` 移除。`datePublished` 改到另一天時，列搬到新的日子。
 - 發布日早於昨天才寫入的列（backfill 或停跑後補讀）列入 `baseline`。下一次 EPSS 只記錄這些列已達到的門檻，日期留空：不算首次跨過，不進每日摘要，也不算進門檻校準。跨過 `thresholds.epss` 的照樣加入關注清單，`epss_cross` 是那次的 EPSS 日期。
 
 ### 關注清單
 
-- 加入條件：列入 KEV、EPSS 首次跨過 `thresholds.epss`（發布 `epss_window_days` 天內）、CVSS ≥ `thresholds.cvss` 且發布 7 天內。
+- 加入條件：列入 KEV、EPSS 首次跨過 `thresholds.epss`（發布 `epss_window_days` 天內）、符合 Critical 規則。
 - 保留到最後一個事件（發布、跨過門檻、符合 Critical）後 90 天；KEV 項目永遠保留。
 - 每次讀到 delta 時更新已在清單裡的紀錄。
 - KEV 項目沒有完整紀錄時，`kev` 每次最多請求 100 筆單筆紀錄，待推播的優先，再依列入日期由新到舊。cvelistV5 沒有或 REJECTED 的也計入 100 筆。連續 3 筆連線或伺服器錯誤時停止；格式錯誤的紀錄只略過該筆。第一次執行約需 18 次 hourly 才能補齊。補齊前，詳細頁改用 KEV 目錄的描述、廠商、產品與 CWE。
@@ -216,13 +217,14 @@ flowchart TD
 |---|---|---|
 | KEV 新增 | 與前一次快照相比新增的 CVE | 每則一個 CVE，有通知音，附「詳細頁」「CISA KEV」按鈕 |
 | EPSS | 發布 `epss_window_days` 天內，EPSS 首次 ≥ `thresholds.epss` | 每日摘要 |
-| Critical | 發布 7 天內、CVSS ≥ `thresholds.cvss`、還沒有 EPSS | 每日摘要 |
+| Critical | CVSS ≥ `thresholds.cvss`，起算日 7 天內，還沒有 EPSS | 每日摘要 |
 | 技術棧 | 命中技術棧清單，CVSS ≥ `watchlist.cvss` 或未評分 | 每日摘要最上面的段落 |
 
 - 門檻比較都含等號。
-- 「發布幾天內」依 `site.timezone` 的日期計算，含當天：7 天內是今天往前 6 天到今天。EPSS 規則以 EPSS 資料日期代替今天。
+- 「幾天內」依 `site.timezone` 的日期計算，含當天：7 天內是今天往前 6 天到今天。EPSS 規則以 EPSS 資料日期代替今天。
+- Critical 的起算日是發布日；有 `cvss_cross` 時取兩者較晚的一天。`datePublished` 之後改到 `cvss_cross` 之後時，起算日是新的發布日。
 - EPSS 跨過後又跌回、再跨過，不算新的跨過。
-- Critical 規則在有 EPSS 分數後不再觸發。
+- Critical 規則在有 EPSS 分數後不再推播。例外：`cvss_cross` 比發布日晚 7 天以上的 CVE 不看 EPSS，已因 EPSS 推播過的除外。
 - KEV 第一次執行只建立快照，不推播。
 - 推播失敗或未設定 Telegram 時，KEV 新增留在 `pending`，下次重試；超過 7 天的不再推播，log 記下筆數。
 - 訂閱模式（`watchlist.subscribe` 且有清單）：
@@ -263,15 +265,16 @@ note = "前端代理"                  # 選填：顯示在推播
 | 檔案 | 內容 |
 |---|---|
 | `meta.json` | `generated_at`、`locale`、`timezone`、`today`、`translation`（目標語言或空字串）、`thresholds`（`epss`、`cvss`、`epss_window_days`、`stack_cvss`、`calibrating_until`）、`sources`（`cve`／`kev`／`epss` 的 `at`、`ok`；KEV 另有 `version`、`count`，EPSS 另有 `date`） |
-| `cves.json` | `items[]`：`id, title, title_tr, vendor, product, published, cvss{score, version, sev, source} \| null, epss{s, p, date} \| null, epss_cross, kev{added, due, ransomware, triage} \| null, reasons[], products`；最新事件在前 |
+| `cves.json` | `items[]`：`id, title, title_tr, vendor, product, published, cvss{score, version, sev, source} \| null, epss{s, p, date} \| null, epss_cross, cvss_cross, kev{added, due, ransomware, triage} \| null, reasons[], products`；最新事件在前 |
 | `kev.json` | `items[]`：`id, title, title_tr, vendor, product, products, cvss, epss, added, due, ransomware, triage`；列入日期新的在前 |
 | `cve/<CVE>.json` | `id, desc, desc_tr, cvss{…, vector}, cwe[{id, name}], affected[{vendor, product, versions, fixed}], references[{url, tags}], epss_hist[{d, s, p}], kev{…, action, notes} \| null, timeline[{date, type}]` |
 | `daily.json` | `days[]`：近 30 天 `{ date, total, sev{critical, high, medium, low, none} }`；第一筆每日紀錄之前的日子不列 |
 | `stats.json` | 門檻校準：`window{from, to, days, new_cves}`、`epss[{t, per_day}]`、`cvss[{t, per_day}]`、`kev_per_day` |
 
-- `cves.json` 收錄 KEV 與關注清單中，最後一個事件（發布、列入 KEV、EPSS 跨過門檻）在近 90 天內、符合任一原因的 CVE。
+- `cves.json` 收錄 KEV 與關注清單中，最後一個事件（發布、列入 KEV、EPSS 跨過門檻、CVSS 達到門檻）在近 90 天內、符合任一原因的 CVE。
 - `reasons`：`kev`（在 KEV）、`epss`（有 `epss_cross`）、`critical`（曾符合 Critical 規則且 CVSS 仍 ≥ 門檻）。
-- 今日頁的 KPI、分頁徽章與三個清單由前端依 `meta.timezone` 換算的今天計算，跨過午夜後不必等網站重新產生。Critical 清單只算發布 7 天內的。
+- `cvss_cross`：關注清單的 `cvss_cross`，沒有時為 `null`。
+- 今日頁的 KPI、分頁徽章與三個清單由前端依 `meta.timezone` 換算的今天計算，跨過午夜後不必等網站重新產生。Critical 清單只算起算日在 7 天內的。
 - 分頁開著超過 10 分鐘後，換頁時重新讀取資料，停更判定才不會用到舊的 `meta.json`。
 - `*_tr` 只在設定了翻譯且有譯文時輸出。
 - `products`：`vendor`、`product` 以外的 `[vendor, product]`，來自 KEV、CNA、CISA ADP 與 CPE，不重複；沒有時省略。網站「我的技術棧」比對用，比對對象與 Telegram 的技術棧比對相同。

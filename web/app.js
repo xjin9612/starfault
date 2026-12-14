@@ -101,7 +101,9 @@ function dueHtml(due) {
 // KEV 清單的項目攤平成和 cves.json 一樣的形狀
 const fromKev = k => ({ id: k.id, title: k.title, title_tr: k.title_tr, vendor: k.vendor, product: k.product, products: k.products, cvss: k.cvss, epss: k.epss,
   kev: { added: k.added, due: k.due, ransomware: k.ransomware, triage: k.triage } });
-const lastEvent = r => [r.published, r.kev?.added, r.epss_cross].filter(Boolean).sort().pop() || '';
+const lastEvent = r => [r.published, r.kev?.added, r.epss_cross, r.cvss_cross].filter(Boolean).sort().pop() || '';
+// Critical 規則的起算日：發布日與 cvss_cross 較晚的一天。
+const criticalSince = r => [r.published, r.cvss_cross].filter(Boolean).sort().pop() || '';
 
 /* ===== 我的技術棧 =====
  * 清單與開關只存在這個瀏覽器的 localStorage，不寫進網址、不送出。
@@ -156,6 +158,7 @@ function rowHtml(r, focus = 'all', heading = 'h2') {
   if (r.published && focus !== 'kev') meta.push(esc(t('row.published', { date: r.published })));
   if (r.kev) { meta.push(esc(t('row.kevAdded', { date: r.kev.added }))); meta.push(dueHtml(r.kev.due)); }
   if (r.epss_cross && focus !== 'kev') meta.push(esc(t('row.epssCross', { date: r.epss_cross, th: pctText(META.thresholds.epss) })));
+  if (r.cvss_cross && focus !== 'kev') meta.push(esc(t('row.cvssCross', { date: r.cvss_cross, th: META.thresholds.cvss.toFixed(1) })));
   return `<li><article class="row">
     <div class="r-top">${sevHtml(r.cvss)}${epssHtml(r.epss)}${r.kev || chip ? `<span class="r-flags">${flagsHtml(r)}${chip}</span>` : ''}</div>
     <${heading} class="r-title"><a href="${cveHref(r.id)}">${titleHtml(r)}</a></${heading}>
@@ -293,7 +296,7 @@ function countsFor(cves, kev, daily) {
   return {
     kev_7d: kev.filter(k => k.added >= since).length,
     epss_7d: cves.filter(r => r.epss_cross && r.epss_cross >= since).length,
-    critical_7d: cves.filter(r => r.reasons.includes('critical') && r.published >= since).length,
+    critical_7d: cves.filter(r => r.reasons.includes('critical') && criticalSince(r) >= since).length,
     new_today: daily ? daily.days.find(d => d.date === TODAY)?.total ?? 0 : 0
   };
 }
@@ -320,7 +323,7 @@ async function viewToday(route, meta, cves, kevAll) {
   const since = addDays(TODAY, -(RECENT_DAYS - 1));
   const kev = cves.filter(r => r.kev && r.kev.added >= since).sort((a, b) => b.kev.added.localeCompare(a.kev.added) || a.id.localeCompare(b.id));
   const epss = cves.filter(r => r.epss_cross && r.epss_cross >= since).sort((a, b) => b.epss_cross.localeCompare(a.epss_cross) || (b.epss?.s ?? -1) - (a.epss?.s ?? -1));
-  const crit = cves.filter(r => r.reasons.includes('critical') && r.published >= since).sort((a, b) => b.published.localeCompare(a.published) || b.cvss.score - a.cvss.score);
+  const crit = cves.filter(r => r.reasons.includes('critical') && criticalSince(r) >= since).sort((a, b) => criticalSince(b).localeCompare(criticalSince(a)) || b.cvss.score - a.cvss.score);
   const daily = await getData('daily');
   const kpis = kpisHtml(meta, countsFor(cves, kevAll, daily));
   const head = `<div class="head head-row"><div><h1 tabindex="-1">${t('today.title')}</h1><p class="head-desc">${esc(t('today.desc'))}</p></div><time class="head-date" datetime="${TODAY}">${TODAY}</time></div>`;
@@ -528,7 +531,7 @@ async function viewCves(route, meta, cves) {
   if (!cves.length) return headHtml({ title: t('cves.title'), desc }) + (stackOn() ? stackEmptyHtml() : emptyHtml('quiet', t('empty.zero'), t('empty.zeroText')));
   const since = route.range === '7' ? addDays(TODAY, -(RECENT_DAYS - 1)) : '';
   // 近 7 天依篩選的原因看對應的日期：今日頁的清單與這裡的筆數一致
-  const when = r => ({ kev: r.kev?.added, epss: r.epss_cross, critical: r.published }[route.reason] ?? lastEvent(r)) || '';
+  const when = r => ({ kev: r.kev?.added, epss: r.epss_cross, critical: criticalSince(r) }[route.reason] ?? lastEvent(r)) || '';
   let list = cves.filter(r => (route.reason === 'all' || r.reasons.includes(route.reason)) && (route.sev === 'all' || (r.cvss?.sev || 'none') === route.sev) && when(r) >= since);
   const byNew = (a, b) => lastEvent(b).localeCompare(lastEvent(a)) || a.id.localeCompare(b.id);
   if (route.sort === 'epss') list.sort((a, b) => (b.epss?.s ?? -1) - (a.epss?.s ?? -1) || byNew(a, b));

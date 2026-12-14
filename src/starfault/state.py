@@ -69,7 +69,10 @@ class Watch:
     record: CveRecord
     # EPSS 首次跨過 thresholds.epss 的 EPSS 資料日期。
     epss_cross: date | None = None
-    # 第一次在發布 7 天內 CVSS ≥ thresholds.cvss 的日期；「還沒有 EPSS」由推播時判斷。
+    # CVSS 在發布後才第一次 ≥ thresholds.cvss 的日期，Critical 規則從這天起算。
+    # 只在還沒符合 Critical 時記錄；發布時已達門檻的沒有。
+    cvss_cross: date | None = None
+    # 第一次符合 Critical 規則的日期；「還沒有 EPSS」由推播時判斷。
     critical: date | None = None
 
     @property
@@ -77,16 +80,20 @@ class Watch:
         return self.record.id
 
     def to_json(self) -> dict[str, Any]:
-        return record_to_json(self.record) | {
+        out = record_to_json(self.record) | {
             "epss_cross": self.epss_cross.isoformat() if self.epss_cross else None,
             "critical": self.critical.isoformat() if self.critical else None,
         }
+        if self.cvss_cross:
+            out["cvss_cross"] = self.cvss_cross.isoformat()
+        return out
 
     @classmethod
     def from_json(cls, d: dict[str, Any]) -> Watch:
         return cls(
             record=record_from_json(d),
             epss_cross=date.fromisoformat(d["epss_cross"]) if d["epss_cross"] else None,
+            cvss_cross=date.fromisoformat(d["cvss_cross"]) if d.get("cvss_cross") else None,
             critical=date.fromisoformat(d["critical"]) if d["critical"] else None,
         )
 

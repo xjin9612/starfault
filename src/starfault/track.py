@@ -28,7 +28,7 @@ from starfault.state import (
 
 log = logging.getLogger(__name__)
 
-# Critical 規則只看發布幾天內的 CVE（含當天）。
+# Critical 規則只看發布或 CVSS 達到門檻後幾天內的 CVE（含當天）。
 CRITICAL_DAYS = 7
 # 推播失敗或未設定 Telegram 而累積的 KEV 新增，超過這個天數不再嘗試推播。
 KEV_PENDING_DAYS = 7
@@ -46,10 +46,14 @@ def epss_levels(cfg: Config) -> tuple[float, ...]:
     return tuple(sorted({*EPSS_LEVELS, cfg.thresholds.epss}))
 
 
-def qualifies_critical(record: CveRecord, cfg: Config, today: date) -> bool:
+def qualifies_critical(
+    record: CveRecord, cfg: Config, today: date, cvss_cross: date | None = None
+) -> bool:
+    """cvss_cross 是 CVSS 在發布後才達到門檻的日期，從它與發布日較晚的一天起算。"""
     if record.cvss is None or record.published is None:
         return False
-    age = (today - local_date(record.published, cfg.site.timezone)).days
+    start = max(d for d in (cvss_cross, local_date(record.published, cfg.site.timezone)) if d)
+    age = (today - start).days
     return record.cvss.score >= cfg.thresholds.cvss and 0 <= age < CRITICAL_DAYS
 
 
@@ -143,6 +147,8 @@ def apply_records(
         score = r.cvss.score if r.cvss else None
         sev = severity(score)
         in_range = max(dailies.first, since) <= pub <= today
+        updated = min(max(local_date(r.updated or r.published, tz), pub), today)
+        crossed: date | None = None
         old = dailies.where.get(r.id)
         if old is not None and old != pub:
             dailies.move(r.id, old, pub if in_range else None)
@@ -158,24 +164,31 @@ def apply_records(
                 dailies.changed.add(pub)
             elif (row.score, row.sev) != (score, sev):
                 if row.score is None and score is not None and r.id not in dailies.rescored:
-                    updated = local_date(r.updated or r.published, tz)
-                    rday = min(max(updated, pub), today)
-                    dailies.get(rday).rescored[r.id] = (score, sev)
+                    dailies.get(updated).rescored[r.id] = (score, sev)
                     dailies.rescored.add(r.id)
-                    dailies.changed.add(rday)
+                    dailies.changed.add(updated)
                     result.rescored += 1
+                th = cfg.thresholds.cvss
+                if score is not None and score >= th and (row.score is None or row.score < th):
+                    crossed = updated
                 row.score, row.sev = score, sev
                 dailies.changed.add(pub)
-        critical = qualifies_critical(r, cfg, today)
         w = watch.get(r.id)
+        if w is not None and w.critical is not None:
+            crossed = None
+        elif w is not None and w.cvss_cross is not None:
+            crossed = w.cvss_cross
+        critical = qualifies_critical(r, cfg, today, crossed)
         if w is not None:
             w.record = r
+            if crossed is not None:
+                w.cvss_cross = crossed
             if critical and w.critical is None:
                 w.critical = today
             state.save_watch(w)
             result.watch_updated += 1
         elif critical or r.id in kev_ids:
-            w = Watch(r, critical=today if critical else None)
+            w = Watch(r, cvss_cross=crossed, critical=today if critical else None)
             watch[r.id] = w
             state.save_watch(w)
             result.watch_added += 1

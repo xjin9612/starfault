@@ -72,6 +72,19 @@ class Entry:
     def epss_cross(self) -> date | None:
         return self.watch.epss_cross if self.watch else None
 
+    @property
+    def cvss_cross(self) -> date | None:
+        return self.watch.cvss_cross if self.watch else None
+
+    @property
+    def critical_since(self) -> date | None:
+        """Critical 規則的起算日：發布日與 cvss_cross 較晚的一天。
+
+        datePublished 之後改到 cvss_cross 之後時，cvss_cross 會早於發布日。
+        """
+        days = [d for d in (self.published, self.cvss_cross) if d]
+        return max(days) if days else None
+
     def reasons(self, cfg: Config) -> list[str]:
         out = []
         if self.kev:
@@ -88,7 +101,7 @@ class Entry:
         return out
 
     def last_event(self) -> date | None:
-        events = [d for d in (self.published, self.epss_cross) if d]
+        events = [d for d in (self.published, self.epss_cross, self.cvss_cross) if d]
         if self.kev:
             events.append(self.kev.added)
         return max(events) if events else None
