@@ -1,3 +1,4 @@
+{"key": "000357d1a9fc472b", "lang": "zh-TW", "text": "Wollomatic socket-proxy 1.8.0 之前版本至 1.13.0 版存在透過 -allowbindmountfrom 的綁定掛載限制繞過漏洞"}
 {"key": "00352a14af2a99b5", "lang": "zh-TW", "text": "Zimbra Collaboration Suite (ZCS) 作業系統指令注入漏洞"}
 {"key": "0036d9e598ce37df", "lang": "zh-TW", "text": "ScienceLogic SL1 未指定的漏洞"}
 {"key": "0057aa54fa43fb2c", "lang": "zh-TW", "text": "Google Chrome 114.0.5735.110 之前的版本中 V8 存在型別混淆漏洞，遠端攻擊者可能透過精心製作的 HTML 頁面來利用堆積損壞。（Chromium 安全性嚴重性：高）"}
@@ -154,6 +155,7 @@
 {"key": "085c37b06cf72f8e", "lang": "zh-TW", "text": "Microsoft Office Visio 遠端程式碼執行漏洞"}
 {"key": "085c7e49c901c4a8", "lang": "zh-TW", "text": "Langflow <= 1.6.9 CORS 設定錯誤導致權杖挾持與遠端程式碼執行"}
 {"key": "085dbb82776841f6", "lang": "zh-TW", "text": "NebulaGraph 3.8.0（含）以前的版本在 metad Thrift MetaService 中包含一個缺少驗證的漏洞，允許未經驗證的攻擊者呼叫使用者與角色管理 RPC。具備 metad 連接埠網路存取權限的攻擊者可以列出未加鹽的 MD5 密碼雜湊、建立帳號、授予 GOD 角色並重設密碼，以完全控制所有圖空間。"}
+{"key": "086bb7a557ceef49", "lang": "zh-TW", "text": "XWiki Pro Macros 是 XWiki 的一組巨集。Pro Macros 預設並未與 XWiki Standard 綑綁在一起，必須手動安裝；僅有安裝了該巨集的實例會受到影響。任何使用者（包含訪客）都可以透過未跳脫的 Confluence Float 巨集的 width 參數在伺服器上執行任意程式碼。此漏洞已在 XWiki Pro Macros 1.31.3 中修補。"}
 {"key": "086f85ac3b4e34f3", "lang": "zh-TW", "text": "Secure Reliable Transport (SRT) 是一種用於可靠、安全且低延遲視訊傳輸的開放原始碼協定與技術堆疊。在 1.5.6 版本之前，能夠連線至接收端監听連接埠，或是能夠觀察到主動連線階段的來源與目的地位址、UDP 連接埠、SRT socket ID 並向接收端進行封包欺騙的攻擊者，可以發送偽造的 KMREQ 控制訊息，將接收端的加密狀態從 SECURED 更改為 BADSECRET。降級後的接收端會接受未加密的資料來取代合法的加密串流，進而導致串流遭到騎劫、內容遭注入以及直播媒體中斷。發送端與未加密的連線階段不受影響，而私有連線、網路區段化與防欺騙控制有助於降低暴露風險。此問題已在 1.5.6 版本中修復。"}
 {"key": "0870ab074e134797", "lang": "zh-TW", "text": "Hitachi Vantara Pentaho Business Analytics Server - 未能將特殊元素淨化至不同的平面（特殊元素注入）"}
 {"key": "0880c40d6b97aba5", "lang": "zh-TW", "text": "ONLYOFFICE Workspace 12.8.0 與較早版本使用共用的預設金鑰來簽署驗證權杖。未經身份驗證且知道此金鑰的遠端攻擊者可以偽造驗證權杖，並取得 Workspace 入口網站的管理員級別存取權限。"}
@@ -211,6 +213,7 @@
 {"key": "0aed7793ce9d01f9", "lang": "zh-TW", "text": "Adobe Commerce | 未限制上傳危險類型檔案（CWE-434）"}
 {"key": "0af2f98dbcd762c3", "lang": "zh-TW", "text": "Fortinet FortiOS 任意檔案下載"}
 {"key": "0b103c2e0b33a83a", "lang": "zh-TW", "text": "Google Chrome 159.0.8154.58 以前版本中的 Extensions 存在用後釋放 (Use after free) 弱點，允許遠端攻擊者利用社交工程，透過精心製作的 HTML 網頁在沙箱之外潛在地執行任意程式碼。(Chromium 安全性嚴重程度：中)"}
+{"key": "0b17756790e34d87", "lang": "zh-TW", "text": "TRENDnet TEW-635BRM setup.cgi vi_save 檔案包含漏洞"}
 {"key": "0b2175e83b46b3e2", "lang": "zh-TW", "text": "ownCloud graphapi 資訊洩漏漏洞"}
 {"key": "0b259e3fe3f01dcc", "lang": "zh-TW", "text": "Windows 執行時期遠端程式碼執行弱點"}
 {"key": "0b33c49d7d215ee3", "lang": "zh-TW", "text": "當 Windows Print Spooler 服務未妥善執行具特權的檔案操作時，會存在遠端程式碼執行弱點。成功利用此弱點的攻擊者可以 SYSTEM 權限執行任意程式碼。攻擊者隨後可以安裝程式；檢視、變更或刪除資料；或是建立具備完整使用者權限的新帳號。更新於 2021 年 7 月 7 日：Windows Server 2012、Windows Server 2016 與 Windows 10 版本 1607 的安全性更新已發布。請參閱安全性更新表格以取得適用於您系統的更新。我們建議您立即安裝這些更新。如果您無法安裝這些更新，請參閱此 CVE 中的「常見問題集」與「因應措施」章節，以取得如何協助保護您的系統免受此弱點危害的資訊。除了安裝更新之外，為了確保您的系統安全，您必須確認下列登錄設定設為 0（零）或未定義（注意：這些登錄機碼預設不存在，因此已經處於安全設定），且您的群組原則設定正確（請參閱常見問題集）：HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\Printers\\PointAndPrint NoWarningNoElevationOnInstall = 0 (DWORD) 或未定義 (預設設定) UpdatePromptSettings = 0 (DWORD) 或未定義 (預設設定)。將 NoWarningNoElevationOnInstall 設為 1 會使您的系統在設計上變得脆弱。更新於 2021 年 7 月 6 日：微軟已完成調查並發布安全性更新以修補此弱點。請參閱安全性更新表格以取得適用於您系統的更新。我們建議您立即安裝這些更新。如果您無法安裝這些更新，請參閱此 CVE 中的「常見問題集」與「因應措施」章節，以取得如何協助保護您的系統免受此弱點危害的資訊。另請參閱 KB5005010：套用 2021 年 7 月 6 日更新後限制安裝新印表機驅動程式。請注意，於 2021 年 7 月 6 日及之後發布的安全性更新包含針對 CVE-2021-1675 的保護措施，以及 Windows Print Spooler 服務中稱為「PrintNightmare」的額外遠端程式碼執行攻擊（記錄於 CVE-2021-34527 中）。"}
@@ -223,6 +226,7 @@
 {"key": "0b8bb0e11df2afd8", "lang": "zh-TW", "text": "Srimax Output Messenger 目錄游走漏洞"}
 {"key": "0b985183faa1b6fd", "lang": "zh-TW", "text": "Google Chrome 158.0.8127.107 之前的 Chromoting 中存在使用後釋放 (Use after free) 漏洞，允許遠端攻擊者執行任意程式碼…"}
 {"key": "0b9a3455ffdd36df", "lang": "zh-TW", "text": "FortiOS SSL-VPN 7.2.0 至 7.2.2、7.0.0 至 7.0.8、6.4.0 至 6.4.10、6.2.0 至 6.2.11、6.0.15 與早期版本，以及 FortiProxy SSL-VPN 7.2.0 至 7.2.1、7.0.7 與早期版本中存在基於堆積的緩衝區溢位漏洞 [CWE-122]，可能允許遠端未經身份驗證的攻擊者透過精心打造的請求執行任意程式碼或指令。"}
+{"key": "0b9ba9212830f129", "lang": "zh-TW", "text": "TRENDnet TEW-635BRM up to 20261115 中發現了一個漏洞。這會影響 /usr/sbin/upnpd 檔案的 addPortForward/delPortForward 函式。對引數 NewInternalClient/NewProtocol/NewRemoteHost 的操作會導致作業系統指令注入。攻擊可以遠端發起。此漏洞利用程式已公開且可能被使用。廠商早已被聯繫有關此揭露的事宜，但未做任何回應。"}
 {"key": "0ba0f22d1ad451d2", "lang": "zh-TW", "text": "Google Chromium V8 使用後釋放漏洞"}
 {"key": "0ba8cade5913e651", "lang": "zh-TW", "text": "Windows 核心權限提升弱點"}
 {"key": "0bd34987fb244a6c", "lang": "zh-TW", "text": "IBM Langflow OSS 1.0.0 至 1.13.0 版本可能允許遠端通過驗證的攻擊者執行任意程式碼，這是由於與透過 AST 濾鏡繞過進行的行程內沙箱逃逸相關的程式碼中使用的特殊元素未被正確淨化（「程式碼注入」）。"}
@@ -374,8 +378,10 @@
 {"key": "126a27a22f262f2f", "lang": "zh-TW", "text": "websocket 控制後端的連線憑證 (session-token) 驗證中存在 SQL 隱碼攻擊漏洞，允許未通過身分驗證的遠端攻擊者透過精心製作的連線憑證繞過連線檢查並注入授權資料。這會導致未經授權存取裝置的控制介面，並完全喪失機密性、完整性與可用性。"}
 {"key": "126a9e4075d8e0cd", "lang": "zh-TW", "text": "Google Chrome 158.0.8127.107 之前的版本中，Input 存在使用後釋放（use after free）漏洞，允許遠端攻擊者利用社交工程透過精心製作的 HTML 網頁在沙箱外執行任意程式碼。（Chromium 安全嚴重性：高）"}
 {"key": "1270bb613a9f402f", "lang": "zh-TW", "text": "NETGEAR 多款裝置敏感資訊外洩漏洞"}
+{"key": "1271c88e5f78cb56", "lang": "zh-TW", "text": "Shiptimize Shiptimize for WooCommerce 的 shiptimize-for-woocommerce 存在 SQL 指令中使用的特殊元素不當轉義（「SQL 注入」）漏洞，允許盲目的 SQL 注入（Blind SQL Injection）。此問題影響 Shiptimize for WooCommerce：從 n/a 到 3.1.86 版本。"}
 {"key": "127663a3ab6321a8", "lang": "zh-TW", "text": "執行於特定 Cisco Catalyst Switches 型號上的 Cisco IOS Software 之簡易網路管理協定 (SNMP) 子系統中存在一項漏洞，可能允許經過驗證的遠端攻擊者造成阻斷服務 (DoS) 狀況，亦稱為 GET MIB Object ID 阻斷服務漏洞。此漏洞是由於受影響的軟體在處理包含 ciscoFlashMIB 物件識別碼 (OID) 要求的 SNMP 讀取請求時，可能會發生的狀況。攻擊者可以透過對受影響的裝置發出 ciscoFlashMIB OID 的 SNMP GET 請求來觸發此漏洞。成功利用此漏洞可能會導致受影響的裝置因 SYS-3-CPUHOG 而重新啟動。此漏洞影響正在執行易受攻擊之 Cisco IOS Software 版本且設定為使用 SNMP Version 2 (SNMPv2) 或 SNMP Version 3 (SNMPv3) 的下列 Cisco 裝置：Cisco Catalyst 2960-L Series Switches、Cisco Catalyst Digital Building Series Switches 8P、Cisco Catalyst Digital Building Series Switches 8U。Cisco Bug ID：CSCvd89541。"}
 {"key": "12790ab852e74098", "lang": "zh-TW", "text": "DOM: Navigation 元件中的釋放後使用造成沙箱逃逸。此漏洞已於 Firefox 161、Firefox ESR 153.8、Thunderbird 161 與 Thunderbird 153.8 修正。"}
+{"key": "128c17f0cc70c20c", "lang": "zh-TW", "text": "Graphics: CanvasWebGL 元件中因邊界條件不正確而導致的沙箱逃逸。此弱點已在 Firefox 162、Firefox ESR 153.9、Thunderbird 162 及 Thunderbird 153.9 中修復。"}
 {"key": "128c3c71beab33ed", "lang": "zh-TW", "text": "對受限制目錄的路徑名稱限制不當（「路徑對應檢索」）"}
 {"key": "129c2b0bc3776ac6", "lang": "zh-TW", "text": "NETGEAR WNR2000v5 路由器在調用 URL /apply.cgi?/lang_check.html 時，其 hidden_lang_avi 參數包含緩衝區溢位。未通過身份驗證的攻擊者可利用此緩衝區溢位來實現遠端程式碼執行。"}
 {"key": "12af09a29cb5c975", "lang": "zh-TW", "text": "Google Chrome on Windows 中 Tint 的超出範圍寫入漏洞（版本 159.0.8154.58 以前），允許遠端攻擊者執行…"}
@@ -407,6 +413,7 @@
 {"key": "140edfa5aa96c2a7", "lang": "zh-TW", "text": "Oracle ADF Faces 不受信資料反序列化漏洞"}
 {"key": "1416ecc34f8a326e", "lang": "zh-TW", "text": "Ivanti Cloud Services Appliance (CSA) 作業系統指令注入漏洞"}
 {"key": "1417f3da39de114b", "lang": "zh-TW", "text": "Google Chrome 的 Printing 中，下游元件所使用的輸出含有特殊元素，其未進行適當的淨化..."}
+{"key": "1418e26f25151bb0", "lang": "zh-TW", "text": "Wollomatic socket-proxy 1.8.0 版本在 1.13.0 之前包含一個不正確的授權漏洞，該漏洞允許被授權的用戶端繞過 -allowbindmountfrom 限制，因為 checkBindMountRestrictions 僅檢查有版本的 Docker API 路徑。攻擊者可以傳送無版本的 POST /containers/create 要求、具名繫結掛載卷 (bind-backed named volumes)、VolumesFrom 或無法解析的 JSON 本體來掛載主機目錄並讀取或修改主機檔案。"}
 {"key": "143e09722480b815", "lang": "zh-TW", "text": "Finsys Dockhand Stack Compose 更新端點 stacks.ts saveStackComposeFile 路徑核取（Path Traversal）漏洞"}
 {"key": "1443b3bcfab40367", "lang": "zh-TW", "text": "此問題透過改善物件生命週期的管理來進行修正。此問題已在 iOS 12.5.2、iOS 14.4.2 與 iPadOS 14.4.2、watchOS 7.3.3 中修復。處理惡意製作的網頁內容可能會導致通用跨網站指令碼攻擊（universal cross-site scripting）。Apple 已經接獲回報，得知此問題可能已遭到主動利用。"}
 {"key": "14440581efd597fa", "lang": "zh-TW", "text": "CISA Malcolm 缺少關鍵功能的身份驗證"}
@@ -541,6 +548,7 @@
 {"key": "1a9c4441eee3359f", "lang": "zh-TW", "text": "Iptanus File Upload <= 5.3.1 - 未經身份驗證透過 'wfu_ajax_action_handshake' 與 'wfu_ajax_action_send_email_notification' AJAX 動作進行任意檔案刪除"}
 {"key": "1a9c55c168ed5602", "lang": "zh-TW", "text": "ColdFusion 繞過 - ColdFusion 中的漏洞揭露 | 繞過 CVE-2023-29298"}
 {"key": "1aa4da4d3d7db12e", "lang": "zh-TW", "text": "FreeType 越界寫入漏洞"}
+{"key": "1accac70d3dd340b", "lang": "zh-TW", "text": "Safe Browsing 元件中存在沙箱逃逸。此弱點已在 Firefox 162、Firefox ESR 153.9、Thunderbird 162 與 Thunderbird 153.9 中修復。"}
 {"key": "1b2854355b55d159", "lang": "zh-TW", "text": "ASUS Live Update 內嵌惡意程式碼漏洞"}
 {"key": "1b35bc5e1c49192b", "lang": "zh-TW", "text": "Enclave 是一個專為安全執行 AI 代理程式碼所設計的安全 JavaScript 沙箱。在 2.15.0 版本之前，libs/core/src/double-vm/parent-vm-bootstrap.ts 中的 createSecureProxy 會重新包裝透過其 get 陷阱（trap）所取得的值，但未定義 apply trap，因此對包裝函式進行呼叫的傳回值在未被包裝的情況下就到達了沙箱。因此，對 callTool() 所傳回的安全代理呼叫 .then() 會產生一個原始的主機 Promise（raw host Promise）。透過走訪該物件的原型鏈（prototype chain），並在執行階段組合屬性名稱以規避靜態元程式設計與建構函式存取規則，沙箱化指令碼可以觸及主機的 Function 建構函式，並以 Node.js 行程的權限在主機領域中執行任意程式碼。此問題已在 2.15.0 版本中修復。"}
 {"key": "1b4a01c5c47469dd", "lang": "zh-TW", "text": "適用於 Linux、Windows 與 Mac 的 Google Chrome 59.0.3071.86 以前版本以及 Android 的 59.0.3071.92 以前版本中，V8 存在型別混淆漏洞，允許遠端攻擊者透過精心製作的 HTML 網頁在沙箱內執行任意程式碼。"}
@@ -548,6 +556,7 @@
 {"key": "1b7e6e893ee868c5", "lang": "zh-TW", "text": "Fireware OS 的 IKEv2 EAP-MSCHAPv2 驗證程序中存在堆積溢位漏洞，允許遠端未經身份驗證的攻擊者透過發送特製的網路流量來執行任意程式碼。"}
 {"key": "1b8149681050e05d", "lang": "zh-TW", "text": "Cisco Secure Email Gateway 的 Advanced Malware Protection（AMP）功能中的漏洞，可能允許未經驗證的遠端攻擊者在底層作業系統上寫入任意檔案。此漏洞源於啟用檔案信譽服務時，電子郵件附件處理不當。攻擊者可以透過受影響裝置傳送含有特製附件的電子郵件來利用此漏洞。成功利用此漏洞可讓攻擊者寫入任意檔案，並在底層作業系統上以 root 權限執行命令。"}
 {"key": "1bab27d94a93591d", "lang": "zh-TW", "text": "GIGABYTE 多款產品未明確漏洞"}
+{"key": "1bae34333d820a94", "lang": "zh-TW", "text": "由於 Graphics: WebRender 元件中的邊界條件不正確而導致沙箱逃逸。此弱點已在 Firefox 162、Firefox ESR 115.47、Firefox ESR 153.9、Thunderbird 162 與 Thunderbird 153.9 中修復。"}
 {"key": "1bb51d1bc1616f8f", "lang": "zh-TW", "text": "圖形處理中的整數溢位或環繞"}
 {"key": "1bb7cf7a00d8762e", "lang": "zh-TW", "text": "WatchGuard Endpoint Security 的 POP3 Parser 存在堆疊緩衝區溢位，允許遠端程式碼執行"}
 {"key": "1bd0ea5d32b2c20d", "lang": "zh-TW", "text": "Oracle Java SE 的 Oracle Java SE、Oracle GraalVM for JDK、Oracle GraalVM Enterprise Edition 產品（元件：Compiler）存在漏洞。受影響的支援版本為 Oracle Java SE：8u511b33-perf、17.0.21.0.3、21.0.13.0.3、25.0.5.0.3、27.0.1.0.3；Oracle GraalVM for JDK：17.0.21.0.3 與 21.0.13.0.3；Oracle GraalVM Enterprise Edition：21.3.20.0.3。此漏洞不易利用，未經驗證且具網路存取權的攻擊者可透過多種協定入侵 Oracle Java SE、Oracle GraalVM for JDK、Oracle GraalVM Enterprise Edition。成功攻擊此漏洞可導致 Oracle Java SE、Oracle GraalVM for JDK、Oracle GraalVM Enterprise Edition 遭接管。注意：此漏洞僅能透過向指定元件中的 API 提供資料來利用（例如透過網路服務），不需使用不受信任的 Java Web Start 應用程式或不受信任的 Java applet。CVSS 3.1 基本分數 8.1（影響機密性、完整性與可用性）。CVSS 向量：(CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H)。"}
@@ -564,6 +573,7 @@
 {"key": "1c56d6a2e0892c4b", "lang": "zh-TW", "text": "F5 BIG-IP 缺少驗證漏洞"}
 {"key": "1c70bd57e58d3bed", "lang": "zh-TW", "text": "WAVLINK WL-WN530BE1-A ioos protocol.csp FUN_0001f94c 基於堆疊的溢位"}
 {"key": "1c7834a291f02766", "lang": "zh-TW", "text": "node-wkhtmltopdf 版本 0.3.0 到 0.4.0 會從任意的 options-object 鍵衍生命令列選項名稱，並在 macOS 與 Linux 上將產生的引數組合成由 shell 解釋執行的命令。攻擊者若能促使消耗端應用程式傳入攻擊者控制的 options 物件，即可利用選項名稱中的 shell 中繼字元，以 Node.js 行程權限執行命令。"}
+{"key": "1c7ce0e764324401", "lang": "zh-TW", "text": "Fanvil i16S 診斷端點 I10V 作業系統指令注入漏洞"}
 {"key": "1c9eb07f5e8625de", "lang": "zh-TW", "text": "在 6.5-1804.1922 之前的 Aviatrix Controller 6.x 中發現了一個弱點。該弱點允許未授權的使用者透過目錄特權漏洞（directory traversal）上傳具有危險類型的檔案並執行任意程式碼。"}
 {"key": "1ca02ac71e037510", "lang": "zh-TW", "text": "Collabora Online Built-in CODE Server 26.4.303 之前版本（richdocumentscode，一個 Nextcloud app）允許遠端程式碼執行，已於 2026 年 9 月與 10 月在野外遭到利用；此漏洞不同於 CVE-2025-66208。這是 CODE server 未在執行時（例如產品剛重新啟動）proxy.php 中的作業系統命令注入。獨立部署的 Collabora Online 伺服器沒有此漏洞；只有搭配 CODE Server 的這種部署方式受影響。"}
 {"key": "1ca6c4fd2866e70d", "lang": "zh-TW", "text": "Red Hat JBoss RichFaces Framework 表達式語言注入漏洞"}
@@ -582,6 +592,7 @@
 {"key": "1d3a6d8490817698", "lang": "zh-TW", "text": "SurrealDB 1.0.0 起至 4.0.0 之前版本透過 JavaScript 內建橋接造成函式能力限制繞過"}
 {"key": "1d6cc622dc5e65cb", "lang": "zh-TW", "text": "Google Chromium WebRTC Heap Buffer Overflow Vulnerability"}
 {"key": "1d7f5ddf793505a2", "lang": "zh-TW", "text": "Linux 與 UNIX 上的 RARLAB UnRAR 6.12 之前版本允許在解壓縮（亦即 unpack）作業期間進行目錄游走以寫入檔案，如透過建立 ~/.ssh/authorized_keys 檔案所示。注意：WinRAR 與 Android RAR 不受影響。"}
+{"key": "1dae66b90e7f8346", "lang": "zh-TW", "text": "Safe Browsing 元件中的沙箱逃逸"}
 {"key": "1db4d15dcd31cc5a", "lang": "zh-TW", "text": "WordPress 6.8.x 在 6.8.6 以前、6.9.x 在 6.9.5 以前與 7.0.x 在 7.0.2 以前版本未妥善清理 WP_Query 的 author__not_in 參數，當外掛或佈景主題將不受信任的輸入傳遞給該參數時，可能會導致 SQL 隱碼攻擊。"}
 {"key": "1dbee9f2c3abc41b", "lang": "zh-TW", "text": "Google Chrome 146.0.7680.75 之前的 V8 中存在不當實作，允許遠端攻擊者透過精心製作的 HTML 頁面在沙箱內執行任意程式碼。(Chromium 安全性嚴重性：高)"}
 {"key": "1dd26d2a70548d0d", "lang": "zh-TW", "text": "BIG-IP Configuration utility 未驗證的遠端程式碼執行漏洞"}
@@ -598,6 +609,7 @@
 {"key": "1e32b2a63e981c70", "lang": "zh-TW", "text": "Zombify <= 1.7.5 - 未驗證的任意檔案上傳"}
 {"key": "1e38fe2ca274dc3e", "lang": "zh-TW", "text": "Accellion FTA 作業系統指令注入漏洞"}
 {"key": "1e3edd426a057406", "lang": "zh-TW", "text": "耗盡速率限制器即可繞過 EmailAuth"}
+{"key": "1e40fdf96672b524", "lang": "zh-TW", "text": "Google MCP Toolbox (genai-toolbox) 0.26.0 至 1.14.0 版中的關鍵功能缺少身份驗證，當停用 UseClientOAuth 時，未經驗證的遠端攻擊者可透過工具層級的 Authorized() 方法覆寫來執行具權限的工具並修改下游的 Google Cloud 資源。"}
 {"key": "1e41579f7e0a9ba8", "lang": "zh-TW", "text": "Dreamweaver Desktop 受到不當輸入驗證漏洞的影響，這可能在目前使用者的環境中導致任意程式碼執行。攻擊者可以利用此漏洞來執行任意程式碼。利用此問題不需要使用者互動。範圍已改變。"}
 {"key": "1e59e890d67aa37a", "lang": "zh-TW", "text": "OpenNMS Meridian 與 Horizon 內附的 Hawtio 管理主控台存在身分驗證繞過漏洞。此漏洞僅影響已安裝 Hawtio 主控台（opennms-webapp-hawtio 套件）的安裝環境。預設的 opennms/horizon 開源容器映像檔會安裝並暴露 Hawtio 主控台。Meridian 與其他基於套件的安裝方式僅透過選用的 opennms-webapp-hawtio 套件包含此主控台，該套件預設並未安裝。Hawtio 網路應用程式在獨立的 /hawtio 內容中執行，Spring Security 過濾器鏈並未涵蓋此內容。Hawtio 偵測到類別路徑上的 Spring Security，假設有外部過濾器保護它，因而停用自身的登入功能。未經身分驗證的遠端攻擊者可觸及 Hawtio 代理伺服器、取得帶有任何 Authorization 標頭值的連線階段，並透過 Jolokia 取得完整的 JMX 存取權。攻擊者可安裝 OSGi 套件並以 OpenNMS 服務帳戶執行任意程式碼。該開放代理伺服器亦可觸及僅在迴圈介面上聆聽的服務，這允許伺服器端請求偽造，例如事件注入。此修復新增了一個 Hawtio 網路描述元，可對 Hawtio 內容隱藏 Spring Security 類別，使 Hawtio 強制執行自身的登入機制。解決方案是升級至 Meridian 2024.3.16、2025.0.13、2026.0.3 與 Horizon 37.0.0 或更新版本。Meridian 與 Horizon 安裝說明指出，它們旨在安裝於組織的私有網路內，不應直接從網際網路存取。"}
 {"key": "1e6372e0cf4f333f", "lang": "zh-TW", "text": "Microsoft Ancillary Function Driver (afd.sys) 不當輸入驗證漏洞"}
@@ -774,6 +786,7 @@
 {"key": "264633ffb3a73dcf", "lang": "zh-TW", "text": "PAN-OS：不當簽章驗證漏洞"}
 {"key": "264f0092c66267df", "lang": "zh-TW", "text": "D-Link DCS931L 與 DCS932L 1.12.03/1.12.02 中發現了一個弱點。受影響的是 Wireless Configuration 元件的 setSystemWireless 函式。對 APKey1 參數進行操控可能導致作業系統指令注入。此攻擊可遠端執行。該漏洞利用程式碼已被公開並可能被用於攻擊。此漏洞僅影響維護者不再支援的產品。"}
 {"key": "2659533894a8c17d", "lang": "zh-TW", "text": "Apple iOS、iPadOS 與 macOS WebKit 遠端程式碼執行漏洞"}
+{"key": "268c6692317fc639", "lang": "zh-TW", "text": "由於 Console 元件中的邊界條件不正確而導致的沙箱逃逸"}
 {"key": "268e1bd29048510a", "lang": "zh-TW", "text": "在 Sungrow Logger1000A 中，一個具備權限的服務帳號使用了可預測的密碼產生機制。若該帳號被啟用，攻擊者可能會推導出有效的憑證，並以提升的權限取得對該裝置的未授權存取。"}
 {"key": "269a460b838cb5d5", "lang": "zh-TW", "text": "針對 CVE-2026-18556 的不完整修補程式，允許在 2026.3.1 (含) 以前的 N-central 版本中進行身分驗證繞過與帳戶接管。"}
 {"key": "269ab36b390ffeb9", "lang": "zh-TW", "text": "Nagios XI 版本 xi-5.7.5 存在作業系統指令注入漏洞。該漏洞存在於 /usr/local/nagiosxi/html/includes/configwizards/switch/switch.inc.php 檔案中，是由於未妥善過濾經過身份驗證且由使用者透過單一 HTTP 請求所控制的輸入，可能導致在 Nagios XI 伺服器上執行作業系統指令注入。"}
@@ -916,6 +929,7 @@
 {"key": "2c6281db28c4932f", "lang": "zh-TW", "text": "SiteGuard Server Edition 存在作業系統命令注入漏洞，可能允許攻擊者在執行受影響產品的系統上，以 root 或 SYSTEM 權限執行任意作業系統命令。"}
 {"key": "2c70a21805fba49d", "lang": "zh-TW", "text": "20.0.8.37 之前的 VMware Workspace ONE UEM console 20.0.8、20.11.0.40 之前的 20.11.0、21.2.0.27 之前的 21.2.0，以及 21.5.0.37 之前的 21.5.0 包含一個伺服器端請求偽造 (SSRF) 漏洞。此問題可能會允許具備 UEM 網路存取權限的惡意攻擊者在未經身份驗證的情況下發送請求，並取得敏感資訊的存取權。"}
 {"key": "2c7db9922e00917c", "lang": "zh-TW", "text": "Cisco IOS XR Software Cisco Discovery Protocol 格式字串漏洞"}
+{"key": "2c7dfd1009e18814", "lang": "zh-TW", "text": "TRENDnet TEW-635BRM up to 20261115 中發現了一個漏洞。受到此漏洞影響的是組件 mini_httpd 的未知功能。執行操控可能導致超出範圍寫入（out-of-bounds write）。此攻擊可透過遠端發動。該漏洞利用程式已經發布，可能會被利用。廠商早期已被聯繫披露此漏洞，但未做任何回應。"}
 {"key": "2c88ebd93eb02be2", "lang": "zh-TW", "text": "JAI-EXT 是一個旨在擴充 Java Advanced Imaging (JAI) API 的開源專案。允許透過網路請求提供 Jiffle 指令碼的程式可能會導致遠端程式碼執行，因為 Jiffle 指令碼會透過 Janino 編譯為 Java 程式碼並執行。特別是，這會影響下游的 GeoServer 專案。1.2.22 版本將包含一個修補程式，可停用將惡意程式碼注入所產生指令碼的功能。無法升級的使用者可以從類別路徑（classpath）中移除 janino-x.y.z.jar，來取消最終應用程式編譯 Jiffle 指令碼的能力。"}
 {"key": "2c89b523cebcebcd", "lang": "zh-TW", "text": "Splunk Enterprise 中的 PostgreSQL Sidecar 服務端點存在未驗證的任意檔案建立與截斷漏洞"}
 {"key": "2c91521b99529f90", "lang": "zh-TW", "text": "Symfony\\Component\\Filesystem\\Path 的多數方法依賴 Path::split()，該函式會將第一個 :// 之前的所有內容視為路徑的根。它不會檢查此前綴是否為 URI scheme，因此該前綴中的 .. 區段永遠不會被解析。PHP 只在字串開頭才辨識 scheme。因此，對 PHP 而言，/base/../x://../secret.txt 是指向 /secret.txt 的一般本機路徑，而 Path::isBasePath('/base', '/base/../x://../secret.txt') 卻傳回 true。canonicalize()、join()、makeAbsolute() 與 makeRelative() 也以同樣方式受影響。部分應用程式會以 isBasePath() 或 canonicalize() 檢查由使用者輸入組成的路徑，再開啟該路徑。這些應用程式可能因此被迫讀取或寫入預期目錄以外的檔案。在 Symfony 6.4 及之後的版本中，AssetMapper 元件會以 Path::join() 組出遠端套件在其 CSS 中所參照檔案的路徑。因此，惡意或遭入侵的套件可讓 importmap:require 或 importmap:install 在 assets/vendor 以外寫入它所選擇的檔案。例如，CSS 的 url(../../../../../public/x://shell.php) 會寫入 public/x:/shell.php。現在，只有在 PHP 會尋找同名 stream wrapper 時，前綴才被視為 scheme，也就是位於路徑開頭、由兩個以上的字母、數字、+、- 或 . 組成，後面接著 :// 的前綴。其他前綴則視為一般路徑區段，其後的 .. 區段會被解析。phar://、file://、vfs:// 或 compress.zlib:// 等真正的 scheme 仍可正常運作。"}
@@ -1025,9 +1039,11 @@
 {"key": "31aa67a9b46ee400", "lang": "zh-TW", "text": "1.0.0-alpha.8 起至 6.76.0 之前的 Ghost 包含一個暴力破解防護繞過漏洞，可讓未經身份驗證的攻擊者透過並發請求超過設定的嘗試次數限制。攻擊者可以進行過多的員工登入、2FA 驗證碼、會員登入電子郵件以及私人網站存取嘗試，以猜測憑證或驗證碼。"}
 {"key": "31b7285825343517", "lang": "zh-TW", "text": "Desktop Window Manager 專權漏洞"}
 {"key": "31d42d99308ca691", "lang": "zh-TW", "text": "在 David-Crty Databasement 1.7.12 之前的版本中發現安全漏洞。此漏洞影響 Toast Notification Helper 元件的 app/Traits/Toast.php 檔案中的 toast 函式。對 icon 參數的操作會導致對範本引擎中使用的特殊元素進行不當的中和。攻擊可以遠端發起。升級至 1.7.13 版本可以修復此問題。此修補程式的識別碼為 713f71f5336663493e8c4dc07e7f3e96a291775b。應升級受影響的元件。"}
+{"key": "31d4d05910e50e8e", "lang": "zh-TW", "text": "TRENDnet TEW-635BRM setup.cgi vpn_drop 作業系統指令注入"}
 {"key": "31e1963b43402c15", "lang": "zh-TW", "text": "TOTOLINK CA1200-PoE 網頁管理 upgrade.so setUpgradeFW 作業系統指令注入"}
 {"key": "31f50ce975981c5c", "lang": "zh-TW", "text": "在 Administration Console 中識別出一個經過驗證的遠端程式碼執行 (RCE) 漏洞。"}
 {"key": "32063197242135f7", "lang": "zh-TW", "text": "vRealize Operations Manager API 8.4 以前版本中的伺服器端請求偽造（CVE-2021-21975）可能允許具備 vRealize Operations Manager API 網路存取權限的惡意攻擊者發動伺服器端請求偽造攻擊以竊取管理者憑證。"}
+{"key": "320ad340b9698d38", "lang": "zh-TW", "text": "在 Progress ShareFile Storage Zones Controller v6.0.0 至 v6.0.3 中，由於對 WOPI 存取權杖的真實性驗證不足，允許遠端未經身份驗證的攻擊者偽造 WOPI 服務接受的權杖，從而未經授權地讀取和修改資源。"}
 {"key": "32200b4d7e9c4765", "lang": "zh-TW", "text": "illumos NFS 伺服器中存在越界寫入漏洞，允許遠端攻擊者損毀核心記憶體。usr/src/uts/common/fs/nfs/nfs3_xdr.c 中的 xdr_inline_decode_nfs_fh3() 會將 NFSv3 檔案參照代號（file handle）的兩個變動長度欄位長度與代號總大小進行檢查，但未針對其複製目標的 26 位元組（NFS_FH3MAXDATA）陣列進行檢查，因此經過特製的檔案參照代號會導致解碼後的代號溢位最多 16 位元組。諸如 LOOKUP 等要求的引數包含一個檔案參照代號後接一個名稱。對於這些要求，溢位會覆寫接收名稱的緩衝區指標。隨後，同一要求中所提供的名稱會被複製到攻擊者所選擇的位址。引數在要求經過驗證或與輸出目錄比對之前進行解碼。因此，能夠向 NFS server 發送要求的遠端未驗證攻擊者可以將自選的資料寫入自選的核心位址。這可能會導致在核心中執行任意程式碼。當 NFS 伺服器在非全域區域（non-global zone）中執行時，其影響將擴及該區域以外的整個系統。NFSv4 檔案參照代號解碼器 xdr_inline_decode_nfs_fh4() 也缺乏相同的檢查。NFSv4 受到的影響較小，因為其檔案參照代號是獨立配置的，且溢位僅會損毀鄰近的核心堆積（heap）記憶體。此瑕疵自 2006 年起即已存在（illumos-gate commit 27242a7c），並影響所有 illumos-gate commit c440d1a5 之前的 illumos 發行版本。"}
 {"key": "32255da6e29e5025", "lang": "zh-TW", "text": "U.motion Builder 軟體 1.3.4 版本存在 SQL 資料隱碼攻擊 (CWE-89) 漏洞，當輸入不當的字元組合時，可能會導致非預期的程式碼執行。"}
 {"key": "3230ced78bac677a", "lang": "zh-TW", "text": "Google Chrome 158.0.8127.107 之前的版本中，其 Bluetooth 存在使用後釋放 (use-after-free) 漏洞，允許遠端攻擊者透過精心製作的 HTML 網頁在沙箱外執行任意程式碼。(Chromium 安全性嚴重程度：高)"}
@@ -1051,6 +1067,7 @@
 {"key": "331de576d2f090d8", "lang": "zh-TW", "text": "ServiceNow 已修復存在於 Washington DC、Vancouver 及更早版本 Now Platform 中的輸入驗證漏洞。此漏洞可能允許未經身份驗證的使用者在 Now Platform 的權限情境下遠端執行程式碼。該漏洞已透過 2024 年 6 月修補週期中發布的下列修補程式與熱修復程式進行修復。若您尚未套用，建議您盡快針對您的執行個體套用相關的安全性修補程式。"}
 {"key": "3331b06b95a44cea", "lang": "zh-TW", "text": "8.4.0 之前的 AlchemyCMS 8.4.8 包含一個儲存型跨站指令碼漏洞，允許 Editor 或 Author 使用者透過管理員選擇元件中未跳脫的附件與頁面名稱來注入標記。攻擊者可以儲存標記，當其他管理員開啟預先選取的選擇項（例如 Link ingredient 對話框）時會執行該標記，以受害者的身分執行管理員動作。"}
 {"key": "3338a91c34bc78c3", "lang": "zh-TW", "text": "remote_service.cc 的 StartDescriptorDiscovery 中，由於服務物件在仍迭代其特性（characteristic）時，於同步回呼內遭銷毀，可能發生釋放後使用（use after free）。這可能導致遠端（近距離／相鄰）程式碼執行，且不需要額外的執行權限。利用此漏洞不需要使用者互動。"}
+{"key": "333d0c44a6123e69", "lang": "zh-TW", "text": "由於 Graphics: WebGPU 元件中的邊界條件不正確，導致沙箱逃逸。此漏洞已在 Firefox 162 與 Thunderbird 162 中修復。"}
 {"key": "3355a7f53d0147dd", "lang": "zh-TW", "text": "OmniRoute v3.8.52 之前的版本在 ACP 登錄檔的 tokenizeVersionCommand 函式中包含作業系統指令隱碼漏洞，這允許攻擊者透過使用反斜線跳脫序列將多個參數摺疊成單一 Token，來繞過 version-probe 參數限制。攻擊者可提交精心製作的 versionCommand（例如 node\\ -e\\ require(...)）來突破 SAFE_VERSION_PROBE_ARG 檢查，並透過在伺服器節點上使用 shell:true 的 execFileSync 來實現遠端程式碼執行。"}
 {"key": "3360286ffa2b651e", "lang": "zh-TW", "text": "Windows Update Medic Service 權限提升漏洞"}
 {"key": "336b3077bea8f995", "lang": "zh-TW", "text": "Fortinet FortiClientEMS 7.4.5 至 7.4.6 版本中存在不當存取控制漏洞，可能允許未經驗證的攻擊者透過精心製作的請求執行未授權的程式碼或指令。"}
@@ -1167,6 +1184,7 @@
 {"key": "393c33a26e8b19de", "lang": "zh-TW", "text": "D-Link DIR-610 設備遠端指令執行"}
 {"key": "3949f53d5cdde2f0", "lang": "zh-TW", "text": "微軟已獲悉內建於支援之 Windows 作業系統中的第三方 Agere Modem 驅動程式存在漏洞。這是關於即將移除 ltmdm64.sys 驅動程式的公告。該驅動程式已在十月份的累積更新中被移除。依賴此特定驅動程式的傳真數據機硬體將無法再於 Windows 上運作。微軟建議移除對此硬體的任何現有相依性。"}
 {"key": "394e908349a182fa", "lang": "zh-TW", "text": "@fastify/middie 透過請求路徑比對不一致造成路徑範圍 middleware 繞過"}
+{"key": "39535ac29a3e0c3c", "lang": "zh-TW", "text": "Joomla 擴充功能 - fabrikar.com - 在 Fabrik 1.0.0-4.7.9、5.0.0-5.5.0 的評估範本中透過使用者預留位置進行遠端程式碼執行"}
 {"key": "395d74a641f5a9f6", "lang": "zh-TW", "text": "ExifTool 遠端程式碼執行漏洞"}
 {"key": "3960409545c5430c", "lang": "zh-TW", "text": "Microsoft Office SharePoint 中的不當驗證允許未授權的攻擊者透過網路進行欺騙。"}
 {"key": "3969d5d14ef71d49", "lang": "zh-TW", "text": "韌體更新程序會檢查裝置型號識別碼與未加金鑰的 MD5 檢查碼，但未驗證廠商簽章。未驗證身分的遠端攻擊者若能透過更新路徑傳送映像檔，便可修改映像檔及其檢查碼，導致裝置安裝並執行攻擊者控制的韌體。所回報的 FTP 與 HTTP 上傳路徑接受原廠預設的管理員憑證。結合 CVE-2026-94302 後，未驗證身分的組態寫入可能會允許在沒有這些憑證的情況下進行韌體暫存與安裝。"}
@@ -1237,6 +1255,8 @@
 {"key": "3cb47c107684c94f", "lang": "zh-TW", "text": "Oracle Solaris 與 Zettabyte File System (ZFS) 未指定漏洞"}
 {"key": "3cb9255eed665a0b", "lang": "zh-TW", "text": "Adobe Reader 與 Acrobat 9.x (9.5.5 之前的版本)、10.x (10.1.7 之前的版本) 以及 11.x (11.0.03 之前的版本) 中存在整數溢位，允許攻擊者透過未指定的向量執行任意程式碼，此為不同於 CVE-2013-2727 的另一項弱點。"}
 {"key": "3ccbc32f8603f1a9", "lang": "zh-TW", "text": "Justice AV Solutions (JAVS) Viewer 中含有惡意程式碼"}
+{"key": "3cda247899dc046a", "lang": "zh-TW", "text": "由於 Graphics: CanvasWebGL 元件中的邊界條件不正確而導致的沙箱逃逸"}
+{"key": "3d008116ceff7ce4", "lang": "zh-TW", "text": "BlackVue K970X Plus Boa CGI blackvue_log.cgi 主要堆疊基礎溢位"}
 {"key": "3d0d9120f3765208", "lang": "zh-TW", "text": "Google Chrome 159.0.8154.58 以前版本中 OptimizationGuide 的權限提升漏洞，允許遠端攻擊者潛在地..."}
 {"key": "3d1720c634222ff8", "lang": "zh-TW", "text": "Fortinet FortiOS 6.0.0 至 6.0.4、5.6.0 至 5.6.8、5.4.1 至 5.4.10 以及 FortiProxy 2.0.0、1.2.0 至 1.2.8、1.1.0 至 1.1.6、1.0.0 至 1.0.7 的 SSL VPN 網頁入口網站存在不當授權漏洞，允許未經身份驗證的攻擊者透過精心偽造的 HTTP 請求修改 SSL VPN 網頁入口網站使用者的密碼。"}
 {"key": "3d1cc90cda1a774e", "lang": "zh-TW", "text": "在 TRENDnet TEW-751DR 與 TEW-733GR 1.03B01 中偵測到資安漏洞。受影響的是 UPnP Igd Control Endpoint 元件的 /soap.cgi 檔案中的 soapcgi_main 函式。對 service 引數進行此種操控會導致作業系統指令注入。攻擊可透過遠端發動。該漏洞已被公開發布且可能遭到利用。"}
@@ -1272,6 +1292,7 @@
 {"key": "3e7b0c4f0d041bf5", "lang": "zh-TW", "text": "Windows 核心處理記憶體中物件的方式存在權限提升漏洞，亦稱為「Windows 核心權限提升漏洞」。此 CVE 編號與 CVE-2020-0913、CVE-2020-1000、CVE-2020-1003 不同。"}
 {"key": "3e7fba4a2ec891b0", "lang": "zh-TW", "text": "Mac 版 Google Chrome 中 ANGLE 的超出邊界記憶體存取漏洞（小於 143.0.7499.110），允許遠端攻擊者透過精心製作的 HTML 頁面進行超出邊界記憶體存取。（Chromium 安全性嚴重程度：高）"}
 {"key": "3ee5259f561583fe", "lang": "zh-TW", "text": "Microsoft Office 2007、Microsoft Office 2010、Microsoft Office 2013 與 Microsoft Office 2016 中的 Equation Editor 存在遠端程式碼執行弱點，這是由於處理記憶體中物件的方式所致，亦稱為「Microsoft Office 記憶體損毀弱點」。此 CVE 與 CVE-2018-0797 和 CVE-2018-0812 不同。"}
+{"key": "3ef56e45efcfb545", "lang": "zh-TW", "text": "Apache CXF 的 JMS 傳輸層在未啟用 allowObjectMessages 時會拒絕接收的 ObjectMessage，但它始終會使用 StreamMessage.readObject() 來讀取接收的 StreamMessage。使用其 StreamMessage 實作可解碼序列化 Java 物件的 JMS 提供者（例如預設組態下的 RabbitMQ JMS 用戶端）時，能夠發布訊息至 CXF JMS 端點或用戶端所消費之目的地的攻擊者，即使在停用 allowObjectMessages 的情況下也能觸發 Java 反序列化。這發生在 CXF 的安全性攔截器執行之前。如果類別路徑（classpath）上有合適的 gadget 鏈，可能會導致遠端程式碼執行。將 StreamMessage 限制在 JMS 規範允許的基本型別的提供者則不受影響。建議使用者升級至 4.2.5、4.1.10 或 3.6.14 版本以修復此問題。"}
 {"key": "3ef7fa58ceb375d2", "lang": "zh-TW", "text": "Tenda AC10U 15.03.06.48 存在漏洞。此問題影響 ATE Service 元件的 /bin/httpd 檔案中的 ate_ifconfig_set 函式。進行惡意操作可能導致作業系統指令注入。此攻擊可遠端執行，且攻擊程式已被公開揭露並可能遭到利用。"}
 {"key": "3efc1b54f198dc94", "lang": "zh-TW", "text": "Adobe Acrobat 與 Reader 緩衝區溢位漏洞"}
 {"key": "3f108e5c6ed2ef14", "lang": "zh-TW", "text": "Gladinet CentreStack 與 Triofox 使用硬式編碼密碼金鑰漏洞"}
@@ -1281,7 +1302,9 @@
 {"key": "3f1c5bf97cbcac07", "lang": "zh-TW", "text": "Cisco Secure Firewall Adaptive Security Appliance (ASA) 軟體與 Cisco Secure Firewall Threat Defense (FTD) 軟體的遠端存取 SSL VPN 服務中存在漏洞，未經身份驗證的遠端攻擊者可能利用該漏洞導致裝置無預警重新載入，進而造成阻斷服務（DoS）狀態。此漏洞是由於處理 HTTP 要求時的錯誤檢查不足所致。攻擊者可以透過向受影響裝置上的遠端存取 SSL VPN 服務傳送精心製作的 HTTP 要求來利用此漏洞。成功利用此漏洞可能允許攻擊者導致受影響的裝置重新載入，進而造成 DoS 狀態。"}
 {"key": "3f1e1470b735e620", "lang": "zh-TW", "text": "VMware 多款產品權限提升漏洞"}
 {"key": "3f400dc7f1a6fd89", "lang": "zh-TW", "text": "Archive_Tar 1.4.10 (含) 之前的版本，其檔案名稱 sanitization 僅針對 phar 攻擊，因此其他任何 stream-wrapper 攻擊（例如使用 file:// 覆寫檔案）仍然可以成功。"}
+{"key": "3f414c459f0205c8", "lang": "zh-TW", "text": "在 Fanvil i16S 2.12.19 與先前版本中發現安全漏洞。此漏洞影響組件 Diagnostic Endpoint 的 /customer/bin/I10V 檔案中的未知部分。進行此類篡改會導致作業系統指令注入。此攻擊有可能遠端發起。該漏洞利用程式已公開揭露並可能遭到使用。廠商早已被聯繫並知悉此揭露，但未做任何回應。"}
 {"key": "3f4dcacd916fa410", "lang": "zh-TW", "text": "研究發現，在某些非預設配置下，Apache Log4j 2.15.0 中針對 CVE-2021-44228 的修復並不完整。當日誌配置使用非預設的 Pattern Layout 並搭配 Context Lookup（例如 $${ctx:loginId}）或 Thread Context Map 模式（%X、%mdc 或 %MDC）時，若攻擊者能夠控制執行緒內容對應（Thread Context Map, MDC）的輸入資料，便能利用 JNDI Lookup 模式精心打造惡意輸入資料，在某些環境中導致資訊外洩與遠端程式碼執行，並在所有環境中導致區域程式碼執行。Log4j 2.16.0（Java 8）與 2.12.2（Java 7）透過移除對訊息查詢模式（message lookup patterns）的支援以及預設停用 JNDI 功能來修正此問題。"}
+{"key": "3f4f08f85df9a0c7", "lang": "zh-TW", "text": "DOM 內的沙箱逃逸：Workers 元件。此漏洞已在 Firefox 162 與 Thunderbird 162 中修復。"}
 {"key": "3f786ba9e130c07d", "lang": "zh-TW", "text": "ABUS Secvest 內建網頁伺服器堆疊基礎溢位"}
 {"key": "3f7bafc8ea8b96df", "lang": "zh-TW", "text": "Apple 記憶體損毀漏洞"}
 {"key": "3f8076113da2a632", "lang": "zh-TW", "text": "Dell Secure Connect Gateway - Virtual Edition 5.36.00.16 之前的版本包含憑證驗證不當弱點。未經身份驗證的本機攻擊者可能利用此弱點，導致阻斷服務與資訊洩漏。"}
@@ -1397,6 +1420,7 @@
 {"key": "44718b78baa091a6", "lang": "zh-TW", "text": "IBM Data Risk Manager 遠端程式碼執行漏洞"}
 {"key": "44835526233ecf25", "lang": "zh-TW", "text": "Adobe ColdFusion 9.0、9.0.1、9.0.2 與 10 中的 administrator.cfc 允許遠端攻擊者透過使用預設的空白密碼登入 RDS 元件並利用此工作階段來存取管理網頁介面，藉此繞過身分驗證並可能執行任意程式碼，此漏洞已於 2013 年 1 月遭受野外利用。"}
 {"key": "44851caed311562a", "lang": "zh-TW", "text": "Apache Axis 1.x（已終止支援）：透過 SOAP fault exceptionName 進行未經驗證的遠端類別實例化"}
+{"key": "449d1c39c5542076", "lang": "zh-TW", "text": "PrestaShop 的 NACEX 模組記錄檔中存在敏感資訊洩漏。該模組將 NACEX 服務登入憑證以明文形式儲存在這些記錄檔中，同時包含客戶的聯絡與配送詳細資訊、訂單編號及錯誤訊息。未經驗證的遠端攻擊者可存取這些檔案並取得其內容。"}
 {"key": "44ac013425bd552b", "lang": "zh-TW", "text": "Cisco IOS 12.4 在 871 Integrated Services Router 上的 HTTP Administration 元件中存在多個跨站請求偽造（CSRF）弱點，允許遠端攻擊者透過 (1) 傳送特定「show privilege」指令至 /level/15/exec/- URI，以及 (2) 傳送特定「alias exec」指令至 /level/15/exec/-/configure/http URI 來執行任意指令。注意：部分詳細資訊取自第三方資訊。"}
 {"key": "44ac5a9d4aa96765", "lang": "zh-TW", "text": "SonicWall SMA 100 設備堆疊基礎緩衝區滿溢漏洞"}
 {"key": "44bb698adf439d5b", "lang": "zh-TW", "text": "Kubeflow Model Registry 允許透過過度寬鬆的 Istio 授權政策進行跨租戶存取"}
@@ -1759,6 +1783,7 @@
 {"key": "548004887e88bfc8", "lang": "zh-TW", "text": "透過改進狀態管理解決了一個邏輯問題。此問題已在 macOS Big Sur 11.3 與 Security Update 2021-002 Catalina 中修復。惡意應用程式可能會繞過 Gatekeeper 檢查。Apple 已經接獲此問題可能遭到積極利用的通報。"}
 {"key": "5484bbe5626cf4c1", "lang": "zh-TW", "text": "VMware Workspace One Access、Access Connector、Identity Manager 與 Identity Manager Connector 存在指令隱碼漏洞。"}
 {"key": "548a88146cb8cb07", "lang": "zh-TW", "text": "位於 Windows、Mac OS X、Linux 與 Solaris 上的 Adobe Flash Player 10.3.183.15 以前版本以及 11.x 11.1.102.62 以前版本；Android 2.x 與 3.x 上的 11.1.111.6 以前版本；以及 Android 4.x 上的 11.1.115.6 以前版本，允許攻擊者透過未指定的向量執行任意程式碼或造成阻斷服務（記憶體損毀）。"}
+{"key": "549885d6ed450c05", "lang": "zh-TW", "text": "TRENDnet TEW-635BRM 20261115 之前的版本發現了一個漏洞。此問題影響檔案 /usr/sbin/setup.cgi 中的 ping_test/vpn_connect/vpn_drop 函式。對 c4_IPAddr/policy_name 引數的操作會導致作業系統指令注入。攻擊可以遠端發起。該漏洞利用程式碼已被公開揭露且可能會被使用。廠商早已被聯繫有關此揭露事宜，但未做任何回應。"}
 {"key": "54a3767766754b12", "lang": "zh-TW", "text": "Apple iOS 9.3.5 之前的核心允許攻擊者透過精心製作的應用程式從記憶體中取得敏感資訊。"}
 {"key": "54a91dbd3abff3de", "lang": "zh-TW", "text": "Incus 7.7.0 之前的版本透過叢集轉發請求者標頭（Cluster Forwarded Requestor Headers）進行身分驗證繞過"}
 {"key": "54afcfd91ef4c7ec", "lang": "zh-TW", "text": "D-Link R32 DHMAPI Action SetTimeSettings 作業系統指令注入"}
@@ -1804,6 +1829,7 @@
 {"key": "5664ea11aafcb0d9", "lang": "zh-TW", "text": "Livewire 在屬性更新還原期間容易受到遠端指令執行漏洞攻擊"}
 {"key": "566ab1843363d550", "lang": "zh-TW", "text": "WP connect 外掛（多個版本）- 透過植入後門的軟體造成未經驗證的遠端程式碼執行"}
 {"key": "566c6076c3151897", "lang": "zh-TW", "text": "Windows Search 遠端程式碼執行弱點"}
+{"key": "56756ec5c2b95fcb", "lang": "zh-TW", "text": "Fortinet FortiWeb 8.0.2 至 8.0.5、FortiWeb 7.6.5 至 7.6.9、FortiWeb 7.4.10 至 7.4.13 以及 FortiWeb 7.2.12 中存在不當的路徑名稱限制至受限目錄（「路徑穿越」）漏洞，可能允許遠端未經身份驗證的攻擊者繞過身份驗證並以管理員身分執行任何請求。"}
 {"key": "5676709d0cdc03ca", "lang": "zh-TW", "text": "Froxlor 2.0.24 到 2.3.17 之前的版本在 Root Cron 的 httpgroup 設定中存在引數隱碼攻擊（Argument Injection）漏洞"}
 {"key": "5679da62ad1656bd", "lang": "zh-TW", "text": "C-COM iNetVu 7715 韌體 9.11.1.1 以前版本透過未繫結的工作階段狀態進行驗證繞過"}
 {"key": "568abb2243942015", "lang": "zh-TW", "text": "Wren:AM 的舊版 JATO 使用者介面中存在未經身份驗證的 Java 反序列化漏洞"}
@@ -1958,6 +1984,7 @@
 {"key": "5d2929e3f90485d2", "lang": "zh-TW", "text": "Adobe Reader 與 Acrobat 9.x (9.5.4 以前版本)、10.x (10.1.6 以前版本) 以及 11.x (11.0.02 以前版本) 中的緩衝區溢位允許遠端攻擊者透過精心製作的 PDF 文件執行任意程式碼，此漏洞已於 2013 年 2 月遭到實際攻擊利用。"}
 {"key": "5d31867065d1e242", "lang": "zh-TW", "text": "HEOS (AIOS-6) 設備中的韌體更新介面缺乏身份驗證"}
 {"key": "5d35355c46b5e91e", "lang": "zh-TW", "text": "GlideExpression Script 中的輸入驗證不完整"}
+{"key": "5d44e676f6370b43", "lang": "zh-TW", "text": "由於 Graphics: WebGPU 元件中的邊界條件不正確而導致的沙箱逃逸"}
 {"key": "5d479e9ab84be4fb", "lang": "zh-TW", "text": "Adobe ColdFusion 9.0、9.0.1 與 9.0.2 在未設定密碼的情況下，允許遠端攻擊者透過未指定的向量繞過身份驗證並可能執行任意程式碼，這已在 2013 年 1 月遭到實際攻擊利用。"}
 {"key": "5d52627c86108044", "lang": "zh-TW", "text": "Skype for Business 權限提升漏洞"}
 {"key": "5d5278eacbabdf52", "lang": "zh-TW", "text": "在 1735d29efa5896352c357bdbf3ba54f471d5a0ef 之前的 HHVM 中，StringBuffer::appendCursor 會默默地限制 th..."}
@@ -2122,6 +2149,7 @@
 {"key": "64e6c24fa8996ca9", "lang": "zh-TW", "text": "Rejetto HTTP File Server 2.3m 與之前的版本存在範本注入漏洞。此漏洞允許遠端未經身份驗證的攻擊者透過傳送經過特殊精心製作的 HTTP 要求，在受影響的系統上執行任意指令。截至 CVE 指派日期為止，Rejetto HFS 2.3m 已不再受支援。"}
 {"key": "64e7e42388edca7f", "lang": "zh-TW", "text": "Windows CryptoAPI (Crypt32.dll) 驗證橢圓曲線密碼學 (ECC) 憑證的方式存在欺騙漏洞。攻擊者可以利用欺騙的程式碼簽章憑證來簽署惡意可執行檔，使其看起來像是來自受信任的合法來源，亦稱為「Windows CryptoAPI 欺騙漏洞」。"}
 {"key": "64e987f201c3da0e", "lang": "zh-TW", "text": "Apache Struts 2.0.0 至 2.3.15 版允許遠端攻擊者透過帶有經過精心製作的 (1) action:、(2) redirect: 或 (3) redirectAction: 字首的參數來執行任意 OGNL 表達式。"}
+{"key": "64eaea5d8787161a", "lang": "zh-TW", "text": "DOM 裡的 Sandbox 逃逸：Workers 元件"}
 {"key": "64f32f97a75f85c8", "lang": "zh-TW", "text": "在 `github.com/eclipse-keypont/crypto11/v2` 版本 `<= 2.0.0-rc8`（以及已棄用的 v1 模組路徑 `github.com/ecl…"}
 {"key": "64f48870a7a0eedc", "lang": "zh-TW", "text": "部分遭覆寫的 session 檔案可導致遠端程式碼執行"}
 {"key": "6514db13f14546aa", "lang": "zh-TW", "text": "Sumavision Enhanced Multimedia Router (EMR) 3.0.4.27 中的 goform/formEMR30 允許在裝置上建立具有提高權限（管理者）的任意使用者，如透過 setString=new_user<*1*>administrator<*1*>123456 要求所展示者。"}
@@ -2135,6 +2163,7 @@
 {"key": "6571998f3c4cc2c9", "lang": "zh-TW", "text": "C Driver 中的 OCSP 回應器授權驗證不當"}
 {"key": "657214502c60dd05", "lang": "zh-TW", "text": "Persistent Visitor Parameters - 嚴重 - PHP 物件注入 - SA-CONTRIB-2026-0385"}
 {"key": "65751cf6778efd44", "lang": "zh-TW", "text": "D-Link R18 A1 httpd GetDeviceSettings_put 堆疊基礎溢位"}
+{"key": "657965def191a64b", "lang": "zh-TW", "text": "Openshift-lightspeed/lightspeed-rhel9-operator: openshift-lightspeed/lightspeed-agentic-rhel9-operator: lightspeed-operator: 由於 olmv0 RBAC 角色聚合可能導致潛在的權限提升"}
 {"key": "658c5dff6650f179", "lang": "zh-TW", "text": "Arm Mali GPU 核心驅動程式使用後釋放 (Use-After-Free) 漏洞"}
 {"key": "6590e59717d88aad", "lang": "zh-TW", "text": "Oracle WebLogic Server 不信任資料反序列化漏洞"}
 {"key": "65a42b5671476cec", "lang": "zh-TW", "text": "在受影響版本的 DANZ Monitoring Fabric (DMF) Analytics Node 中，具備該設備網路存取權限且未經身份驗證的遠端攻擊者，可濫用 ElasticSearch 警示功能來觸發來自預先設定之 Kibana webhook 的動作，進而將電子郵件、HTTP 請求或 syslog 訊息傳送至任何內部服務或遠端伺服器。"}
@@ -2211,6 +2240,7 @@
 {"key": "6994265f327eba7c", "lang": "zh-TW", "text": "Ivanti Connect Secure 25.1.1.3 與 22.8R2.6 之前版本使用可預測的檔名，允許已驗證的遠端攻擊者將內容受攻擊者控制的檔案上傳到磁碟上的已知位置。"}
 {"key": "69b8750357a673e7", "lang": "zh-TW", "text": "D-Link DWL-2600AP 無線基地台指令植入漏洞"}
 {"key": "69b953cc87dc158d", "lang": "zh-TW", "text": "WatchGuard System Manager 的 Management Server 代理程式介面存在缺少驗證漏洞，允許遠端未經身份驗證的攻擊者透過外露的管理端點擷取敏感的設定資料，並修改伺服器設定或憑證儲存庫項目。"}
+{"key": "69c2d9dc115e64ed", "lang": "zh-TW", "text": "WordPress Shiptimize for WooCommerce 外掛 <= 3.1.86 - SQL 隱碼攻擊漏洞"}
 {"key": "69c3c89bbdef691e", "lang": "zh-TW", "text": "Pangolin 1.21.0 之前版本透過路徑規則中 URL 編碼的斜線造成驗證繞過"}
 {"key": "69c4c204488faab4", "lang": "zh-TW", "text": "Apple iOS 與 iPadOS 核心權限提升漏洞"}
 {"key": "69c66c5b78a995c3", "lang": "zh-TW", "text": "Coupon API < 6.2.18 - 未驗證 SQL 注入與 API 金鑰洩漏"}
@@ -2221,11 +2251,13 @@
 {"key": "69f10ca9d8489152", "lang": "zh-TW", "text": "** 不支援的漏洞編配 ** D-Link DNS-320L、DNS-325、DNS-327L 與 DNS-340L (至 20240403 版本) 中發現了一個被評定為極度嚴重的漏洞。此問題影響元件 HTTP GET Request Handler 的 /cgi-bin/nas_sharing.cgi 檔案的某些未知處理程序。對 user 引數輸入 messagebus 進行操控會導致硬式編碼憑證。攻擊可遠端發起。此漏洞利用程式已公開發布並可能遭到利用。此漏洞的關聯識別碼為 VDB-259283。注意：此漏洞僅影響維護者不再支援的產品。注意：已及早聯繫廠商，廠商立即確認該產品已終止支援 (EOL)。應將其退役並替換。"}
 {"key": "6a0006c4e8fc1fdd", "lang": "zh-TW", "text": "IBM AIX 與 PowerVM VIOS 緩衝區溢位"}
 {"key": "6a08b61a795ea2d5", "lang": "zh-TW", "text": "當 Windows Common Log File System (CLFS) 驅動程式未妥善處理記憶體中的物件時，存在一個權限提升漏洞，亦稱為「Windows Common Log File System 驅動程式權限提升漏洞」。"}
+{"key": "6a19831a64636ec1", "lang": "zh-TW", "text": "ToolJet 4.0.11-lts 之前的版本透過資料庫 JOIN 查詢與欄位預設值存在 SQL 隱碼攻擊漏洞"}
 {"key": "6a1afd79e9bb3e5f", "lang": "zh-TW", "text": "enclave-os-mini：在未啟用 wasm 功能的建置中，未驗證 JWT 簽章"}
 {"key": "6a23c0b9d381fb97", "lang": "zh-TW", "text": "SolarWinds Serv-U 容易遭受目錄遍歷漏洞的攻擊，該漏洞允許存取並讀取主機上的敏感檔案。"}
 {"key": "6a356e2ff1591bde", "lang": "zh-TW", "text": "Cisco SD-WAN 軟體權限提升漏洞"}
 {"key": "6a3e08794f53674e", "lang": "zh-TW", "text": "Minio 是一個多雲物件儲存框架。在 RELEASE.2023-03-20T20-16-18Z 之前的版本中，攻擊者可在處理 `PostPolicyBucket` 時使用精心製作的請求來繞過中繼資料儲存桶名稱檢查，並將物件放入任何儲存桶中。要執行此攻擊，攻擊者需要具備 `arn:aws:s3:::*` 權限的憑證，以及已啟用的主控台 API 存取權。此問題已在 RELEASE.2023-03-20T20-16-18Z 中修補。作為因應措施，請啟用瀏覽器 API 存取並關閉 `MINIO_BROWSER=off`。"}
 {"key": "6a3f74e707564d71", "lang": "zh-TW", "text": "Mitel MiCollab 未能安全失敗漏洞"}
+{"key": "6a4c0bd31ec25a0f", "lang": "zh-TW", "text": "Graphics: WebRender 元件中存在沙箱逃逸漏洞。此漏洞已在 Firefox 162、Firefox ESR 115.47、Firefox ESR 153.9、Thunderbird 162 與 Thunderbird 153.9 中修復。"}
 {"key": "6a605bf8fe72f44a", "lang": "zh-TW", "text": "AIDB MCP 端點驗證繞過漏洞，透過未檢查密碼的 pg_hba.conf 方法"}
 {"key": "6a67e88efee5657a", "lang": "zh-TW", "text": "apisix/batch-requests 外掛程式允許覆寫 X-REAL-IP 標頭"}
 {"key": "6a6ec5258a9d4767", "lang": "zh-TW", "text": "TVT NVMS-1000 設備允許 GET /.. 目錄遊走"}
@@ -2290,6 +2322,7 @@
 {"key": "6d0227d30cdf03b9", "lang": "zh-TW", "text": "Microsoft Internet Explorer 9 至 11 與 Microsoft Edge 允許遠端攻擊者透過精心製作的網站取得敏感資訊，亦稱為「Microsoft 瀏覽器資訊洩漏漏洞」。"}
 {"key": "6d047af0ac8daf36", "lang": "zh-TW", "text": "Tenda W12 3.0.0.7 中發現了一個弱點。受影響的元件是網頁管理介面 (Web Management Interface) 的 /bin/httpd 檔案中的 loginCheck 函式。這種操作會導致驗證不當。攻擊有可能遠端發起。此漏洞利用程式碼已對公眾公開，可能被用於攻擊。"}
 {"key": "6d04f5565f276b19", "lang": "zh-TW", "text": "Apache OFBiz：未經身份驗證的端點可能允許執行畫面渲染程式碼"}
+{"key": "6d18e5ad36aef967", "lang": "zh-TW", "text": "在 MSI Gaming App 6.2.0.98 中發現了一個漏洞。受影響的元素是 WinRing0 Kernel Driver 元件中 WinRing0x64.sys 函式庫的未知函式。此操控會導致不正確的權限指派。攻擊必須從本機發起。廠商早期曾被聯繫有關此揭露的事宜，但未做任何回應。"}
 {"key": "6d2e3c3308a806ff", "lang": "zh-TW", "text": "Fortinet FortiOS 7.4.0 至 7.4.2、7.2.0 至 7.2.6、7.0.0 至 7.0.13，FortiProxy 7.4.0 至 7.4.2、7.2.0 至 7.2.8、7.0.0 至 7.0.14，FortiPAM 1.2.0、1.1.0 至 1.1.2、1.0.0 至 1.0.3，以及 FortiSwitchManager 7.2.0 至 7.2.3、7.0.0 至 7.0.3 中存在外部控制格式字串（use of externally-controlled format string）漏洞，允許攻擊者透過特別精心製作的封包執行未授權的程式碼或指令。"}
 {"key": "6d312b821136128f", "lang": "zh-TW", "text": "Sophos Firewall v18.5 MR3 與更舊版本中的 User Portal 與 Webadmin 存在驗證繞過漏洞，允許遠端攻擊者執行程式碼。"}
 {"key": "6d3f3db4f4936c3a", "lang": "zh-TW", "text": "Enclave 是一個專為安全執行 AI 代理程式碼所設計的安全 JavaScript 沙箱。在 2.15.1 版本之前，沙箱中的兩個弱點可能會被結合以進行沙箱逃逸。在執行時期計算出的屬性名稱（例如使用 String.fromCharCode 建立的 constructor 字串）不會受到靜態屬性存取規則的檢查，且包裝主機數值的安全代理在遞迴深度超過 10 後，會回傳原始的底層物件。從 callTool 所回傳 promise 的 then 屬性開始，腳本可以重複讀取 Function.prototype.bind 以超過該深度，取得未包裝的主機函式，並讀取其 constructor 以觸發主機的 Function 建構函式。這允許未受信任的程式碼在沙箱外執行任意程式碼，例如讀取主機處理程序的环境。此問題已在版本 2.15.1 中修復。"}
@@ -2355,9 +2388,11 @@
 {"key": "707b052408c5101e", "lang": "zh-TW", "text": "Google Chrome for Android 158.0.8127.107 之前的版本中，ANGLE 存在釋放後使用（Use After Free）漏洞，允許遠端攻擊者執行任意..."}
 {"key": "707e95b5fdf92531", "lang": "zh-TW", "text": "better-auth 1.3.7 在 1.7.16 之前的版本以及 1.8.0-beta.0 在 1.8.0-beta.5 之前的版本，其 emailOTP 外掛程式中存在身分驗證繞過漏洞，允許未經身分驗證的攻擊者重設受害者的密碼。控制變音符號變體電子郵件地址的攻擊者，可以在不區分變音符號的資料庫上，透過 requestPasswordResetEmailOTP 或 forgetPasswordEmailOTP 請求重設密碼，並接收受害者的 OTP 以接管帳號。"}
 {"key": "70862f9dc196f4de", "lang": "zh-TW", "text": "已驗證的 WHMCS 用戶可能利用此缺陷，讀取 WHMCS 主機上的敏感設定檔（包括資料庫憑證），並在伺服器上執行程式碼。"}
+{"key": "7096fed0af0dc27e", "lang": "zh-TW", "text": "由於 Storage: IndexedDB 元件中存在無效指標而導致的沙箱逃逸。此弱點已在 Firefox 162、Firefox ESR 115.47、Firefox ESR 153.9、Thunderbird 162 以及 Thunderbird 153.9 中修復。"}
 {"key": "709aceb3932966c0", "lang": "zh-TW", "text": "在 EapSessionConfig.java 的 isEapOnlySafeMethod 中，由於程式碼中的邏輯錯誤，可能存在權限繞過的問題。這可能導致遠端權限提升，且不需要額外的執行權限。利用此漏洞不需要使用者互動。"}
 {"key": "709ea9c701478060", "lang": "zh-TW", "text": "Microsoft Windows Win32k 不當資源關閉或釋放漏洞"}
 {"key": "70b91219fabf7830", "lang": "zh-TW", "text": "Microsoft Update Notification Manager 權限提升漏洞"}
+{"key": "70d065a97e63d3e7", "lang": "zh-TW", "text": "在 Eclipse Mojarra 版本 2.3.3.102 至 4.0.31、4.1.0 至 4.1.22 以及 5.0.0-M1 至 5.0.0-M14 中，Facelets..."}
 {"key": "70d3fec2c5c79d1a", "lang": "zh-TW", "text": "Google Cloud Vertex AI Assistant 發生未授權存取使用者對話的情形"}
 {"key": "70e46b6c18142576", "lang": "zh-TW", "text": "Apache Struts 存在解析衝突漏洞。在決定請求要叫用哪個動作時，Struts 會從接收到的請求中衍生出路徑，而不是從 servlet 容器已經解碼和正規化過的路徑來取得。這兩者可能會有所不同，因此請求可能會在某個路徑下透過容器、過濾器或反向代理伺服器進行授權，但卻被 Struts 當成不同的動作來執行。當存取動作受到 Struts 前端的 URL 模式（例如 security-constraint、URL-pattern 過濾器或代理規則）限制時，該限制可能會遭到繞過。基於相同的原因，即使請求的路徑符合 struts.action.excludePattern，也可能會被 Struts 處理。在 Struts 內部強制執行授權的應用程式（例如在動作上使用攔截器）會將其套用到實際執行的動作，因此不受此繞過問題影響。此問題影響 Apache Struts：2.1.2 至 2.3.37、2.5.0 至 2.5.33、6.0.0 至 6.12.0、7.0.0 至 7.4.0 版本。建議使用者升級至 6.13.0 或 7.5.0 版本以修復此問題。"}
 {"key": "70ec8be9251bfaa8", "lang": "zh-TW", "text": "Google Gemini CLI 與 run-gemini-cli GitHub Action 中 2026-05-12 以前版本的自動分流工作流程存在程式碼注入漏洞，在 GitHub Actions 上允許未經身份驗證的遠端攻擊者利用精心製作的 GitHub issue 輸入來執行任意指令或讀取敏感檔案。"}
@@ -2500,6 +2535,7 @@
 {"key": "774c203c90f257ee", "lang": "zh-TW", "text": "Zyxel 多款防火牆作業系統指令注入漏洞"}
 {"key": "774cf2774101e59d", "lang": "zh-TW", "text": "VMware ESXi 與 Workstation 包含一個 TOCTOU（Time-of-Check Time-of-Use）漏洞，會導致超出範圍寫入（out-of-bounds write）。具備虛擬機器本機管理員權限的惡意行為者可能利用此問題，以在主機上執行的虛擬機器 VMX 行程身分執行程式碼。"}
 {"key": "775ed9708bc2b66a", "lang": "zh-TW", "text": "18.2.40.1683 之前的 PRTG Network Monitor 允許遠端未經身份驗證的攻擊者建立具有讀寫權限（包含管理員）的使用者。遠端未經身份驗證的使用者可以透過精心製作 HTTP 請求，覆寫 /public/login.htm 中 'include' 指令的屬性，並透過包含 /api/addusers 並執行它來發動本地檔案包含（Local File Inclusion）攻擊。透過提供 'id' 與 'users' 參數，未經身份驗證的攻擊者可以建立具有讀寫權限（包含管理員）的使用者。"}
+{"key": "776b583d9283f37e", "lang": "zh-TW", "text": "MSI Gaming App WinRing0 核心驅動程式 WinRing0x64.sys 權限配置不當"}
 {"key": "77846071d9e813cf", "lang": "zh-TW", "text": "TP-Link TL-WR841N dropbearpwd 不當身分驗證資訊洩漏漏洞"}
 {"key": "77847e1ee0cf7d8b", "lang": "zh-TW", "text": "透過 DİA Software 之 DİA ERP 中的不安全反序列化進行遠端程式碼執行"}
 {"key": "77868119c852ac0c", "lang": "zh-TW", "text": "D-Link R95 1.04B04Beta 中發現了一個漏洞。此漏洞影響組件 DHMAPI SOAP Handler 的 /bin/ssi 檔案中的 SetTriggerPPPoE作業函數。對 Username 參數進行操控會導致作業系統指令注入。該攻擊有可能遠端執行。此漏洞已向公眾披露，可能會被利用。"}
@@ -2910,6 +2946,7 @@
 {"key": "8a1af8f658d3f00e", "lang": "zh-TW", "text": "Microsoft Malware Protection Engine 作業不當限制弱點"}
 {"key": "8a20b47fd6ff92f1", "lang": "zh-TW", "text": "rConfig Core 8.0.0 起至 8.2.17 之前版本與 Pro 8.4.0 之前版本透過 View Matches 造成儲存型 XSS"}
 {"key": "8a483b884ac933f1", "lang": "zh-TW", "text": "Google Chrome for Android 158.0.8127.107 之前的 Dawn 中存在超出範圍寫入（Out-of-bounds write）漏洞，可允許遠端攻擊者 potenti…"}
+{"key": "8a4d8d0f5990f724", "lang": "zh-TW", "text": "由於 Console 元件中的邊界條件不正確，導致沙箱逃逸。此漏洞已在 Firefox 162、Firefox ESR 115.47、Firefox ESR 153.9、Thunderbird 162 與 Thunderbird 153.9 中修復。"}
 {"key": "8a64b84dd0bd4027", "lang": "zh-TW", "text": "研究發現 polkit 可能被誘導繞過 D-Bus 要求的憑證檢查，將要求者的權限提升至 root 使用者。本地無特權的攻擊者可利用此漏洞建立新的本地管理員帳號。此漏洞造成的最高威脅在於資料的機密性、完整性以及系統可用性。"}
 {"key": "8a80f8678bd84d5e", "lang": "zh-TW", "text": "OpenResty stream-lua-nginx-module 0.0.20rc4 之前版本透過 cosocket receiveuntil() 發生釋放後使用"}
 {"key": "8a85020d547b2ff4", "lang": "zh-TW", "text": "Adobe Commerce 受未限制上傳危險類型檔案漏洞影響，可能導致以目前使用者的身分執行任意程式碼，進而可能取得受害者帳號或工作階段的較高存取權或控制權。利用此問題需要使用者互動，受害者必須造訪惡意構造的 URL，或與遭入侵的網頁互動。影響範圍已改變。"}
@@ -2945,6 +2982,7 @@
 {"key": "8c3b2348bc168793", "lang": "zh-TW", "text": "Microsoft Windows 7 SP1、Windows Server 2008 R2 SP1、Windows 8、Windows 8.1 與 Windows Server 2012 Gold 及 R2 中的 HTTP.sys 允許遠端攻擊者透過精心製作的 HTTP 要求執行任意程式碼，亦稱為「HTTP.sys 遠端程式碼執行漏洞」。"}
 {"key": "8c3cec35391c6b7c", "lang": "zh-TW", "text": "Cisco IOS 與 IOS XE 軟體 DHCP 遠端程式碼執行漏洞"}
 {"key": "8c43d662772d0ae1", "lang": "zh-TW", "text": "BISHENG 3.0.0 之前版本的 /api/v2/workflow/invoke 與 /api/v2/workflow/stop 路由存在缺少驗證漏洞，讓未經驗證的攻擊者能以管理員身分執行工作流程。知道工作流程 UUID 的攻擊者可提供覆寫值，將 Code 節點的 code 參數替換為會傳給 exec() 的 Python 程式碼，達成遠端程式碼執行，或停止其他使用者的工作流程工作階段。"}
+{"key": "8c5598113675444c", "lang": "zh-TW", "text": "在 TRENDnet TEW-635BRM 1.00.1C 中偵測到一個漏洞。受影響的是 setup.cgi 檔案中的 vi_save 函式。對 savetopath/outlog_Display 引數進行操控會導致檔案包含。此攻擊可能可以遠端發起。該漏洞利用程式現已公開且可能會被使用。廠商早期曾被聯繫以揭露此訊息，但未做任何回應。"}
 {"key": "8c69376c139752ae", "lang": "zh-TW", "text": "Cisco Small Business RV016、RV042、RV042G 與 RV082 路由器任意指令執行漏洞"}
 {"key": "8c695981e703c878", "lang": "zh-TW", "text": "Google Chromium WebGL 釋放後使用（Use-After-Free）漏洞"}
 {"key": "8c7252ffc6e0f587", "lang": "zh-TW", "text": "在 p_256_multprecision.cc 的 multiprecision_fast_mod_P256 中，由於邏輯錯誤，可能導致權限繞過……"}
@@ -2968,6 +3006,7 @@
 {"key": "8d3697e4ba752d7e", "lang": "zh-TW", "text": "Cerio DT-300N CenOS 3.0 韌體 1.1.12 版（含）以前與 WP-300N CenOS 3.0 韌體 1.0.4 版（含）以前包含一個未記錄的操作員網頁帳號，當未設定 OP_password 值時（出廠預設值即是如此），其密碼會退回到 1234。該帳號未列在廠商手冊中，且管理介面未提供變更其密碼的欄位。攻擊者可以操作員身分對網頁管理介面進行身分驗證，Save.cgi 處理此驗證時具有等同 root 的權限，可用於替換 root 密碼、變更管理服務，並觸及受 CVE-2018-18852 影響的 ping 處理程式。"}
 {"key": "8d3aff1b135e1c8c", "lang": "zh-TW", "text": "Super Magic PHPSandbox 命令注入沙箱逃脫漏洞"}
 {"key": "8d421d9a4fb34ce1", "lang": "zh-TW", "text": "Adobe ColdFusion 驗證繞過漏洞"}
+{"key": "8d465be9f3863181", "lang": "zh-TW", "text": "由於 DLL Services 元件中的邊界條件不正確而導致沙箱逃逸。此漏洞已在 Firefox 162、Firefox ESR 153.9、Thunderbird 162 以及 Thunderbird 153.9 中修復。"}
 {"key": "8d4e50879ea52b79", "lang": "zh-TW", "text": "MikroTik RouterOS 堆疊基礎緩衝區滿溢漏洞"}
 {"key": "8d62661d941c36ec", "lang": "zh-TW", "text": "TOTOLINK X6000R 的 shttpd 中的 cstecgi.cgi sub_4151C0 缺少身份驗證"}
 {"key": "8d68fcfb733be7fb", "lang": "zh-TW", "text": "ComputerUseAgent AutoCua Telegram Remote-Control Service 的 service.py 檔案中 _is_owner_chat 函式的身份驗證不當"}
@@ -3197,6 +3236,7 @@
 {"key": "982c983347ab9e87", "lang": "zh-TW", "text": "在 D-Link DIR-629 1.03.B01_CN 中發現了一個漏洞。受影響的是 NTP Time Service 元件的 /etc/services/DEVICE.TIME.php 檔案中的未知函式。對 server 參數的這種操作會導致作業系統指令注入。此攻擊可遠端發起。該漏洞利用程式已公開發布且可能被利用。"}
 {"key": "98427dca6d6c7658", "lang": "zh-TW", "text": "Teracom TCW122B-CM 4.07 之前的版本具有可預測的工作階段 Cookie，會導致工作階段劫持"}
 {"key": "98558f67c43014e4", "lang": "zh-TW", "text": "FortiOS 設定備份檔案使用寫死（hard-coded）的加密金鑰來加密機敏資料，可能允許具備該備份檔案存取權限的攻擊者，透過已知的寫死金鑰來解密機敏資料。前述的機敏資料包含使用者密碼（管理員密碼除外）、私密金鑰通行碼以及高可用性（High Availability）密碼（若有設定）。"}
+{"key": "9867d7701a87f46e", "lang": "zh-TW", "text": "在 BlackVue K970X Plus 1.003 中發現了一個漏洞。此問題影響 Boa CGI 元件之 /res/System/www/blackvue_log.cgi 檔案的 main 函式。對 path 引數進行操控可能導致堆疊基礎緩衝區滿溢。此攻擊可遠端發起。相關漏洞利用程式已被公開且可能遭到利用。廠商早期曾被聯絡以揭露此問題，但未作任何回應。"}
 {"key": "986bd05bff238125", "lang": "zh-TW", "text": "Devman OpenCart Google Marketing Tools Extension product_id_key 不受信資料反序列化遠端程式碼執行漏洞"}
 {"key": "9876eacc754820c4", "lang": "zh-TW", "text": "TRENDnet TEW-751DR UPnP Event gena.php GENA_notify_init 作業系統指令注入"}
 {"key": "987dd553a0f18143", "lang": "zh-TW", "text": "Exim 4.70 之前的 string.c 中的 string_vformat 函式存在以堆積為基礎的緩衝區溢位，允許遠端攻擊者透過包含兩個 MAIL 指令以及帶有精心製作標頭的大型郵件之 SMTP 工作階段來執行任意程式碼，進而導致不當的拒絕記錄。"}
@@ -3260,6 +3300,7 @@
 {"key": "9b84c54f53f4734d", "lang": "zh-TW", "text": "Incus 7.7.0 之前版本透過設定檔重新命名競爭條件導致專案限制繞過"}
 {"key": "9b908797c4e200b6", "lang": "zh-TW", "text": "多個 Ruckus Wireless 產品之 CSRF 與遠端程式碼執行漏洞"}
 {"key": "9b995fa9450526a8", "lang": "zh-TW", "text": "GNU Bash 4.3 (含) 以前版本之 bash43-026 未能正確解析環境變數值中的函式定義，這會允許遠端攻擊者透過精心製作的環境來執行任意指令。受影響的攻擊向量包含 OpenSSH sshd 中的 ForceCommand 功能、Apache HTTP Server 中的 mod_cgi 與 mod_cgid 模組、未明確指定的 DHCP 用戶端執行的腳本，以及其他在 Bash 執行時跨越權限邊界設定環境的狀況。注意：此漏洞的存在是因為對 CVE-2014-6271、CVE-2014-7169 與 CVE-2014-6277 的修補並不完整。"}
+{"key": "9b9bbb247944aaf9", "lang": "zh-TW", "text": "由於 XPCOM 元件中的邊界條件不正確，導致沙箱逃逸。此漏洞已在 Firefox 162、Firefox ESR 153.9、Thunderbird 162 以及 Thunderbird 153.9 中修復。"}
 {"key": "9ba7a78315c8a94f", "lang": "zh-TW", "text": "Microsoft Windows Vista SP2、Windows Server 2008 SP2 與 R2 SP1、Windows 7 SP1、Windows 8、Windows 8.1、Windows Server 2012 Gold 與 R2，以及 Windows RT Gold 與 8.1 允許遠端攻擊者透過 Office 文件中的精心製作 OLE 物件來執行任意程式碼，此漏洞曾在 2014 年 6 月至 10 月期間遭到「Sandworm」攻擊在野利用，亦稱為「Windows OLE 遠端程式碼執行漏洞」。"}
 {"key": "9baf547b4f38b1fd", "lang": "zh-TW", "text": "Fortinet FortiClientEMS 7.4.4 中的 SQL 指令中使用的特殊元素不當中和（「SQL 注入」）漏洞，可能允許未經身份驗證的攻擊者透過精心構造的 HTTP 請求執行未授權的程式碼或指令。"}
 {"key": "9bb696f7dcbe0233", "lang": "zh-TW", "text": "JP1/SNMP System Observer - Agent for Process 存在堆積基礎緩衝區溢位漏洞"}
@@ -3275,6 +3316,7 @@
 {"key": "9c07cb2e6f6244fb", "lang": "zh-TW", "text": "Apple iOS、iPadOS 與 macOS 越界寫入漏洞"}
 {"key": "9c0eaac5544d4b85", "lang": "zh-TW", "text": "在 Pulse Secure Pulse Connect Secure 9.0RX 版本 9.0R3.4 之前、8.3RX 版本 8.3R7.1 之前、8.2RX 版本 8.2R12.1 之前、8.1RX 版本 8.1R15.1 之前，以及 Pulse Policy Secure 9.0RX 版本 9.0R3.2 之前、5.4RX 版本 5.4R7.1 之前、5.3RX 版本 5.3R12.1 之前、5.2RX 版本 5.2R12.1 之前、5.1RX 版本 5.1R15.1 之前的版本中，其管理者網頁介面允許已通過驗證的攻擊者進行指令隱碼注入並執行指令。"}
 {"key": "9c175caf9fbb87c2", "lang": "zh-TW", "text": "D-Link DIR-505 Web UI webfile_cgi.cgi get_input_entries 堆疊基礎溢位"}
+{"key": "9c196e9400142220", "lang": "zh-TW", "text": "PrestaShop NACEX 模組的日誌檔案中存在敏感資訊外洩"}
 {"key": "9c199caae4a3bd2c", "lang": "zh-TW", "text": "Froxlor 2.1.0 進入 2.3.17 之前的版本在 makeCorrectDir 中透過符號連結鏈（Symlink Chain）進行特權提升"}
 {"key": "9c2599d02f6e73a1", "lang": "zh-TW", "text": "Samsung 行動裝置未明確定義漏洞"}
 {"key": "9c296361ec156fed", "lang": "zh-TW", "text": "phpMyAdmin 遠端程式碼執行弱點"}
@@ -3401,6 +3443,7 @@
 {"key": "a145282c7498aa89", "lang": "zh-TW", "text": "Homebox 0.22.0-rc.2 至 0.27.1 透過 OIDC 登入遭到帳號接管"}
 {"key": "a149361317636906", "lang": "zh-TW", "text": "當 Windows AppX Deployment Extensions 未妥善執行權限管理，導致可存取系統檔案時，會存在一項權限提升漏洞。為了利用此漏洞，已通過驗證的攻擊者需要執行特製的應用程式來提升權限。此安全性更新透過修正 AppX Deployment Extensions 管理權限的方式來解決此漏洞，亦稱為「Windows AppX Deployment Extensions 權限提升漏洞」。"}
 {"key": "a16e5e773b2f536d", "lang": "zh-TW", "text": "9.5.7 之前的 Kaseya VSA 允許憑證洩漏，這已在 2021 年 7 月遭到實際攻擊利用（in the wild）。預設情況下，地端部署（on-premise）的 Kaseya VSA 提供一個下載頁面，可用於下載安裝用的客戶端程式。此頁面的預設網址為 https://x.x.x.x/dl.asp。當攻擊者下載 Windows 客戶端並進行安裝時，會產生 KaseyaD.ini 檔案（位於 C:\\Program Files (x86)\\Kaseya\\XXXXXXXXXX\\KaseyaD.ini），其中包含 Agent_Guid 與 AgentPassword。此 Agent_Guid 與 AgentPassword 可用於在 dl.asp 進行登入（https://x.x.x.x/dl.asp?un=840997037507813&pw=113cc622839a4077a84837485ced6b93e440bf66d44057713cb2f95e503a06d9）。此請求會對客戶端進行驗證，並回傳一個 sessionId cookie，該 cookie 可用於後續攻擊以繞過驗證。 發現的安全性問題 --- * 未經身份驗證的下載頁面會洩漏憑證 * 代理程式（agent）軟體的憑證可用於取得 sessionId (cookie)，並可用於非供代理程式使用的服務 * dl.asp 透過 GET 請求接受憑證 * 存取 KaseyaD.ini 可讓攻擊者取得足夠的資訊，以滲透 Kaseya 安裝及其客戶端。 影響 --- 透過 /dl.asp 頁面可以取得足夠的資訊，讓攻擊者獲得一個 sessionId，可用於對系統執行進一步的（半驗證）攻擊。"}
+{"key": "a1756795765ac51f", "lang": "zh-TW", "text": "4.0.11-lts 之前的 ToolJet 包含一個 SQL 隱碼攻擊漏洞，允許 builder 帳號透過注入未跳脫的 join 與 column 預設值，以 ToolJet 資料庫管理員身分執行 SQL。攻擊者可透過 buildJoinQuery() 的 join_tables 欄位、column 預設值或權限檢查 schema 名稱來注入 SQL，藉此存取其他工作區的資料表，或在身為超級使用者時執行主機指令。"}
 {"key": "a178bea8b22b0cb9", "lang": "zh-TW", "text": "Windows 上的 Google Chrome（版本 159.0.8154.58 以前）中 ANGLE 的超出範圍寫入漏洞，允許遠端攻擊者透過精心製作的 HTML 頁面在沙箱之外潛在地執行任意程式碼。（Chromium 安全性嚴重性：高）"}
 {"key": "a18eecf90584fd5e", "lang": "zh-TW", "text": "Google Chrome on Android 158.0.8127.107 之前的 ANGLE 中的超出範圍寫入漏洞允許遠端攻擊者可能…"}
 {"key": "a194ac40dc45cc3a", "lang": "zh-TW", "text": "RARLAB WinRAR 目錄游走遠端程式碼執行漏洞。此漏洞允許遠端攻擊者在受影響的 RARLAB WinRAR 安裝上執行任意程式碼。利用此漏洞需要使用者互動，即目標必須瀏覽惡意網頁或開啟惡意檔案。特定的缺陷存在於處理壓縮檔內的檔案路徑時。精心製作的檔案路徑可能會導致程序游走到非預期的目錄中。攻擊者可利用此漏洞以目前使用者的身分執行程式碼。原為 ZDI-CAN-27198。"}
@@ -3453,6 +3496,7 @@
 {"key": "a3a32e9148a60d50", "lang": "zh-TW", "text": "LiteLLM：透過 OAuth2 passthrough 備援路徑繞過 MCP 驗證"}
 {"key": "a3a7a1b1544c694f", "lang": "zh-TW", "text": "ARTEX 0.6.0 起至 0.7.0 以前版本透過 Proxy 繞過 Target-Gate IP 鎖定"}
 {"key": "a3b6ba09807bdc73", "lang": "zh-TW", "text": "Microsoft Windows Mount Manager 權限提升漏洞"}
+{"key": "a3c3869084c248f9", "lang": "zh-TW", "text": "由於 DLL Services 元件中的邊界條件不正確而導致沙箱逃逸"}
 {"key": "a40eb6f31c04947c", "lang": "zh-TW", "text": "Microsoft Internet Explorer 11 允許遠端攻擊者透過精心製作的網站執行任意程式碼或造成阻斷服務（記憶體損毀），也就是所謂的「Internet Explorer 記憶體損毀弱點」，此弱點與 CVE-2015-2383 以及 CVE-2015-2384 不同。"}
 {"key": "a4137aa1f783f8e6", "lang": "zh-TW", "text": "An Otter Wiki 2.2.0 到 2.27.0 之前的版本在 Wiki.upload_attachments 中包含不當的連結解析弱點，允許具有上傳權限的攻擊者將檔案寫入儲存庫的 .git 目錄中。攻擊者可以透過 git smart HTTP 推送指向 .git 的符號連結，然後上傳名為 config 的附件來覆寫 .git/config 並在伺服器上執行指令。"}
 {"key": "a41ee471924903fc", "lang": "zh-TW", "text": "Microsoft .NET Framework 遠端程式碼執行漏洞"}
@@ -3544,7 +3588,9 @@
 {"key": "a88fc34d141226d0", "lang": "zh-TW", "text": "Osalabs phpMiniAdmin 的身分驗證繞過漏洞"}
 {"key": "a89196d6057c5a79", "lang": "zh-TW", "text": "Google Chrome 158.0.8127.107 之前的 WebRTC 存在使用後釋放 (Use after free) 漏洞，允許遠端攻擊者透過精心製作的 HTML 網頁在沙箱外執行任意程式碼。(Chromium 安全性嚴重性：高)"}
 {"key": "a8a037a78f2c3e24", "lang": "zh-TW", "text": "Ultimate Member 的 Ultimate Member 外掛（ultimate-member）存在未受信資料的反序列化漏洞，允許物件注入。此問題影響 Ultimate Member：從 n/a 到 2.14.1 版本。"}
+{"key": "a8a0c440b8aa5f34", "lang": "zh-TW", "text": "Joomla Extension - fabrikar.com - 透過 Fabrik 1.0.0-4.7.9 中的 Juser 外掛進行權限提升"}
 {"key": "a8a1ea0b6021cc82", "lang": "zh-TW", "text": "NGINX resolver 漏洞"}
+{"key": "a8bc852d241c6a39", "lang": "zh-TW", "text": "Joomla Extension - fabrikar.com - Fabrik 1.0.0-4.7.9, 5.0.0-5.5.0 的表單與清單處理存在未經驗證的 SQL 隱碼攻擊 - 在表單與清單處理過程中，使用者控制的值未經適當跳脫即被插入至 SQL 陳述式中，允許未經身份驗證的使用者讀取或修改資料庫內容。"}
 {"key": "a8ed868523dcac76", "lang": "zh-TW", "text": "JP1/File Transmission Server/FTP 存在輸入中指定數量的驗證不當漏洞"}
 {"key": "a92315e03054872d", "lang": "zh-TW", "text": "攻擊者可濫用 batch-requests 外掛程式來發送請求，以繞過 Admin API 的 IP 限制。Apache APISIX 的預設組態（包含預設 API 金鑰）存在遠端程式碼執行弱點。當 admin 金鑰被更改，或 Admin API 的連接埠被更改為與資料控制面（data panel）不同的連接埠時，其影響較低。但仍然存在繞過 Apache APISIX 資料控制面 IP 限制的風險。batch-requests 外掛程式中原本有一項檢查，會將客戶端 IP 覆寫為其真實的遠端 IP，但由於程式碼中的漏洞，此檢查可以被繞過。"}
 {"key": "a92908dc214048ba", "lang": "zh-TW", "text": "pnpm 12.0.0 到 12.10.0 之前的版本存在透過全域虛擬存放區版本的路徑花園漏洞"}
@@ -3602,6 +3648,7 @@
 {"key": "ab6f5628872cfd2f", "lang": "zh-TW", "text": "elixir-mint mint 中存在憑證驗證不當弱點，允許網路攻擊者向信任儲存區包含終端實體憑證的客戶端冒充任何主機，並讀取及修改其流量。Mint 安裝了一個預設的 partial_chain 處理常式，該處理常式會將伺服器憑證鏈中任何公鑰與信任儲存區中的憑證相符的憑證回傳為受信任的錨點。當該憑證是伺服器自身的終端實體憑證時，OTP 會驗證來自該憑證的空路徑且不會檢查主機名稱。因此，信任終端實體憑證（例如用於釘選某個伺服器）的客戶端會接受該伺服器用於任何主機名稱，只要伺服器在其後發送其發行者的憑證即可。該憑證金鑰的持有者也可以使用它來為任何主機名稱簽署新憑證，並發送新憑證及受信任的憑證，隨後處理常式會將其回傳為錨點。此問題影響 mint：從 0.1.0 起至 1.12.0 之前的版本。"}
 {"key": "ab70342b6fa6d29c", "lang": "zh-TW", "text": "Acrobat Reader 24.001.30356、26.001.21367 與較早版本受到未妥善控制的物件原型屬性修改（「原型污染」）漏洞影響，可能導致在目前使用者的情境下執行任意程式碼。利用此問題需要使用者互動，即受害者必須開啟惡意檔案。"}
 {"key": "ab73974d86d3dc4b", "lang": "zh-TW", "text": "Google Chromium V8 整數溢位漏洞"}
+{"key": "ab8edcba3a1a511e", "lang": "zh-TW", "text": "在 Eclipse Mojarra 版本 2.3.3.102 至 4.0.31、4.1.0 至 4.1.22 以及 5.0.0-M1 至 5.0.0-M14 中，Facelets `c:set` 標籤會評估其主體中的運算式，然後將產生的文字作為運算式語言（Expression Language）運算式進行第二次評估。當 `c:set` 標籤的主體參考了客戶端可影響的資料（例如請求參數或儲存的值）時，客戶端可以提供一個由伺服器進行評估的運算式，並能夠存取從應用程式的運算式語言上下文中可訪問的物件與方法。"}
 {"key": "ab98476a6c02e8d6", "lang": "zh-TW", "text": "7.7.0 之前的 Incus 包含一個檔案 API 與 SFTP 輔助程式，會在 C 函式庫完成初始化之前進入實體（instance）的根檔案系統，因此語系與名稱服務模組會由主機上的 root 行程從實體控制的檔案載入。受專案限制的客戶端可以將精心製作的共用物件推送至容器或自訂儲存卷，並列出目錄以在主機上以 root 權限執行程式碼；在啟用系統呼叫攔截的情況下，容器 root 也可以綁架幕後程式資料庫通訊端或讀取幕後程式記憶體。"}
 {"key": "ab9be955e2a1fafc", "lang": "zh-TW", "text": "D-Link DIR-859 HTTP POST 要求的 hexdig.cgi 路徑部會略過 (path traversal)"}
 {"key": "ab9d9bdcbbcefb97", "lang": "zh-TW", "text": "Draytek VigorConnect 1.6.0-B3 的 WebServlet 端點中的檔案下載功能存在本機檔案包含弱點。未經身份驗證的攻擊者可利用此弱點，以 root 權限從底層作業系統下載任意檔案。"}
@@ -3639,6 +3686,7 @@
 {"key": "adafb22545a9db44", "lang": "zh-TW", "text": "TOTOLINK N350RT cstecgi.cgi setLanguageCfg 授權"}
 {"key": "adbb36bf9d92f025", "lang": "zh-TW", "text": "Adobe Reader 與 Acrobat 9.x (9.3 以前版本)、8.x (Windows 與 Mac OS X 上的 8.2 以前版本) 以及 7.x (7.1.4 以前版本) 中的 U3D 實作，允許遠端攻擊者透過 PDF 文件中的惡意 U3D 資料執行任意程式碼，此問題與 CLODProgressiveMeshDeclaration 的「陣列邊界問題」有關，且為不同於 CVE-2009-2994 的弱點。"}
 {"key": "adbe2bf1dfbcbc0a", "lang": "zh-TW", "text": "ESX 的 I/O filter 服務存在堆積越界寫入漏洞。Broadcom 評估此問題的嚴重性屬於 Critical 等級，CVSSv3 基本分數最高為 9.8。受影響版本：VMware ESX 9.1.x.x：已在 ESXi-9.1.2.0-25946735 修正；VMware ESX 9.0.x.x：已在 ESXi-9.0.2.0200-25953133 修正；VMware ESX 8.0：已在 ESXi80U3m-25926933 修正；VMware Cloud Foundation 5.x：已在 5.2.5 修正；VMware Telco Cloud Platform 5.0.x：已在 KB463501 修正；VMware Telco Cloud Platform 5.1.x：已在 KB463501 修正。"}
+{"key": "adbe82b28b23087f", "lang": "zh-TW", "text": "Ansible-automation-platform/automation-portal-rhel9-operator：由於 olmv0 rbac 角色聚合，可能導致權限提升"}
 {"key": "adcfec6869e2e758", "lang": "zh-TW", "text": "Dixell/Copeland XWEB EVO 透過使用者名稱進行驗證前的作業系統命令注入"}
 {"key": "ade28e285e6e45c1", "lang": "zh-TW", "text": "phpMyFAQ 4.1.7 至 4.1.12 之前的版本存在 WebAuthn Assertion 重新播放身分驗證繞過漏洞"}
 {"key": "adf691e28e852f7a", "lang": "zh-TW", "text": "Google Chrome 159.0.8154.58 以前版本中 Notifications 的記憶體释放后重用（Use after free）漏洞，允许遠端攻擊者透過精心製作的 HTML 頁面在沙箱之外潛在地執行任意程式碼。（Chromium 安全嚴重性：低）"}
@@ -3778,6 +3826,7 @@
 {"key": "b4758700c345c855", "lang": "zh-TW", "text": "Zyxel DSL CPE 作業系統指令注入漏洞"}
 {"key": "b49a7b50f686828d", "lang": "zh-TW", "text": "Cisco Adaptive Security Appliance (ASA) 跨站腳本攻擊 (XSS) 漏洞"}
 {"key": "b49c3a054c173e27", "lang": "zh-TW", "text": "TMS Amelia ameliabooking 的偽造身份驗證繞過漏洞允許身份偽造。此問題影響 Amelia：從 n/a 到 2.4.14。"}
+{"key": "b4c4687d6c21ca48", "lang": "zh-TW", "text": "由於 Storage: IndexedDB 元件中的無效指標導致沙箱逃逸"}
 {"key": "b4f544436d5c2817", "lang": "zh-TW", "text": "Nostromo nhttpd 目錄花園漏洞"}
 {"key": "b4fc1c0528bc0343", "lang": "zh-TW", "text": "受影響的 SAP Commerce Cloud 部署中存在組態問題，導致環境內的某個元件遭到非預期的外部存取。未經身份驗證的攻擊者可利用此存取權執行未授權的操作，包含修改內容，可能對應用程式的機密性、完整性與可用性造成重大影響。"}
 {"key": "b513831a19f3eaf2", "lang": "zh-TW", "text": "Advantive VeraCore 2024.4.2.1 之前的版本允許遠端經過驗證的使用者上傳檔案至非預期的資料夾（例如其他使用者在瀏覽網頁時可存取的資料夾）。upload.aspx 可被用於此目的。"}
@@ -3810,6 +3859,7 @@
 {"key": "b631232f2d62c31e", "lang": "zh-TW", "text": "ADSLR HV MB4P 韌體上傳 webserver 作業系統指令注入"}
 {"key": "b638523c3b5380c4", "lang": "zh-TW", "text": "在 SMR MAR-2021 Release 1 之前的 sec_log 檔案中存在不當存取控制漏洞，會將敏感的核心（kernel）資訊暴露給使用者空間（userspace）。"}
 {"key": "b63c3ef137df9124", "lang": "zh-TW", "text": "Windows 工作主機處理程序特權提升弱點"}
+{"key": "b6445daf72197aec", "lang": "zh-TW", "text": "TRENDnet TEW-635BRM upnpd delPortForward 作業系統指令隱碼攻擊"}
 {"key": "b6468c303c6f08bb", "lang": "zh-TW", "text": "ScreenConnect 25.2.3 與早期版本可能容易受到 ViewState 程式碼潛在注入攻擊。ASP.NET Web Forms 使用 ViewState 來保留頁面與控制項狀態，其資料使用由機器金鑰（machine keys）保護的 Base64 進行編碼。必須注意的是，若要取得這些機器金鑰，必須獲得具備系統級權限的存取權。如果這些機器金鑰遭到入侵，攻擊者可能會建立並傳送惡意的 ViewState 至網站，進而可能導致伺服器端發生遠端程式碼執行。此風險並非源自 ScreenConnect 所引入的漏洞，而是源自平台層級的行為。這對 ScreenConnect Client 沒有直接影響。ScreenConnect 2025.4 修補程式停用 ViewState 並移除了所有對其相依性。"}
 {"key": "b64eb10f69d39070", "lang": "zh-TW", "text": "7151 之前的 ZohoCorp ManageEngine Key Manager Plus 版本存在指令隱碼漏洞，允許具備憑證部署權限的已驗證使用者，在設定部署目標時，透過精心特製的輸入來執行任意指令。"}
 {"key": "b651d9cdc10c7078", "lang": "zh-TW", "text": "Adobe Flash Player 未指定漏洞"}
@@ -3905,6 +3955,7 @@
 {"key": "ba99f5115917c31c", "lang": "zh-TW", "text": "Oracle E-Business Suite 未指定漏洞"}
 {"key": "baaf3b58939faf46", "lang": "zh-TW", "text": "身分驗證雜湊值的寬鬆比較"}
 {"key": "bacdc438b7606990", "lang": "zh-TW", "text": "Atlassian Confluence Data Center 與 Server 存取控制失效漏洞"}
+{"key": "bad15766a160472f", "lang": "zh-TW", "text": "Joomla 擴充功能 fabrikar.com 的 Fabrik 1.0.0-4.7.9 與 5.0.0-5.5.0 版本中，透過已評估模板中的使用者佔位符存在遠端程式碼執行漏洞。漏洞原因為 {$my->name} 等使用者佔位符在插入已評估的 PHP 與 SQL 模板時未進行跳脫處理，若管理者在已評估的模板中使用此類佔位符，已註冊的使用者透過設定精心構造的顯示名稱即可執行任意 PHP 程式碼。"}
 {"key": "badcf367138a34bc", "lang": "zh-TW", "text": "Atlassian 多項產品檔案或目錄可被外部存取漏洞"}
 {"key": "badfd24c45c1d9e6", "lang": "zh-TW", "text": "環境變數的處理方式存在一個問題。此問題透過改善驗證機制來解決。此問題已在 iOS 13.6 與 iPadOS 13.6、macOS Catalina 10.15.6 中修正。本機使用者可能會檢視到敏感的使用者資訊。"}
 {"key": "bae74ce8d218fd43", "lang": "zh-TW", "text": "TrueConf Server 缺少關鍵功能驗證漏洞"}
@@ -3937,6 +3988,7 @@
 {"key": "bbed550ff22c7134", "lang": "zh-TW", "text": "Linux 核心不當權限管理漏洞"}
 {"key": "bbfad86152bd21f0", "lang": "zh-TW", "text": "Ivanti Sentry OS 指令注入漏洞"}
 {"key": "bbfd5dc193118832", "lang": "zh-TW", "text": "Android 3.0 與 2.3.4 之前的 2.x 版本中的 vold 儲存裝置管理員 daemon 會信任從 PF_NETLINK socket 接收到的訊息，這允許本機使用者透過負數索引繞過 DirectVolume::handlePartitionAdded 方法中的上限號誌整數檢查來執行任意程式碼並取得 root 權限，進而觸發記憶體損壞，如 Gingerbreak 所展示。"}
+{"key": "bbffebd77d60bd7b", "lang": "zh-TW", "text": "Ansible-automation-platform/automation-orchestrator-rhel9-operator：由於 olmv0 rbac 角色聚合（role aggregation）可能導致權限提升"}
 {"key": "bc020a436d2c8ae7", "lang": "zh-TW", "text": "Linux Kernel 不當輸入驗證漏洞"}
 {"key": "bc0b6082e7897f56", "lang": "zh-TW", "text": "Acrobat Reader DC 2020.013.20074（含）以前版本、2020.001.30018（含）以前版本以及 2017.011.30188（含）以前版本受堆積基礎緩衝區溢位漏洞影響。未經身份驗證的攻擊者可利用此漏洞在目前使用者的身分下執行任意程式碼。利用此問題需要使用者互動，即受害者必須開啟惡意檔案。"}
 {"key": "bc0f1178885920e4", "lang": "zh-TW", "text": "Jenkins 命令列介面 (CLI) 路徑穿越漏洞"}
@@ -4050,6 +4102,7 @@
 {"key": "c1c3b7285b0f0337", "lang": "zh-TW", "text": "Apple macOS 不當驗證漏洞"}
 {"key": "c1d535304c228e2c", "lang": "zh-TW", "text": "Apache Struts 不受信資料的反序列化漏洞"}
 {"key": "c1d63ba26fb375cf", "lang": "zh-TW", "text": "Android 核心超出邊界寫入漏洞"}
+{"key": "c1de0ed4b23dc3ce", "lang": "zh-TW", "text": "TRENDnet TEW-635BRM mini_httpd 越界寫入"}
 {"key": "c1e2638d920614cd", "lang": "zh-TW", "text": "Google Chrome for Android 158.0.8127.107 之前的 ANGLE 中存在緩衝區溢位，可允許遠端攻擊者執行任意..."}
 {"key": "c1e56184e6d31d36", "lang": "zh-TW", "text": "在 NETGEAR R8500、R8300、R7000、R6400、R7300、R7100LG、R6300v2、WNDR3400v3、WNR3500Lv2、R6250、R6700、R6900 和 R8000 裝置上發現了一個問題。透過向網頁管理伺服器發送簡單的精心製作請求，這些裝置容易發生密碼洩漏。如果啟用了遠端管理選項，該漏洞可被遠端利用，且在透過 LAN 或 WLAN 存取路由器時也能被利用。當嘗試存取網頁控制台時，系統會要求使用者進行驗證；如果取消驗證且未啟用密碼救援功能，使用者將被重新導向至一個會暴露密碼救援權杖（token）的頁面。如果使用者向 /passwordrecovered.cgi?id=TOKEN 頁面提供正確的權杖（且未啟用密碼救援），他們將收到路由器的管理者密碼。如果設定了密碼救援，則攻擊將會失敗，因為它會要求使用者回答先前啟用該功能時設定的救援問題。這是持續性的（即使停用救援選項後，攻擊也會失敗），因為路由器會要求回答安全性問題。"}
 {"key": "c1e9f1f8aef7d1bf", "lang": "zh-TW", "text": "A2Reviews WordPress 外掛在 1.3.0 以前版本中，未妥善驗證其 bootstrap 指令的授權，而是依賴衍生自公開資訊的簽章，以及在預設狀態下為空白或不存在的授權碼，這允許未經驗證的攻擊者建立一個具備管理者權限、擁有讀寫存取的 WooCommerce REST API 金鑰。"}
@@ -4184,6 +4237,7 @@
 {"key": "c814fa4bc56b6927", "lang": "zh-TW", "text": "Cisco IOS 與 IOS XE 軟體的簡單網路管理協定 (SNMP) 子系統包含多個漏洞，可允許經過驗證的遠端攻擊者在受影響的系統上遠端執行程式碼或導致受影響系統重新載入。攻擊者透過 IPv4 或 IPv6 傳送精心製作的 SNMP 封包至受影響的系統即可利用這些漏洞。僅有導向受影響系統的流量可用來利用這些漏洞。這些漏洞是由於受影響軟體的 SNMP 子系統中存在緩衝區溢位狀況所致。這些漏洞影響所有版本的 SNMP（第 1 版、第 2c 版與第 3 版）。若要透過 SNMP 第 2c 版或更早版本利用這些漏洞，攻擊者必須知道受影響系統的 SNMP 唯讀共同體字串。若要透過 SNMP 第 3 版利用這些漏洞，攻擊者必須具備受影響系統的使用者憑證。成功利用漏洞可允許攻擊者執行任意程式碼並取得受影響系統的完整控制權，或導致受影響系統重新載入。建議客戶套用下方「因應措施」章節中所述的因應措施。已修正的軟體資訊可透過 Cisco IOS Software Checker 取得。所有已啟用 SNMP 且未明確排除受影響 MIB 或 OID 的裝置皆應視為具備漏洞。已有可解決這些漏洞的因應措施。"}
 {"key": "c81615398fca3617", "lang": "zh-TW", "text": "Microsoft Exchange Online 中的堆積基礎緩衝區滿溢允許未授權的攻擊者透過網路執行程式碼。"}
 {"key": "c81bb05a150750aa", "lang": "zh-TW", "text": "JP1/IT Desktop Management 2 存在路徑黑洞（Path Traversal）漏洞。此問題影響 JP1/IT Desktop Management 2 - Manager：10-50 版本起至 13-50-07 版本前；JP1/IT Desktop Management 2 - Operations Director：11-01 版本起至 13-50-07 版本前；Job Management Partner 1/IT Desktop Management 2 - Manager：10-50 至 10-50-11 版本。"}
+{"key": "c81e2e05883640b5", "lang": "zh-TW", "text": "Progress ShareFile Storage Zones Controller 的 WOPI 存取權杖偽造漏洞"}
 {"key": "c82b0e58e5f36266", "lang": "zh-TW", "text": "Fortinet FortiClient EMS 不當存取控制漏洞"}
 {"key": "c831e34a31284124", "lang": "zh-TW", "text": "Juniper Networks Junos OS 於 EX Series 中的「關鍵功能缺乏身份驗證」漏洞，允許未經身份驗證的網路端攻擊者對檔案系統完整性造成有限的影響。透過對不需要身份驗證的 installAppPackage.php 發送特定請求，攻擊者能夠透過 J-Web 上傳任意檔案，導致檔案系統特定部分的完整性受損，這可能會串聯利用其他漏洞。此問題影響 Juniper Networks Junos OS 於 EX Series 的以下版本：* 所有 20.4R3-S8 之前的版本；* 21.1 版本中的 21.1R1 及後續版本；* 21.2R3-S6 之前的 21.2 版本；* 21.3R3-S5 之前的 21.3 版本；* 21.4R3-S4 之前的 21.4 版本；* 22.1R3-S3 之前的 22.1 版本；* 22.2R3-S1 之前的 22.2 版本；* 22.3R2-S2、22.3R3 之前的 22.3 版本；* 22.4R2-S1、22.4R3 之前的 22.4 版本。"}
 {"key": "c85387ae4615894d", "lang": "zh-TW", "text": "Commvault Web Server 包含一個未明確指出的漏洞，可遭遠端已驗證的攻擊者利用。根據 Commvault 的安全性公告：「Web 伺服器可能會因惡意人士建立並執行網頁殼層 (webshell) 而遭到入侵。」此漏洞已在 Windows 與 Linux 平臺的 11.36.46、11.32.89、11.28.141 與 11.20.217 版本中修復。此漏洞已於 2025 年 4 月 28 日被加入 CISA 已遭利用漏洞 (KEV) 目錄中。"}
@@ -4196,6 +4250,7 @@
 {"key": "c8d3ce9ad388a7c3", "lang": "zh-TW", "text": "Cisco IOS 與 IOS XE 遠端程式碼執行漏洞"}
 {"key": "c8d68e10f101752d", "lang": "zh-TW", "text": "在 dotCMS 4.1.0 到 26.10.13-01（v22 之前的 25.07.10 LTS）版本中，舊版的 push-publishing 端點與環境管理動作存在不當授權，結合 push-publish 封包接收器缺少檔名驗證的問題，使得僅具備發布佇列或維護工具存取權限、而不具備管理員權限的已驗證後端使用者，能夠註冊一個自選驗證金鑰的 push-publishing 端點，並利用它在接收伺服器上的封包目錄之外寫入檔案。這會導致以 dotCMS 服務帳戶執行遠端程式碼執行。此問題已在 26.10.19-01（含）以後的版本以及 25.07.10 LTS v22 中修復。現在建立或變更 push-publishing 端點與環境需要管理員權限或存取「組態（Configuration）」工具，且封包接收器僅接受位於 bundles 目錄內的單純封包檔名。"}
 {"key": "c8d86a716a66b524", "lang": "zh-TW", "text": "Partner.Microsoft.com 中存在不當存取控制漏洞，允許未經驗證的攻擊者透過網路提升權限。"}
+{"key": "c8d9cd35495e16b1", "lang": "zh-TW", "text": "Graphics: WebRender 元件中發生沙箱逃逸"}
 {"key": "c8e396e50e6f2035", "lang": "zh-TW", "text": "Samsung Mobile Devices 不當存取控制漏洞"}
 {"key": "c8ea7bf0f1620c8d", "lang": "zh-TW", "text": "WordPress PDF for WPForms 外掛程式 < 7.2.1 - PHP 物件注入漏洞"}
 {"key": "c904b081748790ad", "lang": "zh-TW", "text": "Google Chrome 159.0.8154.58 以前版本中 Safebrowsing 的 Use After Free 漏洞，允許遠端攻擊者透過社交工程…"}
@@ -4204,6 +4259,7 @@
 {"key": "c93718c069e37340", "lang": "zh-TW", "text": "Sun xVM VirtualBox 1.6.4 之前的版本中，VBoxDrv.sys 裡的 VBoxDrvNtDeviceControl 函式針對 IOCTLs 使用了 METHOD_NEITHER 通訊方法，且未適當驗證與 Irp 物件相關聯的緩衝區，這允許本機使用者透過開啟 \\\\.\\VBoxDrv 裝置並呼叫 DeviceIoControl 來發送精心製作的核心位址，藉此取得權限。"}
 {"key": "c938c9775ed99f66", "lang": "zh-TW", "text": "Arm Mali GPU 核心驅動程式允許無特權的使用者存取已釋放的記憶體，因為 GPU 記憶體操作處理不當。這影響 Bifrost r0p0 至 r38p1 以及 r39p0；Valhall r19p0 至 r38p1 以及 r39p0；以及 Midgard r4p0 至 r32p0。"}
 {"key": "c949d2d1e1a30868", "lang": "zh-TW", "text": "Microsoft 在 SolarWinds Serv-U 產品中發現了一個遠端程式碼執行 (RCE) 漏洞，該漏洞利用了遠端記憶體逃逸漏洞。如果遭到利用，攻擊者可能獲得主機上 Serv-U 的具權限存取權。15.2.3 HF2 之前的 SolarWinds Serv-U Managed File Transfer 與 Serv-U Secure FTP for Windows 受此漏洞影響。"}
+{"key": "c952986bf8e59e22", "lang": "zh-TW", "text": "Google MCP Toolbox 中透過工具層級的 Authorized() 覆寫進行身份驗證繞過"}
 {"key": "c953e145c7f56932", "lang": "zh-TW", "text": "Apache Jena Fuseki：SHACL 驗證可能在 SHACL SPARQL targets 中造成 SSRF"}
 {"key": "c957183d5bd4f7a1", "lang": "zh-TW", "text": "Apache Struts：在 Struts 6.9.0 中未強制執行在 action 類別上宣告的 HTTP 方法限制"}
 {"key": "c97982d7893023c8", "lang": "zh-TW", "text": "Apache Kylin 2.3.0 以及 2.6.5 與 3.0.1 之前的版本中，部分 RESTful API 會將作業系統指令與使用者輸入的字串串接，使用者很有可能在沒有任何保護或驗證的情況下執行任意作業系統指令。"}
@@ -4233,6 +4289,7 @@
 {"key": "cb05772eadc67cf3", "lang": "zh-TW", "text": "D-Link DIR-300 路由器會儲存明文密碼，允許具情境相依性的攻擊者透過未指定的向量取得敏感資訊。"}
 {"key": "cb0ae8d02687e273", "lang": "zh-TW", "text": "NASA Core Flight System 7.0.2-rc2-oss 之前的版本發現了一個漏洞。受到此問題影響的是 apps/to_lab/fsw/src/to_lab_dispatch.c 檔案中的 TO_LAB_ProcessGroundCommand 函式。此種操縱會導致不當的輸入驗證。攻擊可透過遠端執行。該漏洞利用程式碼已向公眾披露並可能遭到利用。廠商早已被聯繫有關此披露事宜，但未有任何回應。"}
 {"key": "cb14247d38a87baa", "lang": "zh-TW", "text": "Microsoft Windows VBScript 引擎超出範圍寫入漏洞"}
+{"key": "cb271215b9649ec0", "lang": "zh-TW", "text": "Fanvil V64 XGUI 內嵌式 Web 伺服器作業系統指令注入"}
 {"key": "cb3268ae11bfd8a4", "lang": "zh-TW", "text": "Microsoft Copilot 中的伺服器端請求偽造允許具備授權的攻擊者透過網路提升權限。"}
 {"key": "cb35317d38dca348", "lang": "zh-TW", "text": "Android OS 權限提升漏洞"}
 {"key": "cb370dc1de5d3e52", "lang": "zh-TW", "text": "Cisco IOS XR 軟體健康檢查開放通訊埠漏洞"}
@@ -4264,6 +4321,7 @@
 {"key": "cc87d53ed9217e47", "lang": "zh-TW", "text": "GuppY 6.00.23 之前的版本透過 isAdmin() 鬆散比較（Loose Comparison）產生身分驗證繞過"}
 {"key": "cc88e6c668c3e2aa", "lang": "zh-TW", "text": "ActivityPub 8.0.0 - 9.4.3 - 透過遠端媒體快取進行未經身份驗證的任意檔案上傳"}
 {"key": "cc8ba1ab95ae2775", "lang": "zh-TW", "text": "AbstractIntegratedModule 是一個用於建構針對邊緣裝置最佳化之具狀態持續學習機器學習模型的框架。從 0.1.0 到 0.8.2 版本，AbstractIntegratedModule 的 P2P 通訊端接收路徑在 _verify_signature 檢查訊息簽章之前，會對不受信任的對等節點資料呼叫 pickle.loads。能夠觸及該通訊端的攻擊者可以提供精心製作的 pickle 資料，在進行簽章驗證前執行任意程式碼。因此，訊息簽章驗證無法保護反序列化步驟。網路可達性仍然是先決條件；基於 SSL 的驗證與速率限制是獨立的部署控制措施，並非對不安全順序的修正。此問題已在版本 0.8.2 中修復。"}
+{"key": "cc93fc0b05a79090", "lang": "zh-TW", "text": "由於 XPCOM 元件中的邊界條件不正確而導致的沙箱逃逸"}
 {"key": "cc95d47a712994b5", "lang": "zh-TW", "text": "Cisco IOS Software for Cisco Integrated Services Routers 拒絕服務漏洞"}
 {"key": "cca56530b48ef8b9", "lang": "zh-TW", "text": "在多個位置中，由於程式碼中的邏輯錯誤，可能存在使用已釋放記憶體（use-after-free）的漏洞。"}
 {"key": "cca733a66ec29bb3", "lang": "zh-TW", "text": "Samsung Mobile Devices Out-of-Bounds Read Vulnerability"}
@@ -4491,6 +4549,7 @@
 {"key": "d67818a0038b02ad", "lang": "zh-TW", "text": "WP-BusinessDirectory WordPress 外掛 4.0.2（含）之前的版本在其其中一個請求處理常式中未執行授權或 nonce 檢查，且未對 SQL 陳述式中使用的請求輸入進行不當處理（sanitise），允許未經驗證的攻擊者透過 SQL 注入（SQL injection）重新指派商家列表的所有權並從資料庫中提取敏感資料。"}
 {"key": "d67c340a52b46b48", "lang": "zh-TW", "text": "mra13 / Team Tips and Tricks HQ Simple Shopping Cart wordpress-simple-paypal-shopping-cart 存在不受信任資料的反序列化漏洞，可導致物件注入。此問題影響 Simple Shopping Cart：從 n/a 至 5.3.3。"}
 {"key": "d68d28ceb4a8a621", "lang": "zh-TW", "text": "Internet Explorer 的手稿語言引擎處理記憶體中物件的方式存在遠端程式碼執行弱點，亦稱為「手稿語言引擎記憶體損毀弱點」。此 CVE 編號與 CVE-2019-1426、CVE-2019-1427、CVE-2019-1428 不同。"}
+{"key": "d693c0f6595be811", "lang": "zh-TW", "text": "原始碼審查發現，隨 Lightspeed Operator 附帶的 AgenticRun API 存在潛在的權限提升漏洞。其結構描述允許使用 Secret 參考、技能映像檔與 MCP 端點，這些可能會使用具特權的 agentic 控制器身分進行處理。如果外部控制器在沒有適當授權的情況下接受租戶資源，這些輸入可能會暴露憑證或授予更廣泛的執行權限。"}
 {"key": "d694641e9ba85172", "lang": "zh-TW", "text": "在 7.19.1 之前的 RealVNC Server 中，基於 UDP 的連線可能會在未經過驗證的情況下遭到利用，以遠端執行程式碼或導致軟體當機。這可能會允許攻擊者在某些平台上以 root 權限遠端執行程式碼，或是執行阻斷服務攻擊。此問題影響 RealVNC Viewer：8.4.0 至 8.6.1；RealVNC Classic Viewer：6.4.0 至 7.18.2；RealVNC Server：6.4.0 至 7.19.0；RealVNC Connect App：8.6.1 及先前版本；RealVNC iOS Viewer：3.7.0 至 4.9.5；RealVNC Android Viewer：3.5.0 至 4.9.5；RealVNC iOS Server：2.8.1 及先前版本；RealVNC Android Server：2.8.3 及先前版本；On-Demand Assist：3.4.1 及先前版本。"}
 {"key": "d69abf311a68b274", "lang": "zh-TW", "text": "Google Chrome 159.0.8154.58 之前的版本中，FileSystem 存在不當輸入驗證漏洞，允許遠端攻擊者利用..."}
 {"key": "d69c211cd85409a1", "lang": "zh-TW", "text": "SonicWall SMA1000 設備管理主機 (AMC) 由於授權不足，存在本地特權提升漏洞。"}
@@ -4578,6 +4637,7 @@
 {"key": "da0b6303a6c2b38d", "lang": "zh-TW", "text": "Oracle Supply Chain 的 Oracle Agile PLM 產品（元件：Export）存在漏洞。受影響的支援版本為 9.3.6。這個易於利用的漏洞允許具備低權限的攻擊者透過 HTTP 進行網路存取，進而危害 Oracle Agile PLM。成功攻擊此漏洞可能導致 Oracle Agile PLM 被完全接管。CVSS 3.1 基本評分為 8.8（對機密性、完整性與可用性造成影響）。CVSS 向量：(CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H)。"}
 {"key": "da150d03ede94106", "lang": "zh-TW", "text": "ColdFusion 受到不當限制 XML 外部實體參考（'XXE'）漏洞的影響，這可能在目前使用者的環境下導致任意程式碼執行。攻擊者可利用此漏洞執行任意程式碼。利用此問題不需要使用者互動。範圍已更改。"}
 {"key": "da1541b91198a4b6", "lang": "zh-TW", "text": "Filesystem Path 將「://」之前的任何前綴視為根目錄，使路徑得以跳脫其基底目錄"}
+{"key": "da19944f226b4692", "lang": "zh-TW", "text": "原始碼檢閱發現 Automation Orchestrator Operator 中存在潛在的自訂主機授權繞過漏洞。租戶控制的 Ingress 主機名稱會被複製到使用 operator 更廣泛的自訂主機權限所建立的 Route 中。另外，某個狀態欄位會發布衍生自 Secret 資料的摘要，這可能會提供有關低熵值的有限資訊。"}
 {"key": "da25577809f0b14d", "lang": "zh-TW", "text": "SolarWinds Virtualization Manager 權限提升漏洞"}
 {"key": "da3105dde44c88de", "lang": "zh-TW", "text": "Elinktek UZ801 4G LTE USB Dongle 韌體版本 UFI003S_V03_ZX_DD_250226 及更早版本中存在一個後門，允許製造商透過命令與控制（C2）伺服器（imei.elinktek.cn:8090）對所有已售出的裝置維持持續性的遠端控制。該裝置每 24 小時會自動連線至 C2 伺服器，並傳輸裝置遙測資料，包含 IMEI、ICCID、MAC 位址、序號、韌體版本與 WiFi SSID。C2 伺服器可以透過回應指令來執行以下操作：(1) 遠端重新開機裝置、(2) 執行恢復原廠設定以清除所有使用者資料、(3) 變更網頁管理員密碼、(4) 變更 WiFi 密碼。該 API 也會回傳 MQTT 訊息代理程式憑證，啟用透過 imei.elinktek.cn:1883 進行的即時雙向通訊。此 C2 API 未經身份驗證且可公開存取，允許任何知道裝置 IMEI 與序號的攻擊者取得 MQTT 憑證並傳送指令。這是一個刻意置入的後門，而非軟體漏洞，因為 C2 基礎設施正受到主動維護並會對請求做出回應。"}
 {"key": "da46778f7c24d792", "lang": "zh-TW", "text": "Joomla Extension - joomboost.com - JoomRecipe 擴充功能 1.0.0-6.9.8 的搜尋時間篩選器中存在 SQL 隱碼攻擊"}
@@ -4743,6 +4803,7 @@
 {"key": "e129e74b07ac9fe5", "lang": "zh-TW", "text": "Microsoft Windows AppX Deployment Service (AppXSVC) 權限提升漏洞"}
 {"key": "e1342c4daf22fd61", "lang": "zh-TW", "text": "D-Link DCS-931L alphapd setSystemUserModify 作業系統指令注入"}
 {"key": "e14da9e64a3cf2a8", "lang": "zh-TW", "text": "Windows 與 OS X 上的 Adobe Flash Player 18.x 至 18.0.0.252 與 19.x 至 19.0.0.207，以及 Linux 上的 11.x 至 11.2.202.535 允許遠端攻擊者透過精心製作的 SWF 檔案執行任意程式碼，此漏洞已於 2015 年 10 月遭到駭客在野利用。"}
+{"key": "e15d002134921a46", "lang": "zh-TW", "text": "Ruijie ReyeeOS Easydisc SON EasyDiscovery 發現作業系統指令注入"}
 {"key": "e15d63905aebcef2", "lang": "zh-TW", "text": "Microsoft Graphics Component 記憶體損毀弱點"}
 {"key": "e166dfb5533fbe59", "lang": "zh-TW", "text": "Microsoft Windows Shell (.lnk) 遠端程式碼執行漏洞"}
 {"key": "e16c89365b21aca8", "lang": "zh-TW", "text": "Cisco Catalyst SD-WAN Manager 任意檔案覆寫漏洞"}
@@ -4778,6 +4839,7 @@
 {"key": "e2c5a43796ad2c8e", "lang": "zh-TW", "text": "websocket-driver：由精心構造的客戶端訊息所觸發的訊息損壞與阻斷服務"}
 {"key": "e2d5daa159fd7781", "lang": "zh-TW", "text": "D-Link DIR-820 Router OS 指令注入漏洞"}
 {"key": "e2e955d6eefad388", "lang": "zh-TW", "text": "Kentico Xperience 不受信資料的反序列化漏洞"}
+{"key": "e31f6ef0654820ae", "lang": "zh-TW", "text": "Joomla 擴充功能 - fabrikar.com - Fabrik 1.0.0-4.7.9 與 5.0.0-5.5.0 的表單及列表處理中存在未經身份驗證的 SQL 隱碼攻擊"}
 {"key": "e323b2e73a05aefe", "lang": "zh-TW", "text": "Strapi 4.5.5 以前（含）的版本允許（可存取管理面板的）攻擊者利用查詢篩選器找出使用者的敏感資料。攻擊者可以依含有敏感資訊的欄位篩選使用者，並從 API 回應推斷出其值。若攻擊者具有超級管理員權限，可藉此找出所有使用者的密碼雜湊值與密碼重設 token。若攻擊者能以某帳號存取管理面板，且該帳號有權存取較低權限角色（例如 Editor 或 Author）的 API 使用者的使用者名稱與電子郵件，則可藉此找出所有 API 使用者的敏感資訊，但無法取得其他管理員帳號的資訊。"}
 {"key": "e326df57447e7cb3", "lang": "zh-TW", "text": "Zyxel GS1900-48HPv2 韌體 2.90(ABTQ.1)C0 以前（含）版本的 CGI 程式存在堆疊型緩衝區溢位漏洞，可能允許位於 LAN 內、未經驗證的攻擊者利用此缺陷，透過特製的 HTTP 請求執行作業系統命令。"}
 {"key": "e330769ced46963c", "lang": "zh-TW", "text": "已透過改善狀態管理修復記憶體損壞問題。此問題已在 iOS 12.5.4 中修復。處理惡意製作的網頁內容可能會導致任意程式碼執行。Apple 已知悉有報告指出此問題可能已被積極利用。"}
@@ -4844,6 +4906,7 @@
 {"key": "e6bfcb337825a3a5", "lang": "zh-TW", "text": "VMware vCenter Server 資訊洩漏漏洞"}
 {"key": "e6c8c188edcf8cd0", "lang": "zh-TW", "text": "Apache Spark UI 提供了透過設定選項 spark.acls.enable 來啟用 ACL 的功能。配合驗證過濾器，這會檢查使用者是否具有檢視或修改應用程式的存取權限。如果啟用了 ACL，HttpSecurityFilter 中的程式碼路徑可能會允許某人透過提供任意使用者名稱來進行模擬（impersonation）。惡意使用者隨後可能可以觸發權限檢查函式，該函式最終會根據他們的輸入建構 Unix Shell 指令並加以執行。這將導致以目前執行 Spark 的使用者權限來執行任意 Shell 指令。此漏洞影響 Apache Spark 3.0.3 及更早版本、3.1.1 至 3.1.2 版本，以及 3.2.0 至 3.2.1 版本。"}
 {"key": "e6d2feda0b119e8e", "lang": "zh-TW", "text": "在 BIG-IP 16.0.x 版本（16.0.1.1 以前）、15.1.x 版本（15.1.2.1 以前）、14.1.x 版本（14.1.4 以前）、13.1.x 版本（13.1.3.6 以前）、12.1.x 版本（12.1.5.3 以前），以及 BIG-IQ 7.1.0.x 版本（7.1.0.3 以前）、7.0.0.x 版本（7.0.0.2 以前）中，iControl REST 介面存在未經身份驗證的遠端指令執行漏洞。註：已達到軟體開發終止（EoSD）的軟體版本未予評估。"}
+{"key": "e6d77fe607b932ac", "lang": "zh-TW", "text": "在 Fanvil V64 2.12.17.7/2.12.26.1 之前的版本中發現了一個漏洞。該漏洞影響 XGUI Embedded Web Server 元件的未知程式碼。進行惡意操作會導致作業系統指令注入。攻擊可以遠端發起。此漏洞利用程式現已公開且可能遭到利用。廠商早已被聯繫有關此揭露的事宜，但未做任何回應。"}
 {"key": "e6db1626b7e0434e", "lang": "zh-TW", "text": "Cisco Adaptive Security Appliance 軟體與 Firepower Threat Defense 軟體 Web 服務唯讀路徑核取漏洞"}
 {"key": "e6e4929a238bf2fb", "lang": "zh-TW", "text": "Enclave：沙箱逃逸：回傳值清理器透過 Proxy .map() 洩漏主機回呼函式"}
 {"key": "e6efb2ddd9def5e7", "lang": "zh-TW", "text": "Microsoft Office SharePoint 中的不安全反序列化漏洞允許未授權的攻擊者透過網路執行程式碼。"}
@@ -4919,6 +4982,7 @@
 {"key": "eaf7f0158d865eba", "lang": "zh-TW", "text": "Google Chrome 158.0.8127.107 之前的版本中 FileSystem 存在使用後釋放 (use after free) 漏洞，可能允許遠端攻擊者執行..."}
 {"key": "eaf9c8308f74a149", "lang": "zh-TW", "text": "6.9.5 之前的 WordPress 6.9.x 與 7.0.2 之前的 7.0.x 受到 REST API 批次端點路由混淆問題的影響。此問題若結合 author__not_in WP_Query SQL 隱碼攻擊（CVE-2026-60137），可能允許攻擊者執行 SQL 隱碼攻擊並達到遠端程式碼執行。"}
 {"key": "eb1d48ee8ae29835", "lang": "zh-TW", "text": "PHP-CGI 在修正 PATH_INFO 時發生越界讀取與寫入。PHP CGI 執行檔（php-cgi）在啟用 cgi.fix_pathinfo（預設值）的 CGI 與 FastCGI 模式下，當從 SCRIPT_FILENAME 或 PATH_TRANSLATED 移除的路徑比提供的 PATH_INFO 更長，或 PATH_INFO 為空時，可能發生越界讀取與寫入。此漏洞需要網頁伺服器的對應設定會傳遞此類不一致的值，或不受信任的用戶端能連到 FastCGI 監聽端。未經驗證的遠端攻擊者可使該程序當機；若應用程式會揭露 PATH_INFO 或 PATH_TRANSLATED，攻擊者可能取得程序記憶體內容，也可能破壞記憶體。PHP-FPM 與 Apache 模組不受影響。此問題影響 8.2.36 之前、8.3.* 中 8.3.37 之前、8.4.* 中 8.4.28 之前，以及 8.5.* 中 8.5.13 之前的 PHP 版本。"}
+{"key": "eb33bd39a55aa658", "lang": "zh-TW", "text": "Apache CXF：JMS StreamMessage 反序列化繞過了 allowObjectMessages 限制"}
 {"key": "eb427e0a6d96cb30", "lang": "zh-TW", "text": "n8n 是一個開源的工作流程自動化平台。0.211.0 至 1.120.4 之前的版本、1.121.1 之前的版本以及 1.122.0 之前的版本，其工作流程表達式評估系統中包含一個高危險漏洞遠端程式碼執行（RCE）。在特定條件下，經過驗證的使用者在設定工作流程時所提供的表達式，可能會在與底層執行環境隔離不足的執行內容中進行評估。經過驗證的攻擊者可濫用此行為，以 n8n 行程的權限執行任意程式碼。成功利用此漏洞可能會導致受影響的執行個體遭到全面入侵，包含未經授權存取敏感資料、修改工作流程以及執行系統層級的操作。此問題已在版本 1.120.4、1.121.1 與 1.122.0 中修復。強烈建議使用者升級至已修復的版本，該版本引入了額外的防護措施來限制表達式評估。若無法立即升級，管理員應考慮以下暫时的緩解措施：僅將工作流程建立與編輯權限限制給完全信任的使用者；以及/或者將 n8n 部署在具備受限作業系統權限與網路存取的強化環境中，以降低潛在利用的影響。這些因應措施無法完全消除風險，且僅應作為短期措施使用。"}
 {"key": "eb4413df465d4b3d", "lang": "zh-TW", "text": "Drupal Drupal core 存在關鍵功能缺少驗證的漏洞，可利用設定不當的存取控制安全層級。此問題影響 Drupal core 版本：0.0.0 至 10.6.22、11.0.0 至 11.3.22、11.4.0 至 11.4.13。"}
 {"key": "eb490b4b028bd5e6", "lang": "zh-TW", "text": "Zyxel 多款防火牆路徑特權漏洞"}
@@ -4955,6 +5019,7 @@
 {"key": "ecd319e3a7170b53", "lang": "zh-TW", "text": "LM Studio Plugin Sandbox Directory Traversal Arbitrary File Creation Vulnerability. This vulnerability allows remote attackers to create arbitrary files on affected installations of LM Studio. Authentication is required to exploit this vulnerability. The specific flaw exists within the plugin sandbox. The issue results from the lack of proper validation of a user-supplied path prior to using it in file operations. An attacker can leverage this vulnerability to execute arbitrary code in the context of the service account. Was ZDI-CAN-31436."}
 {"key": "ecd937f25fe15868", "lang": "zh-TW", "text": "Shenzhen Hugsun Technology HS86Pro14 flash_img vendor_init Service init.rk30board.rc 權限管理"}
 {"key": "ed0dd740c3910d12", "lang": "zh-TW", "text": "WhatsUp Gold 26.1.0 以前的版本在備份服務中包含未經身份驗證的不安全反序列化漏洞，允許遠端程式碼執行"}
+{"key": "ed16374a7f3fcb87", "lang": "zh-TW", "text": "Joomla Extension - fabrikar.com - Fabrik 1.0.0-4.7.9 的 Juser 外掛權限提升漏洞 - Juser 表單外掛未正確驗證提交的輸入，導致新註冊的使用者可以獲得管理員權限。"}
 {"key": "ed187b5eec3e1bd9", "lang": "zh-TW", "text": "在 ieee802_11_eht.c 的 hostapd_process_ml_assoc_req 中，由於邊界檢查不正確，可能會導致超出邊界寫入 (out-of-bounds write)。"}
 {"key": "ed1d1e9050a78610", "lang": "zh-TW", "text": "RabbitMQ 4.4.0 透過 OAuth2 權杖端點代理進行身分驗證繞過"}
 {"key": "ed222685f4b6adc4", "lang": "zh-TW", "text": "SeaweedFS：對於任何未設定密碼的使用者帳號（僅使用公開金鑰的使用者），SFTP 會接受空密碼"}
@@ -5049,7 +5114,10 @@
 {"key": "f1b3d71120d1f21c", "lang": "zh-TW", "text": "Oracle Fusion Middleware 的 Oracle WebLogic Server 產品（元件：WLS Core Components）存在漏洞。受影響的支援版本包含 10.3.6.0.0、12.1.3.0.0、12.2.1.3.0 以及 12.2.1.4.0。此漏洞易於遭到利用，允許未經身份驗證的攻擊者透過網路利用 IIOP 存取來入侵 Oracle WebLogic Server。成功攻擊此漏洞可能導致 Oracle WebLogic Server 被完全控制。CVSS 3.0 基本評分為 9.8（具備機密性、完整性與可用性影響）。CVSS 向量：(CVSS:3.0/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H)。"}
 {"key": "f1b4745503dcfbe9", "lang": "zh-TW", "text": "Android 版 Google Chrome 中的 ANGLE 存在緩衝區溢位漏洞，先前於 159.0.8154.58 版本之前的漏洞允許遠端攻擊者透過精心製作的 HTML 頁面在沙箱外執行任意程式碼。(Chromium 安全性嚴重性：嚴重)"}
 {"key": "f1c0d2b37da4044e", "lang": "zh-TW", "text": "Flock Safety Platform 的資料保留請求中存在作業系統指令注入漏洞"}
+{"key": "f1c21c88ed88dbbd", "lang": "zh-TW", "text": "XWiki Pro Macros 存在透過 Confluence Float 巨集導致遠端程式碼執行的漏洞"}
+{"key": "f1c73cc534a3be8d", "lang": "zh-TW", "text": "原始碼檢視發現在 Automation Portal Operator 中存在潛在的未授權操作員安裝問題。租戶建立的 portal 資源可能導致 openshift-operators 中的 Subscription 或叢集範圍的 ClusterExtension 安裝 RHDH operator。這使用了比租戶本身擁有的安裝權限更廣泛的權限。外掛程式預檢檢查也可以從控制器聯繫租戶選定的登錄檔。"}
 {"key": "f1c93aa1220fdf08", "lang": "zh-TW", "text": "Snipe-IT 8.7.0 起至 8.8.0 之前的版本包含一個 CSS 注入漏洞，允許超級使用者利用經過 CSS 跳脫的 at-keywords 來繞過自訂 CSS 淨化器。攻擊者可以在品牌設定中儲存經過跳脫的 @import 規則，以便在其他使用者的瀏覽器中載入外部樣式表，並透過屬性選擇器外洩 CSRF Token。"}
+{"key": "f1d9c4f75718407a", "lang": "zh-TW", "text": "Ruijie ReyeeOS 2.248 中檢測到安全漏洞。受影響的是 Easydisc SON EasyDiscovery Discovery Daemon 元件的未知函式。對 networkId 參數的此類操控會導致作業系統指令注入。該攻擊可遠端執行。此漏洞已被公開揭露，可能會被利用。"}
 {"key": "f1de02ebb44fe93e", "lang": "zh-TW", "text": "JP1/IT Desktop Management 2 存在缺少驗證漏洞。此問題會影響 JP1/IT Desktop Management 2 - Manager：10-50 起至 13-50-07 以前的版本；JP1/IT Desktop Management 2 - Operations Director：11-01 起至 13-50-07 以前的版本；Job Management Partner 1/IT Desktop Management 2 - Manager：10-50 至 10-50-11 的版本；JP1/IT Desktop Management - Manager：10-00 至 10-10-16 的版本；Job Management Partner 1/IT Desktop Management - Manager：10-01 至 10-10-16 的版本。"}
 {"key": "f1ee1889737d7c74", "lang": "zh-TW", "text": "在執行於 IIS 上的 Progress Telerik Report Server 2024 Q1 (10.0.24.305) 或更早版本中，未經身份驗證的攻擊者可透過身份驗證繞過漏洞存取 Telerik Report Server 的受限功能。"}
 {"key": "f1ef4da6d816986e", "lang": "zh-TW", "text": "Oracle 多項產品遠端程式碼執行漏洞"}
