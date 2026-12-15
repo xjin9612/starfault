@@ -1,5 +1,7 @@
 {
-  "baseline": [],
+  "baseline": [
+    "CVE-2026-150465"
+  ],
   "date": "2026-12-13",
   "new": [
     ["CVE-2026-102958",5.5,"medium",null],
@@ -59,6 +61,7 @@
     ["CVE-2026-150462",6.9,"medium",null],
     ["CVE-2026-150463",6.3,"medium",null],
     ["CVE-2026-150464",5.3,"medium",null],
+    ["CVE-2026-150465",5.3,"medium",null],
     ["CVE-2026-150466",5.3,"medium",null],
     ["CVE-2026-150467",5.3,"medium",null],
     ["CVE-2026-150468",5.1,"medium",null],
