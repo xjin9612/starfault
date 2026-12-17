@@ -53,7 +53,7 @@
     ["CVE-2026-115838",5.3,"medium",null],
     ["CVE-2026-116770",9.0,"critical",null],
     ["CVE-2026-118699",5.4,"medium",null],
-    ["CVE-2026-118787",null,"none",null],
+    ["CVE-2026-118787",6.8,"medium",null],
     ["CVE-2026-118788",8.4,"high",null],
     ["CVE-2026-118964",6.3,"medium",null],
     ["CVE-2026-118998",6.2,"medium",null],
