@@ -327,7 +327,7 @@
     ["CVE-2026-78192",7.5,"high",null],
     ["CVE-2026-78402",7.3,"high",null],
     ["CVE-2026-78403",9.3,"critical",null],
-    ["CVE-2026-78527",8.8,"high",null],
+    ["CVE-2026-78527",9.8,"critical",null],
     ["CVE-2026-82214",5.3,"medium",null],
     ["CVE-2026-84243",7.0,"high",null],
     ["CVE-2026-88942",6.1,"medium",null],
