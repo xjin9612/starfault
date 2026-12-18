@@ -1,5 +1,7 @@
 {
-  "baseline": [],
+  "baseline": [
+    "CVE-2026-152981"
+  ],
   "date": "2026-12-16",
   "new": [
     ["CVE-2023-54427",9.3,"critical",null],
@@ -718,6 +720,7 @@
     ["CVE-2026-152978",2.3,"low",null],
     ["CVE-2026-152979",10.0,"critical",null],
     ["CVE-2026-152980",8.3,"high",null],
+    ["CVE-2026-152981",9.1,"critical",null],
     ["CVE-2026-152982",9.1,"critical",null],
     ["CVE-2026-152983",8.6,"high",null],
     ["CVE-2026-152984",8.7,"high",null],
