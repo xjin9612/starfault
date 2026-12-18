@@ -93,7 +93,7 @@
     ["CVE-2026-143507",7.5,"high",null],
     ["CVE-2026-143508",null,"none",null],
     ["CVE-2026-143509",null,"none",null],
-    ["CVE-2026-143510",7.5,"high",null],
+    ["CVE-2026-143510",7.5,"high",{"0.01":"2026-12-17"}],
     ["CVE-2026-143511",null,"none",null],
     ["CVE-2026-143512",null,"none",null],
     ["CVE-2026-143513",null,"none",null],
