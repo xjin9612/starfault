@@ -286,7 +286,7 @@
     ["CVE-2026-132443",5.5,"medium",null],
     ["CVE-2026-132444",null,"none",null],
     ["CVE-2026-132445",5.5,"medium",null],
-    ["CVE-2026-132447",null,"none",null],
+    ["CVE-2026-132447",6.5,"medium",null],
     ["CVE-2026-132448",7.7,"high",null],
     ["CVE-2026-132450",7.5,"high",null],
     ["CVE-2026-132452",6.5,"medium",null],
