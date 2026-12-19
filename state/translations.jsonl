@@ -3939,6 +3939,7 @@
 {"key": "9dd134f71e5225ef", "lang": "zh-TW", "text": "透過 DEB 或 RPM 套件安裝的 Zammad v1.5.0 至 v7.2.2 存在本機權限提升"}
 {"key": "9de28d8e2f57cc4c", "lang": "zh-TW", "text": "Ivanti Endpoint Manager Mobile (EPMM) 路徑特許明文遍歷漏洞"}
 {"key": "9dea7fd9d6bffdc4", "lang": "zh-TW", "text": "Check Point SmartConsole 登入過程中的一個身份驗證繞過漏洞，允許未經身份驗證的遠端攻擊者獲取應用程式登入權杖，並使用該權杖以完整管理權限進行身份驗證。成功利用此漏洞可讓攻擊者修改安全性策略與安全性設定。遠端利用需要網際網路存取 Management Server 的 IP 位址，且設定未限制受信任的客戶端 (Trusted Clients)。Check Point 已知悉此漏洞正遭受利用，且已影響極少數的客戶。"}
+{"key": "9dfd4f240896289a", "lang": "zh-TW", "text": "R1Soft Server Backup 與 Continuity Backup Manager 代理程式驗證程序中存在一個涉及可預測性..."}
 {"key": "9e0576fd7eaeb672", "lang": "zh-TW", "text": "vCenter Server 在 DCERPC 通訊協定的實作中包含一個超出範圍寫入 (out-of-bounds write) 漏洞。具有 vCenter Server 網路存取權限的惡意攻擊者可觸發超出範圍寫入，進而可能導致遠端程式碼執行。"}
 {"key": "9e05c08f740809e2", "lang": "zh-TW", "text": "網域的共用資訊頁面屬於 Xen，並且僅會在網域終結時釋放。HVM 或 PVH 客體可以將該頁面對應到其實體位址空間，然後使用 XENMEM_decrease_reservation 再次釋放它。這會捨棄該頁面上僅存的參照，而 Xen 仍會繼續使用它。接著，當對該網域執行軟重設時，Xen 會嘗試取得該共用資訊頁面的暫時參照。它未能注意到無法取得參照，依然逕行捨棄了一個參照。參照計數會發生下溢，進而損毀為該頁面記錄的狀態，並且當該頁面作為終結網域的一部分而被釋放時，Xen 會觸發 BUG() 檢查。"}
 {"key": "9e0b394fc3d2a1a6", "lang": "zh-TW", "text": "Wing FTP Server 8.2.8 之前版本的管理員工作階段識別碼可預測"}
@@ -6033,6 +6034,7 @@
 {"key": "f31cb447d33e14a3", "lang": "zh-TW", "text": "Mitel MiCollab 不受信任的搜尋路徑漏洞"}
 {"key": "f3267962f02d47a3", "lang": "zh-TW", "text": "LXD 中的受限制專案存在不當授權與競態條件"}
 {"key": "f328e0364ce20506", "lang": "zh-TW", "text": "Microsoft Windows XP SP2 與 SP3 和 Server 2003 SP2 核心中的 NDProxy.sys 允許本機使用者透過精心製作的應用程式來取得權限，此漏洞已於 2013 年 11 月在野外遭到利用。"}
+{"key": "f32967520933e6dd", "lang": "zh-TW", "text": "R1Soft Server Backup 與 Continuity Backup Manager 的代理程式（agent）驗證程序中存在一個條件，涉及可預測的偽隨機數值，可能允許未經身份驗證的遠端攻擊者以受信任的 Backup Manager 身分進行驗證。成功驗證後，可能允許以受影響代理程式的權限執行指令。擁有公開暴露之客戶端的合作夥伴，可透過將 TCP 1167 連接埠的傳入存取權限僅限制於受信任的管理網路來降低風險。此問題已在 R1Soft Server Backup 6.18.8.275 版以及 Continuity Backup Agent 6.18.8.275（Linux）與 6.18.8.274（Windows）版本中修正。"}
 {"key": "f32c1f104a5a8311", "lang": "zh-TW", "text": "ueberauth_apple：在 Ueberauth.Strategy.Apple 中未簽章的使用者參數 email 允許身分偽造"}
 {"key": "f333f8215d49260e", "lang": "zh-TW", "text": "Adobe Reader 緩衝區溢位漏洞"}
 {"key": "f334832f26e91f41", "lang": "zh-TW", "text": "Google Brotli 解碼器越界寫入"}
