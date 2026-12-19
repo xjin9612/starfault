@@ -1,0 +1,19 @@
+{
+  "baseline": [],
+  "date": "2026-12-20",
+  "new": [
+    ["CVE-2026-125928",7.1,"high",null],
+    ["CVE-2026-125929",7.3,"high",null],
+    ["CVE-2026-125930",8.1,"high",null],
+    ["CVE-2026-125931",8.1,"high",null],
+    ["CVE-2026-125962",7.3,"high",null],
+    ["CVE-2026-154621",6.5,"medium",null],
+    ["CVE-2026-155441",9.9,"critical",null],
+    ["CVE-2026-85461",7.5,"high",null],
+    ["CVE-2026-85462",8.7,"high",null],
+    ["CVE-2026-85463",7.6,"high",null],
+    ["CVE-2026-85470",7.1,"high",null],
+    ["CVE-2026-85472",8.6,"high",null]
+  ],
+  "rescored": []
+}
