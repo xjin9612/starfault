@@ -333,7 +333,7 @@
     ["CVE-2026-145855",7.3,"high",null],
     ["CVE-2026-145929",null,"none",null],
     ["CVE-2026-145930",7.8,"high",null],
-    ["CVE-2026-145931",7.8,"high",null],
+    ["CVE-2026-145931",6.7,"medium",null],
     ["CVE-2026-145932",null,"none",null],
     ["CVE-2026-145933",null,"none",null],
     ["CVE-2026-145934",null,"none",null],
