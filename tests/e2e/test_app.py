@@ -759,6 +759,21 @@ def test_search(open_page: OpenPage, base_url: str) -> None:
     expect(pg.locator("#qPanel")).to_be_hidden()
 
 
+def test_search_ignores_keys_while_composing(open_page: OpenPage, base_url: str) -> None:
+    pg = open_page()
+    _go(pg, base_url)
+    url = pg.url
+    pg.fill("#q", "sorell")
+    expect(pg.locator("#qList .dd-item").first).to_be_visible()
+    # 結束組字的按鍵可能只帶 keyCode 229，isComposing 是 false。
+    for init in ({"isComposing": True}, {"keyCode": 229}):
+        for key in ("Enter", "Escape"):
+            pg.locator("#q").dispatch_event("keydown", {"key": key} | init)
+    expect(pg.locator("#q")).to_have_value("sorell")
+    expect(pg.locator("#qPanel")).to_be_visible()
+    expect(pg).to_have_url(url)
+
+
 def test_search_error_stops_retrying_and_allows_manual_retry(
     open_page: OpenPage, base_url: str, errors: PageErrors
 ) -> None:
@@ -1509,6 +1524,11 @@ def test_stack_picker_adds_products_from_the_site(open_page: OpenPage, base_url:
     find.fill("sorell hyper")
     expect(items).to_have_count(2)
     expect(items.nth(1)).to_contain_text(STACK)
+    # 輸入法選字的按鍵不加入產品，也不關閉選單。
+    for key in ("Enter", "Escape"):
+        find.dispatch_event("keydown", {"key": key, "isComposing": True, "bubbles": True})
+    expect(pg.locator("#stackText")).to_have_value("")
+    expect(find).to_have_attribute("aria-expanded", "true")
     find.press("ArrowDown")
     find.press("Enter")
     expect(pg.locator("#stackText")).to_have_value(f"Sorell: {STACK}\n")

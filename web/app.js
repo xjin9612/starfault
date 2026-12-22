@@ -809,7 +809,7 @@ function addStackPick(i) {
   $('#live').textContent = t('stack.addedLive', { line: e.line });
 }
 document.addEventListener('keydown', e => {
-  if (e.target.id !== 'stackFind') return;
+  if (e.target.id !== 'stackFind' || UI.isImeKey(e)) return;
   const open = !$('#stackPanel').hidden;
   if (e.key === 'ArrowDown') { open ? moveStackActive(1) : openStackPicks(); e.preventDefault(); }
   else if (e.key === 'ArrowUp' && open) { moveStackActive(-1); e.preventDefault(); }

@@ -184,6 +184,13 @@
     return (start > 0 ? '…' : '') + markText(src.slice(start, start + length), term);
   }
 
+  /* 輸入法組字中的按鍵：Enter 是確認選字，不是送出。
+   * compositionend 可能先於 keydown 觸發，這時 isComposing 是 false，keyCode 仍是 229。
+   * https://developer.mozilla.org/en-US/docs/Web/API/Element/keydown_event#keydown_events_with_ime */
+  function isImeKey(e) {
+    return e.isComposing || e.keyCode === 229;
+  }
+
   /* 搜尋下拉控制器：共用焦點管理、手動重試、清除按鈕、鍵盤導覽與新分頁連結 */
   function createSearch({
     root,
@@ -290,6 +297,7 @@
     });
     input.addEventListener('input', () => { dismissed = false; update(); });
     input.addEventListener('keydown', e => {
+      if (isImeKey(e)) return;
       if (e.key === 'ArrowDown' && results.length) {
         active = (active + 1) % results.length;
         syncActive();
@@ -410,6 +418,7 @@
     markText,
     snippet,
     createSearch,
+    isImeKey,
     scrollToListTop,
     copyText,
   };
