@@ -10,6 +10,7 @@ __pycache__/
 # 執行產物
 *.tmp
 _site/
+._site-*/
 .tmp/
 .cache/
 

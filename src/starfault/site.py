@@ -293,11 +293,9 @@ def build_site(
     translations: Mapping[str, str],
     github_repo: str | None,
 ) -> SiteStats:
-    """清空 out_dir 後重新產生整個網站。translations 是 translation.target 的譯文。"""
+    """把整個網站寫進空目錄 out_dir。translations 是 translation.target 的譯文。"""
     today = local_date(now, cfg.site.timezone)
-    if out_dir.exists():
-        shutil.rmtree(out_dir)
-    shutil.copytree(web_dir, out_dir)
+    shutil.copytree(web_dir, out_dir, dirs_exist_ok=True)
     for name in ("icon.svg", SOCIAL_PREVIEW):
         shutil.copyfile(assets_dir / name, out_dir / name)
     index = out_dir / "index.html"

@@ -377,3 +377,16 @@ def test_version_assets_follow_file_content(tmp_path: Path) -> None:
     second = version_assets(page, tmp_path)
     assert second.split("app.js?v=")[1][:10] != first.split("app.js?v=")[1][:10]
     assert second.split("style.css?v=")[1][:10] == first.split("style.css?v=")[1][:10]
+
+
+@pytest.mark.parametrize("out", ["state", "state/sub", "web", "assets", ".", "other"])
+def test_site_keeps_directories_it_did_not_create(
+    run: Run, workdir: Path, monkeypatch: pytest.MonkeyPatch, out: str
+) -> None:
+    monkeypatch.chdir(workdir)
+    for name in ("state", "web", "assets", "other"):
+        (workdir / name).mkdir()
+        (workdir / name / "keep.txt").write_text(name, encoding="utf-8")
+    before = {p: p.read_bytes() for p in workdir.rglob("*") if p.is_file()}
+    assert run("site", "--out", out, "--web", "web", "--assets", "assets", now=NOW) == 2
+    assert {p: p.read_bytes() for p in workdir.rglob("*") if p.is_file()} == before

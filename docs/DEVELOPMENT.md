@@ -86,6 +86,7 @@ tests/                    pytest；fixtures/ 是真實資料的節錄；e2e/ 是
 | `track` | 把新資料套用到狀態檔：每日新 CVE、關注清單、KEV 快照、EPSS |
 | `view` | 網站收錄的 CVE 與收錄原因，網站與推播共用 |
 | `site` | 從狀態檔產生網站 |
+| `site_dir` | 檢查輸出目錄，建好網站後整個換掉 |
 | `site_page` | 填入 `index.html` 的語言、分享標籤、GitHub 連結與 css、js 的版本參數 |
 | `watchlist` | 技術棧清單的讀取與產品比對 |
 | `notify` | KEV 即時推播與每日摘要 |
@@ -263,7 +264,12 @@ note = "前端代理"                  # 選填：顯示在推播
 
 ## 網站資料
 
-`starfault site` 清空輸出目錄，複製 `web/`、`assets/icon.svg` 與 `assets/social-preview.png`，填入 `index.html`，再寫出 `data/`。JSON 檔整份寫成一行。
+`starfault site` 在輸出目錄旁的暫存目錄建好網站，再整個換掉輸出目錄：複製 `web/`、`assets/icon.svg` 與 `assets/social-preview.png`，填入 `index.html`，寫出 `data/`，最後放一個空的標記檔 `.starfault-site`。JSON 檔整份寫成一行。
+
+- 只取代空目錄或有 `.starfault-site` 的目錄；其他情況（有其他檔案、是檔案、是 symlink）拒絕，結束碼 `2`。
+- 輸出目錄與 `state/`、`web/`、`assets/` 重疊（相同或互相包含）時拒絕，結束碼 `2`。
+- 建置失敗時，輸出目錄維持原樣，暫存目錄刪除。
+- 舊網站先改名成備份目錄，新網站換上後才刪除；刪不掉時留下 `.<輸出目錄名稱>-*-old`。
 
 | 檔案 | 內容 |
 |---|---|

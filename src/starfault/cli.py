@@ -24,6 +24,7 @@ from starfault.kev import KevFormatError
 from starfault.messages import MESSAGES
 from starfault.records import CveRecord
 from starfault.site import build_site
+from starfault.site_dir import SiteDirError, replacing
 from starfault.site_page import detect_repo
 from starfault.state import State
 from starfault.telegram import TelegramError, TelegramSender
@@ -394,16 +395,17 @@ def cmd_digest(args: argparse.Namespace, cfg: Config, env: _Env) -> int:
 
 def cmd_site(args: argparse.Namespace, cfg: Config, env: _Env) -> int:
     state = State(args.state)
-    stats = build_site(
-        state,
-        cfg,
-        args.out,
-        args.web,
-        args.assets,
-        env.now(),
-        _translations(state, cfg),
-        detect_repo(os.environ, Path.cwd()),
-    )
+    with replacing(args.out, [args.state, args.web, args.assets]) as out:
+        stats = build_site(
+            state,
+            cfg,
+            out,
+            args.web,
+            args.assets,
+            env.now(),
+            _translations(state, cfg),
+            detect_repo(os.environ, Path.cwd()),
+        )
     log.info("網站：關注 CVE %d 筆、KEV %d 筆、詳細頁 %d 頁", stats.cves, stats.kev, stats.details)
     return 0
 
@@ -429,7 +431,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("translate", help="翻譯網站收錄的 CVE 標題與描述（需要 API key）")
     sub.add_parser("digest", help="發送每日摘要（需要 TELEGRAM_BOT_TOKEN、TELEGRAM_CHAT_ID）")
     p_site = sub.add_parser("site", help="產生網站")
-    p_site.add_argument("--out", type=Path, default=Path("_site"), help="輸出目錄，會先清空")
+    p_site.add_argument("--out", type=Path, default=Path("_site"), help="輸出目錄，整個換掉")
     p_site.add_argument("--web", type=Path, default=Path("web"), help="前端靜態檔目錄")
     p_site.add_argument("--assets", type=Path, default=Path("assets"), help="icon 與分享圖目錄")
     return parser
@@ -461,6 +463,6 @@ def main(
     try:
         cfg = load_config(args.config)
         return _COMMANDS[args.command](args, cfg, _Env(transport, now))
-    except (ConfigError, UsageError) as e:
+    except (ConfigError, SiteDirError, UsageError) as e:
         log.error("%s", e)
         return EXIT_USAGE
