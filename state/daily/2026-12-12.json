@@ -371,7 +371,7 @@
     ["CVE-2026-97382",8.6,"high",null],
     ["CVE-2026-97383",5.7,"medium",null],
     ["CVE-2026-97384",0.0,"none",null],
-    ["CVE-2026-97385",0.0,"none",null],
+    ["CVE-2026-97385",6.3,"medium",null],
     ["CVE-2026-97386",9.2,"critical",null]
   ],
   "rescored": [
