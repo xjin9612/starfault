@@ -1071,7 +1071,9 @@ def test_stale_sources(open_page: OpenPage, base_url: str) -> None:
     patch_json(pg, "meta", _stale)
     _go(pg, base_url)
     note = pg.inner_text(".notice")
-    assert "KEV 停在 2026-11-25 07:02" in note and "EPSS 停在 2026-11-22" in note, note
+    assert note.strip() == (
+        "資料停更：KEV 停在 2026-11-25 07:02、EPSS 停在 2026-11-22。查看資料來源"
+    )
     _click(pg, '.notice a[href="#/about"]', "#/about")
     assert pg.locator(".st-bad").count() == 2
 
@@ -1084,8 +1086,8 @@ def _at(delta: timedelta) -> str:
     ("change", "stale"),
     [
         ({"cve": {"at": _at(timedelta(hours=11, minutes=59)), "ok": True}}, None),
-        ({"cve": {"at": _at(timedelta(hours=12, minutes=1)), "ok": True}}, "CVE 清單停在"),
-        ({"cve": {"at": None, "ok": True}}, "CVE 清單還沒有讀取成功"),
+        ({"cve": {"at": _at(timedelta(hours=12, minutes=1)), "ok": True}}, "CVE 停在"),
+        ({"cve": {"at": None, "ok": True}}, "CVE 還沒有讀取成功"),
         ({"kev": {"at": None, "ok": True}}, "KEV 還沒有讀取成功"),
         ({"epss": {"date": "2026-11-23"}}, None),
         ({"epss": {"date": "2026-11-22"}}, "EPSS 停在 2026-11-22"),

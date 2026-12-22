@@ -289,7 +289,7 @@ function staleHtml(meta) {
   const s = staleSources(meta);
   if (!s.length) return '';
   const line = x => esc(t('stale.' + x.key + (x.never ? 'Never' : ''), { at: '\u0000' })).replace('\u0000', `<span class="mono">${esc(x.at)}</span>`);
-  return `<div class="notice" role="note">${ICON.warn}<p><b>${esc(t('stale.title'))}</b>${s.map(line).join(' ')} <a href="#/about">${esc(t('stale.more'))}</a></p></div>`;
+  return `<div class="notice" role="note">${ICON.warn}<p><b>${esc(t('stale.title'))}</b>${s.map(line).join(esc(t('stale.sep')))}${esc(t('stale.end'))}<a href="#/about">${esc(t('stale.more'))}</a></p></div>`;
 }
 
 function countsFor(cves, kev, daily) {
