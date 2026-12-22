@@ -311,7 +311,7 @@ note = "前端代理"                  # 選填：顯示在推播
 - 介面語言取自 `site_page` 寫入的 `<html lang>`。
 - 插入 HTML 的資料一律先經過 `esc()` 跳脫。
 - 「今天」依 `meta.timezone` 換算瀏覽器的現在時間。
-- 停更判定：CVE 或 KEV 超過 3 小時沒有成功更新，或 `ok` 為 `false`；EPSS 的資料日期比今天早超過 2 天。從未成功讀取的來源，提醒寫「還沒有讀取成功」，「關於資料」頁的最後更新顯示 `—`。
+- 停更判定：CVE 或 KEV 超過 12 小時沒有成功更新，或 `ok` 為 `false`；EPSS 的資料日期比今天早超過 2 天。從未成功讀取的來源，提醒寫「還沒有讀取成功」，「關於資料」頁的最後更新顯示 `—`。
 - 搜尋範圍是 `cves.json` 與 `kev.json`；比對與排序規則見 [pages.md](pages.md)「搜尋」。
 - 我的技術棧未儲存的編輯存在 sessionStorage（`starfault-stack-draft`），與清單一樣不送出、不寫進網址。
 - 參考連結的標籤只顯示 `i18n.js` 有對應文字的，其他標籤不顯示。
@@ -381,7 +381,7 @@ log 會出現在公開 repo 的 Actions 頁面：不印技術棧名稱、命中�
 - `backfill_days` 不是 `0` 時一律交給 `starfault cve --backfill-days` 檢查，不合法的值讓步驟失敗。
 - 資料來源或推播失敗時，後續步驟照常執行，job 最後標為失敗並發送 Telegram 失敗通知。例外：`kev` 失敗時略過 KEV 推播；`cve` 失敗時略過每日摘要，因為技術棧段落要用完整的每日紀錄，摘要隔天補發。通知依 `site.locale` 選用繁中或英文；讀不到設定時用繁中。失敗通知用與 `cli.thread_id` 相同的規則決定是否帶 `message_thread_id`，不合法的值照帶，由 Telegram 拒絕。
 - `deploy` job 在網站產生並上傳後執行；資料來源失敗時網站照常部署，停更提醒顯示在網站上。
-- GitHub Actions 的排程在負載高時會延後，負載夠高時會丟棄部分執行（[官方文件](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)）。KEV 推播會晚幾十分鐘到數小時；daily 被丟棄時，每日摘要延到隔天。需要更即時時，改用外部 cron 觸發 `workflow_dispatch`。
+- GitHub Actions 的排程在負載高時會延後，負載夠高時會丟棄部分執行（[官方文件](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)）。實際執行間隔常達數小時，KEV 推播會跟著延後，網站的停更門檻也因此設為 12 小時；daily 被丟棄時，每日摘要延到隔天。需要更即時時，改用外部 cron 觸發 `workflow_dispatch`。
 - 第三方 action 一律固定到 commit SHA；runner 固定為 `ubuntu-26.04`。
 - `GITHUB_TOKEN` 權限：主要 job 為 `contents: write`，`deploy` job 為 `pages: write`、`id-token: write`。
 

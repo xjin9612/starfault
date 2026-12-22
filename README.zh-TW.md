@@ -155,7 +155,7 @@ workflow 執行的每個 `starfault` 指令都以下列結束碼結束。要在�
 ## 疑難排解與已知限制
 
 - **KEV 推播晚到**：GitHub Actions 排程延後（[GitHub 文件](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)）。需要更即時時，用外部 cron 呼叫 `workflow_dispatch` 觸發 `Hourly`。
-- **今日頁的來源停更提醒**：CVE 或 KEV 超過 3 小時沒有成功更新，或 EPSS 資料日期比今天早超過 2 天。workflow 失敗時，有設定 Telegram 的群組會收到失敗通知。
+- **今日頁的來源停更提醒**：CVE 或 KEV 超過 12 小時沒有成功更新，或 EPSS 資料日期比今天早超過 2 天。workflow 失敗時，有設定 Telegram 的群組會收到失敗通知。
 - **CVE 標題一直是英文**：starstrata 實際使用時，Gemini 免費方案在尖峰時常回應 `503`。沒有譯文時顯示原文，每天執行時再補翻；每次最多翻 `translation.max_per_run` 則。
 - **詳細頁說「找不到」**：網站只收錄符合推播規則的 CVE；關注 CVE 保留到最後一個事件後 90 天。
 - **技術棧漏報**：產品名稱的寫法不一致時比對不到。上線後用近期 CVE 檢查清單，把漏掉的寫法加進 `match`。

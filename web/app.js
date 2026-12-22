@@ -11,7 +11,8 @@ const MAX_RESULTS = 8;
 const PAGE_SIZE = 100;
 const AUTO_LOAD_MAX = PAGE_SIZE * 4;
 const DETAIL_ROWS_SHOWN = 10;
-const STALE = { cve: 3, kev: 3 };
+// 超過幾小時沒有成功更新算停更。GitHub 會丟棄多數排程，正常的更新間隔可達 10 小時。
+const STALE = { cve: 12, kev: 12 };
 const EPSS_STALE_DAYS = 2;
 
 // 語言由產生器依 site.locale 寫入的 <html lang> 決定

@@ -155,7 +155,7 @@ Every `starfault` command, as run by the workflows, exits with one of these code
 ## Troubleshooting and known limitations
 
 - **KEV alerts arrive late**: GitHub Actions delays scheduled runs ([GitHub Docs](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)). For faster alerts, trigger `Hourly` through `workflow_dispatch` from an external cron.
-- **Stale-source notice on Today**: CVE or KEV has not updated successfully for over 3 hours, or the EPSS data is more than 2 days old. When a workflow fails, a Telegram group that is set up receives a failure notice.
+- **Stale-source notice on Today**: CVE or KEV has not updated successfully for over 12 hours, or the EPSS data is more than 2 days old. When a workflow fails, a Telegram group that is set up receives a failure notice.
 - **CVE titles stay in English**: in starstrata's use, the Gemini free tier often answered `503` at peak times. Untranslated text is shown as is and retried every day, at most `translation.max_per_run` texts per run.
 - **A detail page says "not found"**: the site only lists CVEs that match an alert rule; watched CVEs are kept for 90 days after their last event.
 - **Missed stack matches**: a product written in a way your list does not cover is not matched. After going live, check the list against recent CVEs and add the missing spellings to `match`.

@@ -1083,8 +1083,8 @@ def _at(delta: timedelta) -> str:
 @pytest.mark.parametrize(
     ("change", "stale"),
     [
-        ({"cve": {"at": _at(timedelta(hours=2, minutes=59)), "ok": True}}, None),
-        ({"cve": {"at": _at(timedelta(hours=3, minutes=1)), "ok": True}}, "CVE 清單停在"),
+        ({"cve": {"at": _at(timedelta(hours=11, minutes=59)), "ok": True}}, None),
+        ({"cve": {"at": _at(timedelta(hours=12, minutes=1)), "ok": True}}, "CVE 清單停在"),
         ({"cve": {"at": None, "ok": True}}, "CVE 清單還沒有讀取成功"),
         ({"kev": {"at": None, "ok": True}}, "KEV 還沒有讀取成功"),
         ({"epss": {"date": "2026-11-23"}}, None),
@@ -1092,8 +1092,8 @@ def _at(delta: timedelta) -> str:
         ({"epss": {"date": None}}, "EPSS 還沒有讀取成功"),
     ],
     ids=[
-        "cve-2h59m",
-        "cve-3h01m",
+        "cve-11h59m",
+        "cve-12h01m",
         "cve-never",
         "kev-never",
         "epss-2-days",
