@@ -354,11 +354,12 @@ function chartPanelHtml(days) {
   const rows = [...days].reverse().map(d => `<tr><td class="mono">${d.date}</td>${STACK.map(k => `<td>${fmt(d.sev[k])}</td>`).join('')}<td>${fmt(d.total)}</td></tr>`).join('');
   const open = chartOpen();
   return `<section class="block chart-panel${open ? '' : ' closed'}" id="chartPanel" aria-labelledby="chartT">
-    <div class="block-head"><div><h2 id="chartT">${t('chart.title')}</h2><p>${esc(t('chart.desc', { n: fmt(total), avg: fmt(Math.round(total / days.length)) }))}</p></div>
+    <div class="block-head"><div><h2 id="chartT">${t('chart.title')}</h2><p>${esc(t(stackOn() ? 'chart.descAll' : 'chart.desc', { n: fmt(total), avg: fmt(Math.round(total / days.length)) }))}</p></div>
       <div class="chart-tools"><button type="button" class="btn" id="chartTblBtn" aria-expanded="false" aria-controls="chartTable"${open ? '' : ' hidden'}>${t('chart.table')}</button><button type="button" class="btn" id="chartBtn" aria-expanded="${open}" aria-controls="chartBody">${t(open ? 'chart.collapse' : 'chart.expand')}</button></div></div>
     <div class="block-body" id="chartBody"${open ? '' : ' hidden'}>
       <div class="chart-wrap" id="chartWrap"><div class="tip" id="chartTip" role="status" hidden></div></div>
       <ul class="legend" aria-label="${t('chart.legend')}">${legend}</ul>
+      <p class="chart-note">${esc(t('chart.note'))}</p>
       <div class="tbl-wrap chart-table" id="chartTable" hidden><table class="tbl">
         <thead><tr><th scope="col">${t('chart.date')}</th>${STACK.map(k => `<th scope="col">${t('sev.' + k)}</th>`).join('')}<th scope="col">${t('chart.total')}</th></tr></thead>
         <tbody>${rows}</tbody></table></div>

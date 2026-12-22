@@ -193,6 +193,17 @@ def test_today_heading_comes_first(open_page: OpenPage, base_url: str) -> None:
     assert pg.evaluate("!!document.activeElement.closest('.kpi')")
 
 
+def test_chart_says_it_covers_the_whole_site_with_a_stack(
+    open_page: OpenPage, base_url: str
+) -> None:
+    pg = open_page()
+    _go(pg, base_url)
+    _set_stack(pg, STACK)
+    expect(pg.locator("#chartPanel .block-head p")).to_contain_text("全站共")
+    _set_stack(pg, STACK, only=False)
+    expect(pg.locator("#chartPanel .block-head p")).not_to_contain_text("全站")
+
+
 def test_new_today_shows_today_in_the_chart(open_page: OpenPage, base_url: str) -> None:
     pg = open_page()
     _go(pg, base_url)
@@ -222,7 +233,13 @@ def test_today_chart(open_page: OpenPage, base_url: str) -> None:
     pg = open_page()
     _go(pg, base_url)
     expect(pg.locator("#chartTblBtn")).to_be_hidden()
+    # 收合時只有總數與日均，圖例的說明展開後才顯示。
+    expect(pg.locator("#chartPanel .block-head p")).to_have_text(
+        re.compile(r"^共 [\d,]+ 筆，平均每天 [\d,]+ 筆。$")
+    )
+    expect(pg.locator(".chart-note")).to_be_hidden()
     _open_chart(pg)
+    expect(pg.locator(".chart-note")).to_contain_text("「未評分」是")
     expect(pg.locator("#chartBtn")).to_have_text("收合圖表")
     assert pg.locator("#chart .bar").count() == 30
     pg.focus("#chart")
