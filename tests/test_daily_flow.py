@@ -12,11 +12,14 @@ from typing import Any
 
 import pytest
 
+from starfault.epss import EpssData
+from starfault.http import Http
 from starfault.notify import _critical_pending
 from starfault.records import parse_record
-from starfault.state import State, Watch
+from starfault.state import Daily, State, Watch
+from starfault.track import apply_epss
 from starfault.view import Entry, Epss
-from tests.builders import FIXTURES, SITE_URL, config_text, cve, epss_csv
+from tests.builders import FIXTURES, SITE_URL, config_text, cve, epss_csv, make_config
 from tests.conftest import Run
 from tests.fakes import FakeSources
 
@@ -564,3 +567,58 @@ def test_backfilled_epss_crossings_are_not_in_the_digest(
     assert "<b>EPSS 跨過 10%（1）</b>" in text
     assert "CVE-2026-91101" in text and "CVE-2026-91100" not in text
     assert set(State(workdir / "state").load_watch()) >= {"CVE-2026-91100", "CVE-2026-91101"}
+
+
+def test_backfilled_epss_crossing_stays_silent_after_a_failed_record_fetch(
+    run: Run, fake: FakeSources, workdir: Path, telegram: None
+) -> None:
+    """第一次比對時已達門檻的 CVE 取不到紀錄、下次才加入關注清單時，仍不算新的跨過。"""
+    old = cve("CVE-2026-91100", published="2026-11-22T20:00:00Z", score=5.0)
+    fake.eod |= {date(2026, 11, 22): [old], date(2026, 11, 23): [], date(2026, 11, 24): []}
+    fake.epss = epss_csv({"CVE-2026-91100": (0.5, 0.99)}, "2026-11-25")
+    assert run("cve", "--backfill-days", "3", now=NOW) == 0
+    assert run("epss", now=NOW) == 0
+    state = State(workdir / "state")
+    assert state.load_watch() == {}
+    fake.records["CVE-2026-91100"] = old
+    fake.epss = epss_csv({"CVE-2026-91100": (0.5, 0.99)}, "2026-11-26")
+    assert run("epss", now=NEXT_DAY) == 0
+    assert state.load_watch()["CVE-2026-91100"].epss_cross == date(2026, 11, 26)
+    assert run("digest", now=NEXT_DAY) == 0
+    assert fake.sent == []
+
+
+def test_backfilled_cve_below_the_epss_threshold_alerts_when_it_crosses_later(
+    run: Run, fake: FakeSources, telegram: None
+) -> None:
+    old = cve("CVE-2026-91100", published="2026-11-22T20:00:00Z", score=5.0)
+    fake.eod |= {date(2026, 11, 22): [old], date(2026, 11, 23): [], date(2026, 11, 24): []}
+    fake.records["CVE-2026-91100"] = old
+    fake.epss = epss_csv({"CVE-2026-91100": (0.05, 0.9)}, "2026-11-25")
+    assert run("cve", "--backfill-days", "3", now=NOW) == 0
+    assert run("epss", now=NOW) == 0
+    fake.epss = epss_csv({"CVE-2026-91100": (0.3, 0.99)}, "2026-11-26")
+    assert run("epss", now=NEXT_DAY) == 0
+    assert run("digest", now=NEXT_DAY) == 0
+    assert "CVE-2026-91100" in fake.sent[0].text
+
+
+def test_epss_reads_each_daily_file_once(
+    run: Run, fake: FakeSources, workdir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _sources(fake)
+    assert run("cve", now=EARLY) == 0
+    assert run("cve", now=NOW) == 0
+    reads: list[date] = []
+    load = State.load_daily
+
+    def counted(self: State, day: date) -> Daily:
+        reads.append(day)
+        return load(self, day)
+
+    monkeypatch.setattr(State, "load_daily", counted)
+    state = State(workdir / "state")
+    data = EpssData("v", "2026-11-25", {"CVE-2026-91001": (0.001, 0.1)})
+    with Http(transport=fake.transport()) as http:
+        apply_epss(state, http, data, make_config(), date(2026, 11, 26), set())
+    assert len(reads) == len(set(reads)) > 0

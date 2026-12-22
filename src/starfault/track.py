@@ -296,16 +296,10 @@ class EpssResult:
     deferred: int
 
 
-def epss_candidates(
-    state: State, cfg: Config, epss_date: date, *, extra_days: int = 0
-) -> dict[str, date]:
-    """EPSS 規則要看的 CVE（以 EPSS 資料日期為準，發布 epss_window_days 天內，含當天）→ 發布日。"""
+def epss_dailies(state: State, cfg: Config, epss_date: date, *, extra_days: int = 0) -> list[Daily]:
+    """EPSS 規則要看的每日紀錄：以 EPSS 資料日期為準，發布 epss_window_days 天內，含當天。"""
     first = epss_date - timedelta(days=cfg.thresholds.epss_window_days - 1 + extra_days)
-    out: dict[str, date] = {}
-    for day in state.daily_days():
-        if first <= day <= epss_date:
-            out.update(dict.fromkeys(state.load_daily(day).new, day))
-    return out
+    return [state.load_daily(d) for d in state.daily_days() if first <= d <= epss_date]
 
 
 def apply_epss(
@@ -315,27 +309,27 @@ def apply_epss(
     epss_date = data.date
     day_key = epss_date.isoformat()
     levels = epss_levels(cfg)
-    candidates = epss_candidates(state, cfg, epss_date)
-    changed: dict[date, Daily] = {}
-    baseline: set[str] = set()
-    for cve_id, pub in candidates.items():
-        daily = changed.get(pub) or state.load_daily(pub)
-        if cve_id in daily.baseline:
-            daily.baseline.discard(cve_id)
-            baseline.add(cve_id)
-            changed[pub] = daily
-        score = data.scores.get(cve_id)
-        if score is None:
-            continue
-        row = daily.new[cve_id]
-        for t in levels:
-            key = level_key(t)
-            if score[0] >= t and key not in row.cross:
-                # 第一次比對的列不知道何時跨過，日期留空，不算進門檻校準。
-                row.cross[key] = "" if cve_id in baseline else day_key
-                changed[pub] = daily
-    for daily in changed.values():
-        state.save_daily(daily)
+    alert_key = level_key(cfg.thresholds.epss)
+    candidates: set[str] = set()
+    # 第一次比對時已達 thresholds.epss 的 CVE，不推播。
+    already_over: set[str] = set()
+    for daily in epss_dailies(state, cfg, epss_date):
+        candidates.update(daily.new)
+        baseline = daily.baseline
+        daily.baseline = set()
+        changed = bool(baseline)
+        for cve_id, row in daily.new.items():
+            score, _ = data.scores.get(cve_id, (0.0, 0.0))
+            for t in levels:
+                key = level_key(t)
+                if score >= t and key not in row.cross:
+                    # 第一次比對的列不知道何時跨過，日期留空，不算進門檻校準。
+                    row.cross[key] = "" if cve_id in baseline else day_key
+                    changed = True
+            if row.cross.get(alert_key) == "":
+                already_over.add(cve_id)
+        if changed:
+            state.save_daily(daily)
 
     watch = state.load_watch()
     crossing = sorted(
@@ -357,9 +351,9 @@ def apply_epss(
         w.epss_cross = epss_date
         state.save_watch(w)
         crossed.append(cve_id)
-        if cve_id in baseline:
+        if cve_id in already_over:
             notified.setdefault(cve_id, {})["epss"] = f"{day_key}T00:00:00Z"
-    if baseline & set(crossed):
+    if already_over & set(crossed):
         state.save_notified(notified)
     keep = set(watch) | kev_ids
     state.save_epss_day(epss_date, {i: v for i, v in data.scores.items() if i in keep})
@@ -372,5 +366,5 @@ def apply_epss(
 def wanted_for_epss(state: State, cfg: Config, today: date, kev_ids: set[str]) -> set[str]:
     """解析 EPSS CSV 時要保留的 CVE。EPSS 日期最晚是 today，用 today 估算候選範圍。"""
     # EPSS 停更時檔案日期比 today 早，多保留 7 天的候選。
-    window = epss_candidates(state, cfg, today, extra_days=7)
-    return set(window) | set(state.load_watch()) | kev_ids
+    window = {i for d in epss_dailies(state, cfg, today, extra_days=7) for i in d.new}
+    return window | set(state.load_watch()) | kev_ids
