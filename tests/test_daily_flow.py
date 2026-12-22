@@ -753,3 +753,62 @@ def test_last_hourly_fills_in_for_an_unpublished_end_of_day(
     assert "CVE-2026-91003" in state.load_daily(date(2026, 11, 25)).new
     # end_of_day 還沒讀到，下次仍要補讀。
     assert state.load_cvelist()[0] == date(2026, 11, 24)
+
+
+def _cve_source(workdir: Path) -> dict[str, Any]:
+    return State(workdir / "state").load_sources()["cve"]
+
+
+def test_cve_data_time_follows_the_newest_delta(
+    run: Run, fake: FakeSources, workdir: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """data_at 是資料涵蓋到的時間，不是讀取的時間。"""
+    # 第一次執行就沒有任何檔案：讀取算成功，但沒有資料時間。
+    assert run("cve", now=EARLY) == 0
+    assert _cve_source(workdir) == {"at": "2026-11-25T01:00:00Z", "ok": True, "data_at": None}
+    assert "沒有讀到任何 delta" in caplog.text
+    # 內容是零筆的新檔也算更新。
+    fake.hourly[(date(2026, 11, 25), 21)] = []
+    assert run("cve", now=NOW) == 0
+    assert _cve_source(workdir)["data_at"] == "2026-11-25T21:00:00Z"
+    # 重讀同一份舊檔。
+    late = datetime(2026, 11, 25, 23, 50, tzinfo=UTC)
+    assert run("cve", now=late) == 0
+    assert _cve_source(workdir) == {
+        "at": "2026-11-25T23:50:00Z",
+        "ok": True,
+        "data_at": "2026-11-25T21:00:00Z",
+    }
+    # 上游停止發檔超過 12 小時。
+    fake.hourly.clear()
+    assert run("cve", now=NEXT_DAY) == 0
+    assert _cve_source(workdir)["data_at"] == "2026-11-25T21:00:00Z"
+    # 恢復發檔；end_of_day 涵蓋到隔天 0 時。
+    fake.eod |= {date(2026, 11, 24): [], date(2026, 11, 25): []}
+    assert run("cve", now=NEXT_DAY) == 0
+    assert _cve_source(workdir)["data_at"] == "2026-11-26T00:00:00Z"
+
+
+def test_cve_data_time_survives_a_failed_read(run: Run, fake: FakeSources, workdir: Path) -> None:
+    from starfault import cvelist
+
+    fake.hourly[(date(2026, 11, 25), 1)] = []
+    assert run("cve", now=EARLY) == 0
+    fake.status[cvelist.hourly_url(NOW.date(), 22)] = 500
+    assert run("cve", now=NOW) == 1
+    assert _cve_source(workdir) == {
+        "at": "2026-11-25T01:00:00Z",
+        "ok": False,
+        "data_at": "2026-11-25T01:00:00Z",
+    }
+
+
+def test_state_without_data_time_starts_from_the_last_success(
+    run: Run, fake: FakeSources, workdir: Path
+) -> None:
+    State(workdir / "state").mark_source("cve", True, EARLY)
+    assert run("cve", now=NOW) == 0
+    assert _cve_source(workdir)["data_at"] == "2026-11-25T01:00:00Z"
+    fake.hourly[(date(2026, 11, 25), 22)] = []
+    assert run("cve", now=NOW) == 0
+    assert _cve_source(workdir)["data_at"] == "2026-11-25T22:00:00Z"

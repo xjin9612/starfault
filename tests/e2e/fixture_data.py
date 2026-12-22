@@ -247,7 +247,7 @@ def write_state(root: Path) -> None:
     write_json(
         root / "sources.json",
         {
-            "cve": {"at": "2026-11-25T03:05:00Z", "ok": True},
+            "cve": {"at": "2026-11-25T03:05:00Z", "data_at": "2026-11-25T03:00:00Z", "ok": True},
             "kev": {"at": "2026-11-25T03:02:00Z", "ok": True},
             "epss": {"at": "2026-11-25T01:15:00Z", "ok": True},
         },

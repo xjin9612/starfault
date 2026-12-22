@@ -11,7 +11,7 @@ const MAX_RESULTS = 8;
 const PAGE_SIZE = 100;
 const AUTO_LOAD_MAX = PAGE_SIZE * 4;
 const DETAIL_ROWS_SHOWN = 10;
-// 超過幾小時沒有成功更新算停更。GitHub 會丟棄多數排程，正常的更新間隔可達 10 小時。
+// 資料超過幾小時算停更。GitHub 會丟棄多數排程，正常的更新間隔可達 10 小時。
 const STALE = { cve: 12, kev: 12 };
 const EPSS_STALE_DAYS = 2;
 
@@ -274,12 +274,17 @@ function setCounts(mine) {
   META_COUNTS.kev = countsFor([], mine.kev, null).kev_7d;
 }
 
+// CVE 看資料涵蓋到的時間：上游停止發檔時，讀取照樣成功。部署期間可能讀到沒有 data_at 的 meta.json
+const sourceAt = (meta, k) => {
+  const s = meta.sources[k];
+  return s.data_at === undefined ? s.at : s.data_at;
+};
 function staleSources(meta) {
   const out = [];
   const hours = iso => (Date.now() - Date.parse(iso)) / 3600000;
   for (const k of ['cve', 'kev']) {
-    const s = meta.sources[k];
-    if (!s.ok || !s.at || hours(s.at) > STALE[k]) out.push({ key: k, at: fmtAt(s.at, meta.timezone), never: !s.at });
+    const at = sourceAt(meta, k);
+    if (!meta.sources[k].ok || !at || hours(at) > STALE[k]) out.push({ key: k, at: fmtAt(at, meta.timezone), never: !at });
   }
   const e = meta.sources.epss;
   if (!e.ok || !e.date || daysFrom(e.date, TODAY) > EPSS_STALE_DAYS) out.push({ key: 'epss', at: e.date || '—', never: !e.date });
@@ -889,7 +894,7 @@ async function viewAbout(route, meta) {
   return headHtml({ title: t('about.title'), desc: esc(t('about.desc')) }) + `
     <section class="block clip" aria-labelledby="srcT">${blockHeadHtml('srcT', t('src.title'), t('src.desc'))}
       <div class="tbl-wrap"><table class="tbl left"><thead><tr><th scope="col">${t('src.name')}</th><th scope="col">${t('src.freq')}</th><th scope="col">${t('src.last')}</th><th scope="col">${t('src.status')}</th></tr></thead>
-      <tbody>${srcRow('cve', fmtAt(src.cve.at, meta.timezone))}${srcRow('kev', fmtAt(src.kev.at, meta.timezone) + (src.kev.version ? ' · ' + src.kev.version : ''))}${srcRow('epss', src.epss.date || '—')}</tbody></table></div></section>
+      <tbody>${srcRow('cve', fmtAt(sourceAt(meta, 'cve'), meta.timezone))}${srcRow('kev', fmtAt(src.kev.at, meta.timezone) + (src.kev.version ? ' · ' + src.kev.version : ''))}${srcRow('epss', src.epss.date || '—')}</tbody></table></div></section>
     <section class="block" aria-labelledby="scopeT">${blockHeadHtml('scopeT', t('about.scope'))}
       <div class="block-body"><p>${esc(t('about.scopeText', { th: pctText(th.epss), cvss: th.cvss.toFixed(1) }))}</p></div></section>
     <section class="block" aria-labelledby="crT">${blockHeadHtml('crT', t('credit.title'))}<div class="block-body"><ul class="credits">

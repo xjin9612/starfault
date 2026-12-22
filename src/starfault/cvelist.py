@@ -12,7 +12,7 @@ import zipfile
 import zlib
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import UTC, date, datetime, time, timedelta
 
 from starfault.http import FetchError, Http, NotFoundError
 from starfault.records import CveRecord, RecordError, parse_record
@@ -51,10 +51,13 @@ class Batch:
     records: dict[str, CveRecord] = field(default_factory=dict)
     # 無法解析而略過的紀錄數。
     invalid: int = 0
+    # 讀到的 delta 涵蓋到的 UTC 時間；沒讀到任何檔案時為 None。
+    covered: datetime | None = None
 
     def add(self, other: Batch) -> None:
         self.records.update(other.records)
         self.invalid += other.invalid
+        self.covered = max((c for c in (self.covered, other.covered) if c), default=None)
 
     @property
     def rejected(self) -> int:
@@ -94,9 +97,11 @@ def _fetch_zip(http: Http, url: str) -> Batch:
 def fetch_eod(http: Http, day: date) -> Batch | None:
     """UTC 日 day 的 end_of_day delta；還沒發布時回傳 None。"""
     try:
-        return _fetch_zip(http, eod_url(day))
+        batch = _fetch_zip(http, eod_url(day))
     except NotFoundError:
         return None
+    batch.covered = datetime.combine(day + timedelta(days=1), time(), UTC)
+    return batch
 
 
 def fetch_latest_hourly(http: Http, now: datetime) -> Batch | None:
@@ -107,6 +112,7 @@ def fetch_latest_hourly(http: Http, now: datetime) -> Batch | None:
         except NotFoundError:
             continue
         log.info("CVE delta：%s %02d00Z", now.date().isoformat(), hour)
+        batch.covered = datetime.combine(now.date(), time(hour), UTC)
         return batch
     return None
 

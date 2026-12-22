@@ -186,7 +186,7 @@ flowchart TD
 | `notified.json` | `{ "CVE-…": { "kev": "…Z", "epss": "…Z", "critical": "…Z" } }`：同一個 CVE、同一個原因只推播一次。不記錄技術棧原因 |
 | `digest.json` | `{ "last_day": "2026-11-24" }`：每日摘要的技術棧段落處理到哪一天 |
 | `cvelist.json` | `eod_through`：讀過 end_of_day delta 的最後一個 UTC 日；`since`：每日紀錄完整的第一天 |
-| `sources.json` | 各來源最後一次成功的時間 `at` 與這次是否成功 `ok` |
+| `sources.json` | 各來源最後一次成功的時間 `at` 與這次是否成功 `ok`；`cve` 另有 `data_at`：讀到的 delta 涵蓋到的時間 |
 | `watch/<CVE>.json` | 關注清單每筆 CVE 的解析後紀錄，加上 `epss_cross`（首次跨過門檻的 EPSS 日期）、`critical`（符合 Critical 規則的日期），以及 `cvss_cross`（CVSS 在發布後才達到 `thresholds.cvss` 的日期，沒有時省略） |
 | `daily/<YYYY-MM-DD>.json` | 當天（`site.timezone`）發布的全部新 CVE：`new` 每列 `[id, cvss, sev, cross]`；當天第一次有 CVSS 的 `rescored` 每列 `[id, cvss, sev]`；`baseline` 是還沒和 EPSS 比對過的晚到 CVE；`late` 是這天的技術棧段落處理完之後才寫入的 CVE，沒有時省略。保留 90 天 |
 | `epss.json` | 最新 EPSS 檔的 `date`、`model`、`score_date` |
@@ -204,6 +204,7 @@ flowchart TD
 - REJECTED 的 CVE 從 `new` 與 `rescored` 移除。`datePublished` 改到另一天時，列搬到新的日子。
 - 發布日早於昨天才寫入的列（backfill 或停跑後補讀）列入 `baseline`。下一次 EPSS 只記錄這些列已達到的門檻，日期留空：不算首次跨過，不進每日摘要，也不算進門檻校準。跨過 `thresholds.epss` 的照樣加入關注清單，`epss_cross` 是那次的 EPSS 日期。
 - `new` 或 `rescored` 寫入 `digest.last_day` 當天或更早的日子時，CVE 同時列入那天的 `late`，下一次摘要補比對。距今超過 7 天的日子不列入。
+- `data_at` 取自檔名：hourly 是該整點，end_of_day 是隔天 UTC 0 時。讀到涵蓋時間更晚的檔案才前進，內容是零筆也算；沒有任何檔案或重讀舊檔時不變，`cve` 仍算成功。
 - end_of_day 還沒發布時，`cve` 改讀那天最後的 hourly delta；`eod_through` 不前進，下次仍補讀 end_of_day。
 
 ### 關注清單
@@ -273,7 +274,7 @@ note = "前端代理"                  # 選填：顯示在推播
 
 | 檔案 | 內容 |
 |---|---|
-| `meta.json` | `generated_at`、`locale`、`timezone`、`today`、`translation`（目標語言或空字串）、`thresholds`（`epss`、`cvss`、`epss_window_days`、`stack_cvss`、`calibrating_until`）、`sources`（`cve`／`kev`／`epss` 的 `at`、`ok`；KEV 另有 `version`、`count`，EPSS 另有 `date`） |
+| `meta.json` | `generated_at`、`locale`、`timezone`、`today`、`translation`（目標語言或空字串）、`thresholds`（`epss`、`cvss`、`epss_window_days`、`stack_cvss`、`calibrating_until`）、`sources`（`cve`／`kev`／`epss` 的 `at`、`ok`；CVE 另有 `data_at`，KEV 另有 `version`、`count`，EPSS 另有 `date`） |
 | `cves.json` | `items[]`：`id, title, title_tr, vendor, product, published, cvss{score, version, sev, source} \| null, epss{s, p, date} \| null, epss_cross, cvss_cross, kev{added, due, ransomware, triage} \| null, reasons[], products`；最新事件在前 |
 | `kev.json` | `items[]`：`id, title, title_tr, vendor, product, products, cvss, epss, added, due, ransomware, triage`；列入日期新的在前 |
 | `cve/<CVE>.json` | `id, desc, desc_tr, cvss{…, vector}, cwe[{id, name}], affected[{vendor, product, versions, fixed}], references[{url, tags}], epss_hist[{d, s, p}], kev{…, action, notes} \| null, timeline[{date, type}]` |
@@ -311,7 +312,7 @@ note = "前端代理"                  # 選填：顯示在推播
 - 介面語言取自 `site_page` 寫入的 `<html lang>`。
 - 插入 HTML 的資料一律先經過 `esc()` 跳脫。
 - 「今天」依 `meta.timezone` 換算瀏覽器的現在時間。
-- 停更判定：CVE 或 KEV 超過 12 小時沒有成功更新，或 `ok` 為 `false`；EPSS 的資料日期比今天早超過 2 天。從未成功讀取的來源，提醒寫「還沒有讀取成功」，「關於資料」頁的最後更新顯示 `—`。
+- 停更判定：CVE 的 `data_at` 或 KEV 的 `at` 距今超過 12 小時，或 `ok` 為 `false`；EPSS 的資料日期比今天早超過 2 天。從未成功讀取的來源，提醒寫「還沒有讀取成功」，「關於資料」頁的最後更新顯示 `—`。
 - 搜尋範圍是 `cves.json` 與 `kev.json`；比對與排序規則見 [pages.md](pages.md)「搜尋」。
 - 我的技術棧未儲存的編輯存在 sessionStorage（`starfault-stack-draft`），與清單一樣不送出、不寫進網址。
 - 參考連結的標籤只顯示 `i18n.js` 有對應文字的，其他標籤不顯示。

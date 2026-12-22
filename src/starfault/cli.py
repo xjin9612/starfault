@@ -232,7 +232,9 @@ def cmd_cve(args: argparse.Namespace, cfg: Config, env: _Env) -> int:
     read_through = max((d for d in (processed, through) if d), default=None)
     first_day = days[0] if days else utc_now.date()
     state.save_cvelist(read_through or first_day - timedelta(days=1), since)
-    state.mark_source("cve", error is None, now)
+    state.mark_cve(error is None, now, batch.covered)
+    if error is None and batch.covered is None:
+        log.warning("CVE：沒有讀到任何 delta，資料時間不變")
     log.info(
         "CVE：%d 筆紀錄（略過格式錯誤 %d、REJECTED %d），新 CVE %d、補上分數 %d、"
         "關注清單新增 %d、更新 %d、移除 %d",

@@ -183,12 +183,24 @@ class State:
         loaded: dict[str, dict[str, Any]] = read_json(path) if path.is_file() else {}
         return {k: loaded.get(k, {"at": None, "ok": False}) for k in SOURCES}
 
-    def mark_source(self, name: str, ok: bool, now: datetime) -> None:
-        """記錄一次讀取結果；失敗時保留上次成功的時間。"""
+    def mark_source(self, name: str, ok: bool, now: datetime, **extra: str | None) -> None:
+        """記錄一次讀取結果；失敗時保留上次成功的時間。extra 是該來源另外要存的欄位。"""
         sources = self.load_sources()
         previous = sources[name]
-        sources[name] = {"at": iso_now(now) if ok else previous["at"], "ok": ok}
+        sources[name] = {"at": iso_now(now) if ok else previous["at"], "ok": ok, **extra}
         write_json(self.root / "sources.json", sources)
+
+    def mark_cve(self, ok: bool, now: datetime, covered: datetime | None) -> None:
+        """同 mark_source，另外記錄資料涵蓋到的時間 data_at。
+
+        covered 是這次讀到的 delta 涵蓋到的時間。None 或不比之前新時，data_at 不變。
+        """
+        previous = self.load_sources()["cve"]
+        # 沒有 data_at 的狀態檔用上次成功的時間代替。
+        data_at = previous.get("data_at", previous["at"])
+        if covered and (data_at is None or covered > datetime.fromisoformat(data_at)):
+            data_at = iso_now(covered)
+        self.mark_source("cve", ok, now, data_at=data_at)
 
     def load_cvelist(self) -> tuple[date | None, date | None]:
         """(已讀過 end_of_day delta 的最後一個 UTC 日, 每日紀錄完整的第一天)。"""

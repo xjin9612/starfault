@@ -1085,9 +1085,9 @@ def _at(delta: timedelta) -> str:
 @pytest.mark.parametrize(
     ("change", "stale"),
     [
-        ({"cve": {"at": _at(timedelta(hours=11, minutes=59)), "ok": True}}, None),
-        ({"cve": {"at": _at(timedelta(hours=12, minutes=1)), "ok": True}}, "CVE 停在"),
-        ({"cve": {"at": None, "ok": True}}, "CVE 還沒有讀取成功"),
+        ({"cve": {"data_at": _at(timedelta(hours=11, minutes=59)), "ok": True}}, None),
+        ({"cve": {"data_at": _at(timedelta(hours=12, minutes=1)), "ok": True}}, "CVE 停在"),
+        ({"cve": {"data_at": None, "ok": True}}, "CVE 還沒有讀取成功"),
         ({"kev": {"at": None, "ok": True}}, "KEV 還沒有讀取成功"),
         ({"epss": {"date": "2026-11-23"}}, None),
         ({"epss": {"date": "2026-11-22"}}, "EPSS 停在 2026-11-22"),
@@ -1121,6 +1121,20 @@ def test_stale_boundaries(
         assert stale in pg.inner_text(".notice")
 
 
+def test_meta_without_the_data_time_uses_the_read_time(open_page: OpenPage, base_url: str) -> None:
+    """部署期間新的 app.js 可能讀到沒有 data_at 的 meta.json。"""
+    pg = open_page()
+
+    def old(m: dict[str, Any]) -> dict[str, Any]:
+        del m["sources"]["cve"]["data_at"]
+        return m
+
+    patch_json(pg, "meta", old)
+    _go(pg, base_url + "#/about")
+    assert pg.locator(".st-bad").count() == 0
+    assert "2026-11-25 11:05" in pg.inner_text("#view table >> nth=0")
+
+
 def test_long_open_tab_reloads_data(open_page: OpenPage, base_url: str) -> None:
     """分頁開了幾個小時後換頁，用新的 meta.json 判定停更。"""
     pg = open_page()
@@ -1131,7 +1145,8 @@ def test_long_open_tab_reloads_data(open_page: OpenPage, base_url: str) -> None:
         fetched.append(m["generated_at"])
         if len(fetched) > 1:
             for k in ("cve", "kev"):
-                m["sources"][k]["at"] = (later - timedelta(minutes=30)).isoformat()
+                at = (later - timedelta(minutes=30)).isoformat()
+                m["sources"][k] |= {"at": at} | ({"data_at": at} if k == "cve" else {})
         return m
 
     patch_json(pg, "meta", refreshed)
