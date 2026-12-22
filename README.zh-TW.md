@@ -15,7 +15,7 @@ starfault 是每日 CVE 儀表板：追蹤已遭利用（CISA KEV）、EPSS 升�
 
 **網站：<https://xjin9612.github.io/starfault/>**
 
-- **KEV 新增推播**：排程每小時檢查 CISA KEV，新增的 CVE 一則一則推播，附期限、是否需鑑識。GitHub 常延後排程，實際會晚數小時。
+- **KEV 新增推播**：定期檢查 CISA KEV，新增的 CVE 一則一則推播，附期限、是否需鑑識。
 - **每日摘要**：EPSS 首次跨過門檻的新 CVE、CVSS ≥ 9 但還沒有 EPSS 的新 CVE，以及發布 7 天以上才達到 CVSS ≥ 9 的 CVE。
 - **技術棧特別關注**：私人清單裡的產品出現新漏洞時，列在每日摘要最上面。清單只存在 GitHub secret，不出現在網站、log 或 repo。
 - **網站上的「我的技術棧」**：每個訪客可以在網站上列出自己用的產品，命中的 CVE 會標出來；分頁列右側從「全部」切到「我的技術棧」後，今日、關注 CVE、KEV 只顯示命中的項目。清單與未儲存的編輯只存在該瀏覽器（localStorage 與 sessionStorage），不會送出，和 Telegram 用的 secret 無關。
@@ -75,7 +75,7 @@ starfault 是每日 CVE 儀表板：追蹤已遭利用（CISA KEV）、EPSS 升�
 - 發送 Telegram 推播；
 - 部署網站到 GitHub Pages。
 
-KEV 每筆 CVE 的完整紀錄每次補抓 100 筆，大約 18 小時補齊；補齊前，詳細頁改用 KEV 目錄的描述。
+KEV 每筆 CVE 的完整紀錄每次補抓 100 筆，大約執行 18 次 `Hourly` 補齊；補齊前，詳細頁改用 KEV 目錄的描述。
 
 push 到 `main` 不會部署網站，要等下一次 `Hourly` 或 `Daily` 執行。想立刻上線 `web/` 的改動、不更新資料時，執行 `gh workflow run daily.yml -R <owner>/<repo> -f site_only=true`，或在 Run workflow 勾選 `site_only`。
 
@@ -101,7 +101,7 @@ push 到 `main` 不會部署網站，要等下一次 `Hourly` 或 `Daily` 執行
 
 | 訊息 | 時機 | 通知音 |
 |---|---|---|
-| KEV 新增 | 排程每小時檢查，一則一個 CVE，附「詳細頁」「CISA KEV」按鈕。訂閱模式只發命中技術棧的 | 有 |
+| KEV 新增 | 定期檢查，一則一個 CVE，附「詳細頁」「CISA KEV」按鈕。訂閱模式只發命中技術棧的 | 有 |
 | 每日摘要 | 每天一次；沒有內容時不發 | 有「你的技術棧」段落，或訂閱模式下有命中的 EPSS 跨過時有，否則靜音 |
 | 失敗通知 | workflow 失敗或逾時，附執行連結 | 有 |
 

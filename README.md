@@ -15,7 +15,7 @@ starfault is a daily CVE dashboard. It tracks exploited vulnerabilities (CISA KE
 
 **Website: <https://xjin9612.github.io/starfault/>** (in Traditional Chinese)
 
-- **New KEV entries**: CISA KEV is scheduled to be checked every hour. Each new CVE gets its own alert with the due date and whether forensic triage is required. GitHub often delays scheduled runs, so alerts can be a few hours late.
+- **New KEV entries**: CISA KEV is checked regularly. Each new CVE gets its own alert with the due date and whether forensic triage is required.
 - **Daily digest**: new CVEs whose EPSS first crosses the threshold, new CVEs with CVSS ≥ 9 that have no EPSS yet, and CVEs that reach CVSS ≥ 9 seven or more days after publication.
 - **Your stack**: when a product on your private list gets a new vulnerability, it goes to the top of the daily digest. The list lives only in a GitHub secret; it never appears on the site, in logs or in the repo.
 - **My stack on the site**: each visitor can list the products they use on the site. Matching CVEs are marked, and switching the tab bar from "All" to "My stack" hides the rest on Today, Watched CVEs and KEV. The list and any unsaved edits stay in that browser (localStorage and sessionStorage), are never sent anywhere, and are separate from the secret used for Telegram.
@@ -75,7 +75,7 @@ After that, `Hourly` runs at minutes 23 and 53 of every hour, and `Daily` runs e
 - sends Telegram alerts;
 - deploys the site to GitHub Pages.
 
-Full CVE records for KEV entries are fetched 100 per run, so they are complete after about 18 hours. Until then, detail pages use the description from the KEV catalog.
+Full CVE records for KEV entries are fetched 100 per run, so they are complete after about 18 `Hourly` runs. Until then, detail pages use the description from the KEV catalog.
 
 Pushing to `main` does not deploy the site; the next `Hourly` or `Daily` run does. To publish changes under `web/` right away without updating data, run `gh workflow run daily.yml -R <owner>/<repo> -f site_only=true`, or tick `site_only` in Run workflow.
 
@@ -101,7 +101,7 @@ Without `TELEGRAM_THREAD_ID`, messages go to General ([Telegram forums](https://
 
 | Message | When | Sound |
 |---|---|---|
-| Added to KEV | Scheduled every hour, one message per CVE, with "Details" and "CISA KEV" buttons. With `subscribe`, only CVEs that match your stack | Yes |
+| Added to KEV | Checked regularly, one message per CVE, with "Details" and "CISA KEV" buttons. With `subscribe`, only CVEs that match your stack | Yes |
 | Daily digest | Once a day; not sent when empty | Only when it has a "Your stack" section, or matching EPSS crossings with `subscribe` |
 | Failure notice | A workflow failed or timed out, with a link to the run | Yes |
 
