@@ -134,6 +134,7 @@ def push_kev(
     """推播待推播清單裡的 KEV 新增，一則一個 CVE。
 
     發送成功後才寫入 notified.json；發送失敗時丟出 TelegramError，該筆留在待推播清單。
+    訂閱模式例外：發送失敗照樣寫入、移出清單，不丟出，公開的狀態才不會透露有沒有命中。
     send 為 None（未設定 Telegram）時不發送，待推播清單保留。
     """
     today = local_date(now, cfg.site.timezone)

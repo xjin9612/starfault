@@ -13,7 +13,9 @@
 
 starfault 是每日 CVE 儀表板：追蹤已遭利用（CISA KEV）、EPSS 升溫與 Critical 漏洞，並由 Telegram bot「地質學家」推播。它和 starstrata、starcore 屬於同一個家族，共用版面、元件與 bot。
 
-- **KEV 新增即時推播**：每小時檢查 CISA KEV，新增的 CVE 一則一則推播，附期限、是否需鑑識。
+**網站：<https://xjin9612.github.io/starfault/>**
+
+- **KEV 新增推播**：排程每小時檢查 CISA KEV，新增的 CVE 一則一則推播，附期限、是否需鑑識。GitHub 常延後排程，實際會晚數小時。
 - **每日摘要**：EPSS 首次跨過門檻的新 CVE、CVSS ≥ 9 但還沒有 EPSS 的新 CVE，以及發布 7 天以上才達到 CVSS ≥ 9 的 CVE。
 - **技術棧特別關注**：私人清單裡的產品出現新漏洞時，列在每日摘要最上面。清單只存在 GitHub secret，不出現在網站、log 或 repo。
 - **網站上的「我的技術棧」**：每個訪客可以在網站上列出自己用的產品，命中的 CVE 會標出來；分頁列右側從「全部」切到「我的技術棧」後，今日、關注 CVE、KEV 只顯示命中的項目。清單與未儲存的編輯只存在該瀏覽器（localStorage 與 sessionStorage），不會送出，和 Telegram 用的 secret 無關。
@@ -26,9 +28,9 @@ starfault 是每日 CVE 儀表板：追蹤已遭利用（CISA KEV）、EPSS 升�
 
 ## 開始前須知
 
-- **費用**：公開 repo 使用 GitHub 提供的標準 runner 免費（[GitHub Actions 計費](https://docs.github.com/en/billing/concepts/product-billing/github-actions)）。hourly workflow 每天執行 24 次。
+- **費用**：公開 repo 使用 GitHub 提供的標準 runner 免費（[GitHub Actions 計費](https://docs.github.com/en/billing/concepts/product-billing/github-actions)）。
 - **收錄範圍**：網站只收錄符合推播規則的 CVE（KEV、EPSS 升溫、Critical）。其他 CVE 請到 [CVE.org](https://www.cve.org) 或 [NVD](https://nvd.nist.gov) 查詢。
-- **推播時間**：GitHub Actions 的排程在負載高時會延後，負載夠高時會丟棄部分執行（[GitHub 文件](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)）。KEV 推播會晚幾十分鐘到數小時。
+- **推播時間**：GitHub Actions 的排程在負載高時會延後，負載夠高時會丟棄部分執行（[GitHub 文件](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)）。KEV 推播常晚數小時。
 - **門檻是暫定值**：`thresholds` 的門檻要用上線後一週的實際資料校準，「關於資料」頁的「門檻校準」表列出各門檻每天會推播幾則（從頁首的更新時間進入）。
 - **Telegram 群組必須是私人群組**：每日摘要的「你的技術棧」段落會透露你的技術棧。不要設公開帳號，邀請連結不要外流。
 - **Gemini 免費方案**：Google 會用免費服務收到的內容改進產品，也可能經人工審閱（[Gemini API 條款](https://aistudio.google.com/docs/terms)）。starfault 只送出網站收錄的公開 CVE 標題與描述，不送出技術棧清單。
@@ -99,7 +101,7 @@ push 到 `main` 不會部署網站，要等下一次 `Hourly` 或 `Daily` 執行
 
 | 訊息 | 時機 | 通知音 |
 |---|---|---|
-| KEV 新增 | 每小時檢查，一則一個 CVE，附「詳細頁」「CISA KEV」按鈕。訂閱模式只發命中技術棧的 | 有 |
+| KEV 新增 | 排程每小時檢查，一則一個 CVE，附「詳細頁」「CISA KEV」按鈕。訂閱模式只發命中技術棧的 | 有 |
 | 每日摘要 | 每天一次；沒有內容時不發 | 有「你的技術棧」段落，或訂閱模式下有命中的 EPSS 跨過時有，否則靜音 |
 | 失敗通知 | workflow 失敗或逾時，附執行連結 | 有 |
 
@@ -159,7 +161,7 @@ workflow 執行的每個 `starfault` 指令都以下列結束碼結束。要在�
 - **CVE 標題一直是英文**：starstrata 實際使用時，Gemini 免費方案在尖峰時常回應 `503`。沒有譯文時顯示原文，每天執行時再補翻；每次最多翻 `translation.max_per_run` 則。
 - **詳細頁說「找不到」**：網站只收錄符合推播規則的 CVE；關注 CVE 保留到最後一個事件後 90 天。
 - **技術棧漏報**：產品名稱的寫法不一致時比對不到。上線後用近期 CVE 檢查清單，把漏掉的寫法加進 `match`。
-- **重複推播**：Telegram 確認收到後才記為已推播，發送失敗或中斷時整則重發。Telegram 收下訊息但回應失敗，或長摘要在第一段之後失敗時，已送出的部分會再發一次。
+- **重複推播**：連線錯誤、`5xx` 與短時間的 `429` 會立即重試，每則訊息最多嘗試 3 次。Telegram 確認收到後才記為已推播，仍然失敗或中斷時，下次執行整則重發。訂閱模式的訊息與只有「你的技術棧」段落的摘要例外，不重發，原因見[技術棧特別關注](#技術棧特別關注)。Telegram 收下訊息但回應失敗，或長摘要在第一段之後失敗時，已送出的部分會再發一次。
 
 ## 資料授權與致謝
 

@@ -13,7 +13,9 @@
 
 starfault is a daily CVE dashboard. It tracks exploited vulnerabilities (CISA KEV), rising EPSS scores and critical CVEs, and the Telegram bot "the Geologist" sends the alerts. It belongs to the same family as starstrata and starcore and shares their layout, components and bot.
 
-- **New KEV entries, right away**: CISA KEV is checked hourly. Each new CVE gets its own alert with the due date and whether forensic triage is required.
+**Website: <https://xjin9612.github.io/starfault/>** (in Traditional Chinese)
+
+- **New KEV entries**: CISA KEV is scheduled to be checked every hour. Each new CVE gets its own alert with the due date and whether forensic triage is required. GitHub often delays scheduled runs, so alerts can be a few hours late.
 - **Daily digest**: new CVEs whose EPSS first crosses the threshold, new CVEs with CVSS ≥ 9 that have no EPSS yet, and CVEs that reach CVSS ≥ 9 seven or more days after publication.
 - **Your stack**: when a product on your private list gets a new vulnerability, it goes to the top of the daily digest. The list lives only in a GitHub secret; it never appears on the site, in logs or in the repo.
 - **My stack on the site**: each visitor can list the products they use on the site. Matching CVEs are marked, and switching the tab bar from "All" to "My stack" hides the rest on Today, Watched CVEs and KEV. The list and any unsaved edits stay in that browser (localStorage and sessionStorage), are never sent anywhere, and are separate from the secret used for Telegram.
@@ -26,9 +28,9 @@ starfault is a daily CVE dashboard. It tracks exploited vulnerabilities (CISA KE
 
 ## Before you start
 
-- **Cost**: public repositories use GitHub's standard runners for free ([GitHub Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions)). The hourly workflow runs 24 times a day.
+- **Cost**: public repositories use GitHub's standard runners for free ([GitHub Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions)).
 - **Coverage**: the site only lists CVEs that match an alert rule (KEV, rising EPSS, critical). Look up other CVEs on [CVE.org](https://www.cve.org) or [NVD](https://nvd.nist.gov).
-- **Alert timing**: GitHub Actions delays scheduled runs under load, and drops some when the load is high enough ([GitHub Docs](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)). A KEV alert can arrive tens of minutes to a few hours late.
+- **Alert timing**: GitHub Actions delays scheduled runs under load, and drops some when the load is high enough ([GitHub Docs](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)). KEV alerts often arrive a few hours late.
 - **Thresholds are provisional**: the `thresholds` values should be calibrated with a week of real data. The "Threshold calibration" table on the About the data page (open it from the update time in the header) shows how many alerts each threshold would send per day.
 - **The Telegram group must be private**: the "Your stack" section of the daily digest reveals your stack. Do not give the group a public username, and keep the invite link private.
 - **Gemini free tier**: Google uses content sent to its free services to improve its products, and human reviewers may read it ([Gemini API terms](https://aistudio.google.com/docs/terms)). starfault only sends the public titles and descriptions of CVEs listed on the site, never the stack list.
@@ -99,7 +101,7 @@ Without `TELEGRAM_THREAD_ID`, messages go to General ([Telegram forums](https://
 
 | Message | When | Sound |
 |---|---|---|
-| Added to KEV | Checked hourly, one message per CVE, with "Details" and "CISA KEV" buttons. With `subscribe`, only CVEs that match your stack | Yes |
+| Added to KEV | Scheduled every hour, one message per CVE, with "Details" and "CISA KEV" buttons. With `subscribe`, only CVEs that match your stack | Yes |
 | Daily digest | Once a day; not sent when empty | Only when it has a "Your stack" section, or matching EPSS crossings with `subscribe` |
 | Failure notice | A workflow failed or timed out, with a link to the run | Yes |
 
@@ -159,7 +161,7 @@ Every `starfault` command, as run by the workflows, exits with one of these code
 - **CVE titles stay in English**: in starstrata's use, the Gemini free tier often answered `503` at peak times. Untranslated text is shown as is and retried every day, at most `translation.max_per_run` texts per run.
 - **A detail page says "not found"**: the site only lists CVEs that match an alert rule; watched CVEs are kept for 90 days after their last event.
 - **Missed stack matches**: a product written in a way your list does not cover is not matched. After going live, check the list against recent CVEs and add the missing spellings to `match`.
-- **Duplicate alerts**: alerts are recorded only after Telegram confirms them, so a failed or interrupted send is retried in full. If Telegram accepted the message but the response failed, or a long digest failed after its first part, the retry sends those parts again.
+- **Duplicate alerts**: connection errors, `5xx` and short `429` waits are retried right away, at most 3 attempts per message. Alerts are recorded only after Telegram confirms them, so if the send still fails or is interrupted, the next run sends the whole message again. Subscribe-mode messages and digests with only the "Your stack" section are the exception: they are not sent again; [Your stack](#your-stack) explains why. If Telegram accepted the message but the response failed, or a long digest failed after its first part, the retry sends those parts again.
 
 ## Data licensing and credits
 
