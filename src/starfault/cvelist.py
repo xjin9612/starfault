@@ -111,6 +111,11 @@ def fetch_latest_hourly(http: Http, now: datetime) -> Batch | None:
     return None
 
 
+def fetch_last_hourly(http: Http, day: date) -> Batch | None:
+    """UTC 日 day 最後一個 hourly delta，end_of_day 還沒發布時用；都沒有時回傳 None。"""
+    return fetch_latest_hourly(http, datetime.combine(day, datetime.max.time()))
+
+
 def fetch_record(http: Http, cve_id: str) -> CveRecord | None:
     """單筆紀錄；cvelistV5 沒有這筆時回傳 None。格式錯誤時丟出 RecordError。"""
     try:
@@ -140,7 +145,7 @@ def fetch_utc_days(http: Http, days: Iterable[date], now: datetime) -> Batch:
             part = fetch_eod(http, day)
             if part is None:
                 log.info("CVE：%s 的 end_of_day 還沒發布，改讀當天最後的 hourly", day)
-                part = fetch_latest_hourly(http, datetime.combine(day, datetime.max.time()))
+                part = fetch_last_hourly(http, day)
         if part is not None:
             batch.add(part)
     return batch

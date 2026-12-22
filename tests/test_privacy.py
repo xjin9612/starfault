@@ -31,6 +31,7 @@ note = "不會命中"
 """
 EARLY = datetime(2026, 11, 25, 1, 0, tzinfo=UTC)
 NOW = datetime(2026, 11, 25, 22, 30, tzinfo=UTC)
+BACKUP = datetime(2026, 11, 26, 3, 47, tzinfo=UTC)
 
 # 只因技術棧命中的 CVE：分數普通、不在 KEV，網站不收錄。
 STACK_ONLY = [
@@ -106,6 +107,13 @@ def _stack_only_sources() -> FakeSources:
     return fake
 
 
+def _late_sources() -> FakeSources:
+    """主排程讀不到昨天的 delta，備援排程才補到只因技術棧命中的 CVE。"""
+    fake = _stack_only_sources()
+    fake.hourly.clear()
+    return fake
+
+
 @dataclass
 class Outputs:
     log: str
@@ -124,6 +132,7 @@ def _run_all(
     subscribe: bool = True,
     digest_fails: bool = False,
     push_fails: bool = False,
+    late: bool = False,
 ) -> Outputs:
     root.mkdir()
     (root / "config.toml").write_text(config_text(subscribe=subscribe))
@@ -131,6 +140,7 @@ def _run_all(
     fake = sources()
     base = ["--config", str(root / "config.toml"), "--state", str(root / "state")]
     base += ["--watchlist", str(root / "watchlist.toml")]
+    eod = fake.eod.pop(date(2026, 11, 25)) if late else []
     steps = [
         (EARLY, ["kev"]),
         (EARLY, ["cve"]),
@@ -140,6 +150,7 @@ def _run_all(
         (NOW, ["push"]),
         (NOW, ["translate"]),
         (NOW, ["digest"]),
+        *([(BACKUP, ["cve"]), (BACKUP, ["digest"])] if late else []),
         (NOW, ["site", "--out", str(root / "site")]),
     ]
     caplog.clear()
@@ -150,6 +161,8 @@ def _run_all(
             fake.kev = kev_feed(
                 [kev_item("CVE-2026-92010", added="2026-11-01"), KEV_HIT], version="2026.11.25"
             )
+        if now == BACKUP:
+            fake.eod[date(2026, 11, 25)] = eod
         fake.telegram_fail = (digest_fails and args == ["digest"]) or (
             push_fails and args == ["push"]
         )
@@ -241,6 +254,19 @@ def test_digest_with_only_the_stack_section_leaves_no_trace(
     assert telegram, "命中的那次要嘗試發送摘要"
     assert not [u for u in miss.fake.requested if "api.telegram.org" in u]
     assert ("你的技術棧（3）" in "\n".join(s.text for s in hit.fake.sent)) is not digest_fails
+    _assert_same_public_outputs(tmp_path, hit, miss)
+
+
+@pytest.mark.parametrize("digest_fails", [False, True], ids=["sent", "telegram-fails"])
+def test_catching_up_on_late_cves_leaves_no_trace(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, translated: list[str], digest_fails: bool
+) -> None:
+    wl = WATCHLIST.read_text(encoding="utf-8")
+    kw = {"late": True, "digest_fails": digest_fails}
+    hit = _run_all(tmp_path / "hit", wl, caplog, translated, _late_sources, **kw)
+    miss = _run_all(tmp_path / "miss", NO_HITS, caplog, translated, _late_sources, **kw)
+    assert [u for u in hit.fake.requested if "api.telegram.org" in u], "命中的那次要嘗試補發"
+    assert not [u for u in miss.fake.requested if "api.telegram.org" in u]
     _assert_same_public_outputs(tmp_path, hit, miss)
 
 

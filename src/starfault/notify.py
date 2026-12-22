@@ -22,7 +22,7 @@ from starfault.http import FetchError
 from starfault.kev import CATALOG_URL, KevEntry
 from starfault.messages import Messages
 from starfault.records import CveRecord
-from starfault.state import State, iso_now
+from starfault.state import DIGEST_MAX_DAYS, State, iso_now
 from starfault.telegram import Button
 from starfault.track import CRITICAL_DAYS, local_date
 from starfault.translate import lookup
@@ -30,9 +30,6 @@ from starfault.view import Entry, SiteView, build_view, pct_text
 from starfault.watchlist import Product, Watchlist, kev_pairs, record_pairs
 
 log = logging.getLogger(__name__)
-
-# 每日摘要的技術棧段落最多回溯的天數；漏跑更久時，更早的日子不再補發。
-DIGEST_MAX_DAYS = 7
 
 
 @dataclass(frozen=True)
@@ -194,6 +191,10 @@ def utc_days(days: Sequence[date], cfg: Config) -> list[date]:
     return sorted(out)
 
 
+def _date_range(first: date, last: date) -> list[date]:
+    return [first + timedelta(days=i) for i in range((last - first).days + 1)]
+
+
 @dataclass
 class Digest:
     message: Message | None
@@ -201,6 +202,8 @@ class Digest:
     marks: list[tuple[str, str]] = field(default_factory=list)
     # 技術棧段落處理到的日子；讀取 CVE 紀錄失敗時為 None，下次重新處理。
     last_day: date | None = None
+    # 處理過的日子 → 仍讀不到完整紀錄、留給下一次摘要的 CVE。
+    late: dict[date, set[str]] = field(default_factory=dict)
     # 統計，寫進 log；不含技術棧。
     epss: int = 0
     critical: int = 0
@@ -210,32 +213,50 @@ class Digest:
     subscribe: bool = False
 
 
+def late_days(state: State, today: date) -> list[date]:
+    """技術棧段落已處理過、之後又有 CVE 寫入的日子，最早到 today 之前 DIGEST_MAX_DAYS 天。"""
+    first = today - timedelta(days=DIGEST_MAX_DAYS)
+    return [d for d in state.daily_days() if first <= d < today and state.load_daily(d).late]
+
+
 def _stack_section(
     ctx: Context,
     state: State,
     days: Sequence[date],
+    late: Sequence[date],
+    today: date,
     load_records: LoadRecords,
-) -> list[str]:
+) -> tuple[list[str], dict[date, set[str]]]:
+    """比對 days 的全部 CVE 與 late 各日晚到的 CVE。回傳段落與 Digest.late。"""
     cfg, m = ctx.cfg, ctx.messages
-    candidates: dict[str, float | None] = {}
-    for day in days:
+    # CVE → (分數, 所屬的日子)
+    candidates: dict[str, tuple[float | None, date]] = {}
+    for day in sorted({*days, *late}):
         daily = state.load_daily(day)
+        only = None if day in days else daily.late
         for cve_id, row in daily.new.items():
-            candidates[cve_id] = row.score
+            if only is None or cve_id in only:
+                candidates[cve_id] = (row.score, day)
         for cve_id, (rescore, _) in daily.rescored.items():
-            candidates[cve_id] = rescore
-    records = dict(load_records(utc_days(days, cfg)))
+            if only is None or cve_id in only:
+                candidates[cve_id] = (rescore, day)
+    remaining: dict[date, set[str]] = {day: set() for day in (*days, *late)}
+    # 晚到的 CVE 出現在寫入那天的 delta，不在發布日的。
+    records = dict(load_records(utc_days(_date_range(min(remaining), today), cfg)))
     kev = ctx.view.kev_state.entries if ctx.view.kev_state else {}
     lines: list[tuple[float, str, str]] = []
     for cve_id in sorted(candidates):
-        score = candidates[cve_id]
+        score, day = candidates[cve_id]
         if score is not None and score < cfg.watchlist.cvss:
             continue
         record = records.get(cve_id)
         if record is None:
             entry = ctx.view.get(cve_id)
             record = entry.record if entry else None
-        if record is None or record.rejected:
+        if record is None:
+            remaining[day].add(cve_id)
+            continue
+        if record.rejected:
             continue
         pairs = record_pairs(record) + (kev_pairs(kev[cve_id]) if cve_id in kev else [])
         hits = ctx.watchlist.match_pairs(pairs)
@@ -244,8 +265,9 @@ def _stack_section(
         lines.append((score if score is not None else -1.0, cve_id, _stack_line(ctx, record, hits)))
     lines.sort(key=lambda x: (-x[0], x[1]))
     if not lines:
-        return []
-    return [f"<b>{_e(m.stack_section.format(n=len(lines)))}</b>", *(line for _, _, line in lines)]
+        return [], remaining
+    head = f"<b>{_e(m.stack_section.format(n=len(lines)))}</b>"
+    return [head, *(line for _, _, line in lines)], remaining
 
 
 def _stack_line(ctx: Context, record: CveRecord, hits: Sequence[Product]) -> str:
@@ -349,29 +371,45 @@ def build_digest(
 ) -> Digest:
     """組出每日摘要。三類都沒有時 message 為 None，但 last_day 照常前進。
 
-    技術棧段落處理 digest.last_day 之後到昨天（最多 DIGEST_MAX_DAYS 天）的新 CVE 與補上分數的 CVE；
-    沒有 last_day 時只處理昨天。
+    技術棧段落處理 digest.last_day 之後到昨天（最多 DIGEST_MAX_DAYS 天）的新 CVE 與補上分數的 CVE，
+    以及更早的日子裡晚到的 CVE；沒有 last_day 時只處理昨天。
+    last_day 已經是昨天時只輸出技術棧段落。
     """
     today = local_date(now, cfg.site.timezone)
     yesterday = today - timedelta(days=1)
     last = state.load_digest_day() or yesterday - timedelta(days=1)
     first = max(last + timedelta(days=1), yesterday - timedelta(days=DIGEST_MAX_DAYS - 1))
-    days = [first + timedelta(days=i) for i in range((yesterday - first).days + 1)]
+    days = _date_range(first, yesterday)
+    late = [d for d in late_days(state, today) if d not in days]
     view = build_view(state, cfg, today)
     ctx = Context(cfg, messages, view, translations, watchlist)
     notified = state.load_notified()
     subscribe = cfg.watchlist.subscribe and bool(watchlist)
-    epss_lines, epss_ids = _epss_section(ctx, notified, only_hits=subscribe)
-    critical_lines, critical_ids = _critical_section(ctx, notified, today)
+    epss_lines: list[str] = []
+    critical_lines: list[str] = []
+    epss_ids: list[str] = []
+    critical_ids: list[str] = []
+    if days:
+        epss_lines, epss_ids = _epss_section(ctx, notified, only_hits=subscribe)
+        critical_lines, critical_ids = _critical_section(ctx, notified, today)
     marks = [(i, "epss") for i in epss_ids] + [(i, "critical") for i in critical_ids]
-    digest = Digest(None, marks, yesterday, len(epss_ids), len(critical_ids), subscribe=subscribe)
+    digest = Digest(
+        None,
+        marks,
+        yesterday,
+        {d: set() for d in late},
+        len(epss_ids),
+        len(critical_ids),
+        subscribe=subscribe,
+    )
     stack: list[str] = []
-    if watchlist and days:
+    if watchlist and (days or late):
         try:
-            stack = _stack_section(ctx, state, days, load_records)
+            stack, digest.late = _stack_section(ctx, state, days, late, today, load_records)
         except FetchError as e:
             digest.stack_error = e
             digest.last_day = None
+            digest.late = {}
     if subscribe:
         kev = ctx.view.kev_state.entries.values() if ctx.view.kev_state else []
         counts = {
@@ -416,5 +454,10 @@ def send_digest(state: State, digest: Digest, send: Send, *, now: datetime) -> N
     for cve_id, reason in digest.marks:
         notified.setdefault(cve_id, {})[reason] = stamp
     state.save_notified(notified)
+    for day, ids in digest.late.items():
+        daily = state.load_daily(day)
+        if daily.late != ids:
+            daily.late = ids
+            state.save_daily(daily)
     if digest.last_day:
         state.save_digest_day(digest.last_day)

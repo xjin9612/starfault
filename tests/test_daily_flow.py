@@ -622,3 +622,134 @@ def test_epss_reads_each_daily_file_once(
     with Http(transport=fake.transport()) as http:
         apply_epss(state, http, data, make_config(), date(2026, 11, 26), set())
     assert len(reads) == len(set(reads)) > 0
+
+
+BACKUP = datetime(2026, 11, 26, 3, 47, tzinfo=UTC)
+
+
+def _late_sources(fake: FakeSources) -> None:
+    fake.eod[date(2026, 11, 24)] = []
+    fake.epss = epss_csv({"CVE-2026-99999": (0.5, 0.99)}, "2026-11-25")
+
+
+@pytest.mark.parametrize(
+    "hourly",
+    [{}, {(date(2026, 11, 25), 2): [N1]}],
+    ids=["no-delta", "delta-stops-early"],
+)
+def test_cves_read_after_the_digest_are_sent_once_by_the_backup_run(
+    run: Run,
+    fake: FakeSources,
+    workdir: Path,
+    telegram: None,
+    hourly: dict[tuple[date, int], list[dict[str, Any]]],
+) -> None:
+    _late_sources(fake)
+    fake.hourly |= hourly
+    assert _daily(run) == [0, 0, 0]
+    state = State(workdir / "state")
+    assert state.load_digest_day() == date(2026, 11, 25)
+    before = len(fake.sent)
+    fake.eod[date(2026, 11, 25)] = [N1, N3, N4]
+    assert _daily(run, BACKUP) == [0, 0, 0]
+    assert len(fake.sent) == before + 1
+    text = fake.sent[-1].text
+    # 補發的只有技術棧段落；公開規則的項目留到隔天的摘要。
+    assert "<b>你的技術棧（1）</b>" in text and "CVE-2026-91003" in text
+    assert "CVSS ≥" not in text and "EPSS" not in text
+    assert state.load_daily(date(2026, 11, 25)).late == set()
+    assert _daily(run, BACKUP) == [0, 0, 0]
+    assert len(fake.sent) == before + 1
+
+
+def test_late_cves_without_a_hit_send_nothing(
+    run: Run, fake: FakeSources, workdir: Path, telegram: None
+) -> None:
+    _late_sources(fake)
+    _daily(run)
+    fake.eod[date(2026, 11, 25)] = [N2]
+    assert _daily(run, BACKUP) == [0, 0, 0]
+    assert fake.sent == []
+    assert State(workdir / "state").load_daily(date(2026, 11, 25)).late == set()
+
+
+def test_late_rescored_cve_is_matched_again(
+    run: Run, fake: FakeSources, workdir: Path, telegram: None
+) -> None:
+    """摘要發出後才讀到分數的版本：以新分數再比對一次。"""
+    _late_sources(fake)
+    fake.eod[date(2026, 11, 24)] = [R1_OLD]
+    _daily(run)
+    assert "未評分" in fake.sent[0].text
+    fake.eod[date(2026, 11, 25)] = [R1]
+    _daily(run, BACKUP)
+    assert len(fake.sent) == 2
+    assert "CVE-2026-91007" in fake.sent[1].text and "9.1" in fake.sent[1].text
+
+
+def test_candidate_without_a_record_is_retried(
+    run: Run, fake: FakeSources, workdir: Path, telegram: None
+) -> None:
+    """摘要重新讀取的 delta 少了候選的 CVE：留給下一次執行。"""
+    _late_sources(fake)
+    delta = (date(2026, 11, 25), 22)
+    fake.hourly[delta] = [N3]
+    assert run("cve", now=NOW) == 0
+    del fake.hourly[delta]
+    assert run("digest", now=NOW, watchlist=WATCHLIST) == 0
+    state = State(workdir / "state")
+    assert fake.sent == [] and state.load_digest_day() == date(2026, 11, 25)
+    assert state.load_daily(date(2026, 11, 25)).late == {"CVE-2026-91003"}
+    fake.eod[date(2026, 11, 25)] = [N3]
+    assert run("digest", now=BACKUP, watchlist=WATCHLIST) == 0
+    assert "CVE-2026-91003" in fake.sent[0].text
+
+
+def test_late_cves_older_than_the_digest_window_are_not_kept(
+    run: Run, fake: FakeSources, workdir: Path, telegram: None
+) -> None:
+    state = State(workdir / "state")
+    state.save_digest_day(date(2026, 11, 25))
+    # 摘要最多回溯 7 天：11-26 執行時，最早是 11-19。
+    days = {"CVE-2026-91201": "2026-11-18T03:00:00Z", "CVE-2026-91202": "2026-11-19T03:00:00Z"}
+    for cve_id, published in days.items():
+        fake.eod[date.fromisoformat(published[:10])] = [cve(cve_id, published=published)]
+    for d in (17, 20, 21, 22, 23, 24):
+        fake.eod[date(2026, 11, d)] = []
+    assert run("cve", "--backfill-days", "8", now=NOW) == 0
+    assert state.load_daily(date(2026, 11, 18)).late == set()
+    assert state.load_daily(date(2026, 11, 19)).late == {"CVE-2026-91202"}
+
+
+def test_republished_cve_stays_late_only_if_not_matched_yet(
+    run: Run, fake: FakeSources, workdir: Path
+) -> None:
+    """datePublished 改到另一個處理過的日子：比對過的不再比對，還沒比對的跟著搬。"""
+    state = State(workdir / "state")
+    fake.eod[date(2026, 11, 24)] = [cve("CVE-2026-91301", published="2026-11-24T20:00:00Z")]
+    assert run("cve", now=NOW) == 0
+    state.save_digest_day(date(2026, 11, 25))
+    moved = [cve(f"CVE-2026-9130{i}", published="2026-11-25T18:00:00Z") for i in (1, 2)]
+    late = cve("CVE-2026-91302", published="2026-11-24T21:00:00Z")
+    fake.hourly[(date(2026, 11, 25), 22)] = [late]
+    assert run("cve", now=NOW) == 0
+    assert state.load_daily(date(2026, 11, 25)).late == {"CVE-2026-91302"}
+    state.save_digest_day(date(2026, 11, 26))
+    fake.hourly[(date(2026, 11, 26), 22)] = moved
+    assert run("cve", now=NEXT_DAY) == 0
+    assert state.load_daily(date(2026, 11, 25)).late == set()
+    assert state.load_daily(date(2026, 11, 26)).late == {"CVE-2026-91302"}
+
+
+def test_last_hourly_fills_in_for_an_unpublished_end_of_day(
+    run: Run, fake: FakeSources, workdir: Path
+) -> None:
+    """UTC 換日後、end_of_day 發布前執行：前一天的 CVE 從當天最後的 hourly 讀取。"""
+    fake.hourly[(date(2026, 11, 25), 23)] = [N3]
+    fake.hourly[(date(2026, 11, 26), 0)] = []
+    state = State(workdir / "state")
+    state.save_cvelist(date(2026, 11, 24), date(2026, 11, 1))
+    assert run("cve", now=datetime(2026, 11, 26, 0, 40, tzinfo=UTC)) == 0
+    assert "CVE-2026-91003" in state.load_daily(date(2026, 11, 25)).new
+    # end_of_day 還沒讀到，下次仍要補讀。
+    assert state.load_cvelist()[0] == date(2026, 11, 24)

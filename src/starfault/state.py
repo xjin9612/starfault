@@ -16,6 +16,8 @@ from starfault.records import CveRecord, record_from_json, record_to_json
 
 # 每日新 CVE 紀錄保留天數。
 DAILY_KEEP_DAYS = 90
+# 每日摘要的技術棧段落最多回溯的天數（到昨天為止）；更早的日子不再補發。
+DIGEST_MAX_DAYS = 7
 # EPSS 每日分數保留天數，詳細頁的走勢圖用。
 EPSS_KEEP_DAYS = 30
 # 關注清單在最後一個事件後保留的天數；KEV 項目不受限。
@@ -43,14 +45,19 @@ class Daily:
     rescored: dict[str, tuple[float, str]] = field(default_factory=dict)
     # 還沒和 EPSS 比對過、不知道何時跨過門檻的列：下一次 EPSS 只記錄，不算首次跨過。
     baseline: set[str] = field(default_factory=set)
+    # 這天的技術棧段落處理完之後才寫入或補上分數的 CVE，下一次摘要補比對。
+    late: set[str] = field(default_factory=set)
 
     def to_json(self) -> dict[str, Any]:
-        return {
+        out: dict[str, Any] = {
             "date": self.day.isoformat(),
             "new": [[i, r.score, r.sev, r.cross or None] for i, r in sorted(self.new.items())],
             "rescored": [[i, s, sev] for i, (s, sev) in sorted(self.rescored.items())],
             "baseline": sorted(self.baseline),
         }
+        if self.late:
+            out["late"] = sorted(self.late)
+        return out
 
     @classmethod
     def from_json(cls, d: dict[str, Any]) -> Daily:
@@ -59,6 +66,7 @@ class Daily:
             new={i: Row(s, sev, dict(x or {})) for i, s, sev, x in d["new"]},
             rescored={i: (s, sev) for i, s, sev in d["rescored"]},
             baseline=set(d["baseline"]),
+            late=set(d.get("late", [])),
         )
 
 

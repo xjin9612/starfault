@@ -203,7 +203,10 @@ def cmd_cve(args: argparse.Namespace, cfg: Config, env: _Env) -> int:
             for day in days:
                 part = cvelist.fetch_eod(http, day)
                 if part is None:
-                    log.info("CVE：%s 的 end_of_day 還沒發布", day)
+                    log.info("CVE：%s 的 end_of_day 還沒發布，改讀當天最後的 hourly", day)
+                    last = cvelist.fetch_last_hourly(http, day)
+                    if last is not None:
+                        batch.add(last)
                     break
                 batch.add(part)
                 processed = day
@@ -349,8 +352,9 @@ def cmd_digest(args: argparse.Namespace, cfg: Config, env: _Env) -> int:
         log.info("未設定 TELEGRAM_BOT_TOKEN 或 TELEGRAM_CHAT_ID，略過每日摘要")
         return 0
     now = env.now()
-    # 備援排程在同一天再跑一次時不再發送：每日摘要一天一則。
-    if state.load_digest_day() == _today(cfg, now) - timedelta(days=1):
+    # 備援排程在同一天再跑一次時，只補發之後才讀到的 CVE 的技術棧段落。
+    today = _today(cfg, now)
+    if state.load_digest_day() == today - timedelta(days=1) and not notify.late_days(state, today):
         log.info("今天的每日摘要已處理，略過")
         return 0
     http = env.http()

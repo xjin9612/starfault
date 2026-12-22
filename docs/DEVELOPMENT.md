@@ -187,7 +187,7 @@ flowchart TD
 | `cvelist.json` | `eod_through`：讀過 end_of_day delta 的最後一個 UTC 日；`since`：每日紀錄完整的第一天 |
 | `sources.json` | 各來源最後一次成功的時間 `at` 與這次是否成功 `ok` |
 | `watch/<CVE>.json` | 關注清單每筆 CVE 的解析後紀錄，加上 `epss_cross`（首次跨過門檻的 EPSS 日期）、`critical`（符合 Critical 規則的日期），以及 `cvss_cross`（CVSS 在發布後才達到 `thresholds.cvss` 的日期，沒有時省略） |
-| `daily/<YYYY-MM-DD>.json` | 當天（`site.timezone`）發布的全部新 CVE：`new` 每列 `[id, cvss, sev, cross]`；當天第一次有 CVSS 的 `rescored` 每列 `[id, cvss, sev]`；`baseline` 是還沒和 EPSS 比對過的晚到 CVE。保留 90 天 |
+| `daily/<YYYY-MM-DD>.json` | 當天（`site.timezone`）發布的全部新 CVE：`new` 每列 `[id, cvss, sev, cross]`；當天第一次有 CVSS 的 `rescored` 每列 `[id, cvss, sev]`；`baseline` 是還沒和 EPSS 比對過的晚到 CVE；`late` 是這天的技術棧段落處理完之後才寫入的 CVE，沒有時省略。保留 90 天 |
 | `epss.json` | 最新 EPSS 檔的 `date`、`model`、`score_date` |
 | `epss/<YYYY-MM-DD>.json` | 當天關注清單與 KEV 的 EPSS 分數 `{ "date": …, "scores": { CVE: [epss, percentile] } }`，詳細頁的走勢圖用。保留 30 天 |
 | `translations.jsonl` | 譯文，格式與 starstrata 相同：每行 `key`、`lang`、`text`；`key` 是原文正規化空白後 SHA-256 的前 16 個十六進位字元 |
@@ -202,6 +202,8 @@ flowchart TD
 - `cvss_cross`：`new` 裡的列原本未評分或低於 `thresholds.cvss`，之後的紀錄達到門檻時，記錄 `dateUpdated` 那天。只在還沒符合 Critical 時記錄，同一個 CVE 只記第一次。`new` 沒有的 CVE（保留期間外或 `since` 之前發布）看不出之前的分數，不記錄。
 - REJECTED 的 CVE 從 `new` 與 `rescored` 移除。`datePublished` 改到另一天時，列搬到新的日子。
 - 發布日早於昨天才寫入的列（backfill 或停跑後補讀）列入 `baseline`。下一次 EPSS 只記錄這些列已達到的門檻，日期留空：不算首次跨過，不進每日摘要，也不算進門檻校準。跨過 `thresholds.epss` 的照樣加入關注清單，`epss_cross` 是那次的 EPSS 日期。
+- `new` 或 `rescored` 寫入 `digest.last_day` 當天或更早的日子時，CVE 同時列入那天的 `late`，下一次摘要補比對。距今超過 7 天的日子不列入。
+- end_of_day 還沒發布時，`cve` 改讀那天最後的 hourly delta；`eod_through` 不前進，下次仍補讀 end_of_day。
 
 ### 關注清單
 
@@ -248,15 +250,16 @@ note = "前端代理"                  # 選填：顯示在推播
 - 正規化：小寫，標點與底線換成空白後切成詞。
 - `match` 必須以完整詞出現在產品名稱裡：`quillstore` 不會命中 `quillstoreson`。有 `vendors` 時，廠商名稱也要以完整詞包含其中之一，用來排除同名產品。
 - 比對對象：CNA 與 CISA ADP 的 `affected[].vendor`／`product`、`cpes` 的 vendor 與 product、KEV 的 `vendorProject`／`product`。只比對產品，不看版本。
-- 每日摘要的段落處理 `digest.last_day` 之後到昨天的 `daily/` 紀錄（新 CVE 與 `rescored`），最多回溯 7 天；沒有 `last_day` 時只處理昨天。比對用的完整紀錄從這些日子的 delta 重新讀取。
-- 重新讀取 delta 失敗時，摘要略過技術棧段落，其他段落照常發送；`last_day` 不前進，結束碼 `1`。
+- 每日摘要的段落處理 `digest.last_day` 之後到昨天的 `daily/` 紀錄（新 CVE 與 `rescored`），最多回溯 7 天；沒有 `last_day` 時只處理昨天。更早的日子只處理 `late` 裡的 CVE，處理後從 `late` 移除。
+- 比對用的完整紀錄從最早要處理的日子到今天的 delta 重新讀取。讀不到紀錄的 CVE 列入 `late`，下次再試。
+- 重新讀取 delta 失敗時，摘要略過技術棧段落，其他段落照常發送；`last_day` 與 `late` 不變，結束碼 `1`。
 - KEV 推播用同一份清單比對 KEV 欄位與 CVE 紀錄，命中時加一行「命中你的技術棧」。
 - EPSS 段落的項目命中時，在該行加註命中的產品。
 - 推播連結：CVE 在網站有收錄就連詳細頁；只因技術棧命中的 CVE 連 CVE.org 與 NVD。
 - 翻譯只處理網站收錄的 CVE，只因技術棧命中的 CVE 不會出現在 `translations.jsonl`。
 - 網站的「我的技術棧」（見 [pages.md](pages.md)）在瀏覽器以同樣的規則比對，和這份清單無關。`tests/fixtures/stack_match.json` 的案例由 `tests/test_watchlist.py` 與瀏覽器測試共用，兩邊結果必須一致。
 
-公開輸出（log、`state/`、網站、commit 訊息）不得出現清單內容與比對結果。`tests/test_privacy.py` 用虛構清單跑完 hourly 與 daily 的全部指令，再用一份不會命中的清單跑一次。兩次的 log、結束碼、`state/`、網站、送去翻譯的文字與向資料來源發出的請求必須完全相同，清單的字串也不得出現。公開規則沒有項目、摘要只剩技術棧段落的情況另外比對，包括發送失敗。
+公開輸出（log、`state/`、網站、commit 訊息）不得出現清單內容與比對結果。`tests/test_privacy.py` 用虛構清單跑完 hourly 與 daily 的全部指令，再用一份不會命中的清單跑一次。兩次的 log、結束碼、`state/`、網站、送去翻譯的文字與向資料來源發出的請求必須完全相同，清單的字串也不得出現。公開規則沒有項目、摘要只剩技術棧段落，以及備援排程補發晚到的 CVE，兩種情況另外比對，包括發送失敗。
 
 ## 網站資料
 
@@ -324,7 +327,7 @@ note = "前端代理"                  # 選填：顯示在推播
   - 發送成功後、寫入狀態前 job 被終止。
 - 摘要只有技術棧段落時，發送失敗照樣寫入 `digest.json`，結束碼 `0`，這則摘要不補發。不寫入與失敗的結束碼都公開，會透露有命中。
 - 未設定 `TELEGRAM_BOT_TOKEN` 或 `TELEGRAM_CHAT_ID` 時，`push` 與 `digest` 略過發送並回傳 `0`，狀態不變。
-- 每日摘要一天一則：`last_day` 已經是昨天時，`digest` 不做任何事，daily 的備援排程因此不會重發。讀取 delta 失敗而沒有推進 `last_day` 時，下一次執行重新處理。
+- 每日摘要一天一則。`last_day` 已經是昨天時，daily 的備援排程只在有 `late` 的 CVE 命中技術棧時補發一則，內容只有技術棧段落；其他情況不發送。讀取 delta 失敗而沒有推進 `last_day` 時，下一次執行重新處理。
 - 每日摘要：三類都沒有時不發送，`last_day` 照常前進。「你的技術棧」有內容時有通知音，否則靜音。EPSS 資料日期比今天早超過 1 天時，摘要最後註明 EPSS 日期。
 - 按鈕網址用 `site.url`；`site.url` 為空字串時不附網站按鈕，CVE 編號不加連結。
 

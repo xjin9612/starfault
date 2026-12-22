@@ -16,6 +16,7 @@ from starfault.kev import Catalog
 from starfault.records import CveRecord, RecordError, severity
 from starfault.state import (
     DAILY_KEEP_DAYS,
+    DIGEST_MAX_DAYS,
     WATCH_KEEP_DAYS,
     Daily,
     EpssMeta,
@@ -78,11 +79,20 @@ class _Dailies:
         self.changed: set[date] = set()
         self.where = {i: d for d, daily in self.days.items() for i in daily.new}
         self.rescored = {i for daily in self.days.values() for i in daily.rescored}
+        # 每日摘要的技術棧段落已處理到的日子。
+        self.digested = state.load_digest_day()
 
     def get(self, day: date) -> Daily:
         if day not in self.days:
             self.days[day] = Daily(day)
         return self.days[day]
+
+    def mark_late(self, cve_id: str, day: date) -> None:
+        """day 的技術棧段落已處理過時，把 cve_id 留給下一次摘要。"""
+        if self.digested is None or day > self.digested:
+            return
+        if day >= self.today - timedelta(days=DIGEST_MAX_DAYS):
+            self.days[day].late.add(cve_id)
 
     def remove(self, cve_id: str) -> None:
         """從 new 與 rescored 移除。"""
@@ -94,6 +104,9 @@ class _Dailies:
         for d, daily in self.days.items():
             if daily.rescored.pop(cve_id, None) is not None:
                 self.changed.add(d)
+            if cve_id in daily.late:
+                daily.late.discard(cve_id)
+                self.changed.add(d)
         self.rescored.discard(cve_id)
 
     def move(self, cve_id: str, old: date, new: date | None) -> None:
@@ -101,6 +114,9 @@ class _Dailies:
         row = self.days[old].new.pop(cve_id)
         base = cve_id in self.days[old].baseline
         self.days[old].baseline.discard(cve_id)
+        pending = self.digested is None or old > self.digested or cve_id in self.days[old].late
+        if cve_id not in self.days[old].rescored:
+            self.days[old].late.discard(cve_id)
         self.changed.add(old)
         del self.where[cve_id]
         if new is None:
@@ -108,6 +124,8 @@ class _Dailies:
         self.get(new).new[cve_id] = row
         if base:
             self.days[new].baseline.add(cve_id)
+        if pending:
+            self.mark_late(cve_id, new)
         self.where[cve_id] = new
         self.changed.add(new)
 
@@ -159,12 +177,14 @@ def apply_records(
                 # 晚於隔天才寫入的列（backfill 或停跑後補讀）沒有之前的 EPSS 可比。
                 if pub < today - timedelta(days=1):
                     dailies.days[pub].baseline.add(r.id)
+                dailies.mark_late(r.id, pub)
                 dailies.where[r.id] = pub
                 result.new += 1
                 dailies.changed.add(pub)
             elif (row.score, row.sev) != (score, sev):
                 if row.score is None and score is not None and r.id not in dailies.rescored:
                     dailies.get(updated).rescored[r.id] = (score, sev)
+                    dailies.mark_late(r.id, updated)
                     dailies.rescored.add(r.id)
                     dailies.changed.add(updated)
                     result.rescored += 1
