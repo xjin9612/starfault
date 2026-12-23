@@ -80,6 +80,14 @@ def _open_chart(pg: Page) -> None:
     pg.wait_for_selector("#chart")
 
 
+def _load_more(pg: Page) -> None:
+    """按「顯示更多」但不捲動頁面。
+
+    pg.click 與 pg.focus 會先把按鈕捲進畫面，可能觸發自動載入而多載入一批。
+    """
+    pg.dispatch_event("#moreBtn", "click")
+
+
 def _click(pg: Page, selector: str, url: str) -> None:
     pg.click(selector)
     expect(pg).to_have_url(re.compile(re.escape(url) + "$"))
@@ -570,7 +578,7 @@ def test_long_list_loads_in_batches(open_page: OpenPage, base_url: str) -> None:
     _go(pg, base_url + "#/kev?range=all")
     assert _rows(pg) == 100
     assert "已顯示 100 / 450 筆" in pg.inner_text("#listMore")
-    pg.click("#moreBtn")
+    _load_more(pg)
     assert _rows(pg) == 200
     # 焦點移到第一個新項目，新載入的筆數由 aria-live 念出。
     assert pg.evaluate(
@@ -616,7 +624,7 @@ def test_long_cve_list_loads_in_batches(open_page: OpenPage, base_url: str) -> N
     patch_json(pg, "cves", many)
     _go(pg, base_url + "#/cves")
     assert _rows(pg) == 100
-    pg.click("#moreBtn")
+    _load_more(pg)
     assert _rows(pg) == 150 and "已顯示全部 150 筆" in pg.inner_text("#listMore")
     # 重新整理後保留已載入的筆數。
     pg.reload()
@@ -635,7 +643,7 @@ def test_long_list_restores_loaded_rows_on_back(open_page: OpenPage, base_url: s
     # 複製出來的編號沒有詳細頁，借用 FOCUS 的內容。
     pg.route("**/data/cve/CVE-2026-8*.json", focus_detail)
     _go(pg, base_url + "#/kev?range=all")
-    pg.click("#moreBtn")
+    _load_more(pg)
     target = pg.locator("#view ol.rows > li").nth(150).locator(".r-title a")
     target.scroll_into_view_if_needed()
     y0 = pg.evaluate("window.scrollY")
@@ -875,7 +883,7 @@ def test_loading_more_after_the_day_changes(open_page: OpenPage, base_url: str) 
     patch_json(pg, "cves", many)
     _go(pg, base_url + "#/cves")
     _next_day(pg)
-    pg.click("#moreBtn")
+    _load_more(pg)
     expect(pg.locator("#view .rows > li")).to_have_count(150)
 
 
@@ -930,7 +938,7 @@ def test_filter_scrolls_back_to_list_top(open_page: OpenPage, base_url: str) -> 
     pg = open_page(1440, 700)
     patch_json(pg, "kev", _many_kev(250))
     _go(pg, base_url + "#/kev?range=all")
-    pg.click("#moreBtn")
+    _load_more(pg)
     pg.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
     pg.wait_for_function("window.scrollY > 500")
     _click(pg, '[data-f="sort"][data-v="due"]', "#/kev?range=all&sort=due")
