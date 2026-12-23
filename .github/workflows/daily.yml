@@ -137,14 +137,15 @@ jobs:
         if: ${{ !cancelled() }}
         run: uv run --no-sync python -m starfault site --out _site
 
-      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+      - id: upload_site
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         if: ${{ !cancelled() && steps.build_site.outcome == 'success' }}
         with:
           path: _site
 
       - name: 記錄網站已上傳
         id: site
-        if: ${{ !cancelled() && steps.build_site.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.upload_site.outcome == 'success' }}
         run: echo "uploaded=true" >> "$GITHUB_OUTPUT"
 
       - name: 各步驟結果

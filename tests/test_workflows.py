@@ -1,4 +1,4 @@
-"""workflow 的 commit 步驟。"""
+"""workflow 的 commit 與網站上傳步驟。"""
 
 from __future__ import annotations
 
@@ -16,3 +16,14 @@ def test_push_tolerates_files_written_after_commit(workflow: str) -> None:
     pulls = [line for line in text.splitlines() if "git pull" in line]
     assert pulls
     assert all("--rebase --autostash" in line for line in pulls)
+
+
+@pytest.mark.parametrize("workflow", ["daily.yml", "hourly.yml"])
+def test_site_is_marked_uploaded_only_after_the_upload_succeeds(workflow: str) -> None:
+    text = (WORKFLOWS / workflow).read_text(encoding="utf-8")
+    steps = text.split("\n      - ")
+    uploads = [s for s in steps if "actions/upload-pages-artifact@" in s and "\n        if:" in s]
+    marks = [s for s in steps if "uploaded=true" in s and "\n        if:" in s]
+    assert len(uploads) == len(marks) == 1
+    assert uploads[0].startswith("id: upload_site\n")
+    assert "steps.upload_site.outcome == 'success'" in marks[0]
