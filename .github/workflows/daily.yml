@@ -121,8 +121,9 @@ jobs:
             exit 0
           fi
           git commit -q -m "chore(state): $(date -u +%F) 每日更新"
+          # 逾時的步驟有時在 commit 之後才寫完檔案；沒有 --autostash 時 git 會拒絕 rebase。
           for attempt in 1 2 3; do
-            if git pull --rebase -q origin "$GITHUB_REF_NAME" && git push -q origin "HEAD:$GITHUB_REF_NAME"; then
+            if git pull --rebase --autostash -q origin "$GITHUB_REF_NAME" && git push -q origin "HEAD:$GITHUB_REF_NAME"; then
               exit 0
             fi
             git rebase --abort 2> /dev/null || true

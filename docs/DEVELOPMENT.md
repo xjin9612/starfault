@@ -379,6 +379,7 @@ log 會出現在公開 repo 的 Actions 頁面：不印技術棧名稱、命中�
 - hourly 與 daily 關閉 setup-uv 的快取：快取的 key 與 CI 相同，但不含 `dev` 群組。
 - hourly 與 daily 共用 concurrency group `state`，同時只有一個執行在改狀態檔。設 `queue: max`：預設只保留一個排隊中的執行，更晚的會取代它（[官方文件](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency)）。
 - 各步驟的逾時加總不超過 job 的逾時：hourly 30 分對 40 分，daily 70 分對 80 分。翻譯每則間隔 `request_interval_seconds`（4 秒），200 則約需 15～20 分，所以翻譯步驟的逾時是 25 分。
+- 步驟逾時後，它的程式有時在 commit 之後才寫完檔案。commit 步驟用 `git pull --rebase --autostash`，這些變動不進這次的 commit，也不擋住 push。
 - `backfill_days` 不是 `0` 時一律交給 `starfault cve --backfill-days` 檢查，不合法的值讓步驟失敗。
 - 資料來源或推播失敗時，後續步驟照常執行，job 最後標為失敗並發送 Telegram 失敗通知。例外：`kev` 失敗時略過 KEV 推播；`cve` 失敗時略過每日摘要，因為技術棧段落要用完整的每日紀錄，摘要隔天補發。通知依 `site.locale` 選用繁中或英文；讀不到設定時用繁中。失敗通知用與 `cli.thread_id` 相同的規則決定是否帶 `message_thread_id`，不合法的值照帶，由 Telegram 拒絕。
 - `deploy` job 在網站產生並上傳後執行；資料來源失敗時網站照常部署，停更提醒顯示在網站上。
