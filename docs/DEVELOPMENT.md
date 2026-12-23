@@ -197,6 +197,7 @@ flowchart TD
 - 檔案格式固定：鍵依字母排序；前兩層每個項目一行，更深的層級寫成一行。內容不變時檔案不變。
 - `daily/` 的 `cross` 是各校準門檻（見「門檻校準」）首次達到的 EPSS 日期，例如 `{"0.1": "2026-11-25"}`；都沒達到時為 `null`。日期是空字串表示第一次比對時已經達到，不知道何時跨過。
 - 開始讀 delta 之前發布的 CVE 不寫進 `daily/`：那些日子只讀得到後來有更新的 CVE，數字不完整。`since` 記錄第一個完整的日子。從 UTC 日 D 的 0 時起連續讀取時，任何時區的 D+1 日都完整，所以 `since` 是第一個讀取的 UTC 日加一天。
+- `--backfill-days` 的範圍不含 `eod_through` 之後還沒補讀的日子時，從還沒補讀的第一天讀起，同樣最多 7 天。
 - `--backfill-days` 讀到第一天的 end_of_day 時，`since` 往前移到那天加一天，不會往後移；讀不到時 `since` 不變並記警告。
 - end_of_day 一次最多補讀 7 天。停跑超過 7 天時，中間的日子不完整，要用 `--backfill-days` 補讀。
 - `rescored`：前一次執行記下的未評分 CVE，之後的紀錄有了 CVSS，就寫進 `dateUpdated` 那天的 `rescored`。同一個 CVE 只記一次。
@@ -344,7 +345,7 @@ note = "前端代理"                  # 選填：顯示在推播
 |---|---|
 | `starfault kev` | 讀取 KEV，更新快照與待推播清單，補抓 KEV 的 CVE 紀錄 |
 | `starfault push` | 推播 KEV 新增 |
-| `starfault cve [--backfill-days N]` | 讀取 cvelistV5 的 delta，更新每日新 CVE 與關注清單；`--backfill-days` 改為重新讀取今天以前 N 個 UTC 日 |
+| `starfault cve [--backfill-days N]` | 讀取 cvelistV5 的 delta，更新每日新 CVE 與關注清單；`--backfill-days` 改為重新讀取今天以前 N 個 UTC 日，還沒補讀的日子一併讀取 |
 | `starfault epss` | 讀取 EPSS，記錄分數與首次跨過門檻的 CVE |
 | `starfault translate` | 翻譯網站收錄的 CVE 標題與描述 |
 | `starfault digest` | 發送每日摘要 |

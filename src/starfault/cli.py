@@ -178,12 +178,12 @@ def cmd_push(args: argparse.Namespace, cfg: Config, env: _Env) -> int:
 
 def _eod_days(state: State, utc_today: date, backfill_days: int | None) -> list[date]:
     yesterday = utc_today - timedelta(days=1)
+    through, _ = state.load_cvelist()
+    first = through + timedelta(days=1) if through else yesterday
+    first = max(first, utc_today - timedelta(days=MAX_EOD_DAYS))
     if backfill_days:
-        first = utc_today - timedelta(days=backfill_days)
-    else:
-        through, _ = state.load_cvelist()
-        first = through + timedelta(days=1) if through else yesterday
-        first = max(first, utc_today - timedelta(days=MAX_EOD_DAYS))
+        # 還沒補讀的日子一併讀取：eod_through 會前進到昨天，之後不再補讀。
+        first = min(first, utc_today - timedelta(days=backfill_days))
     return [first + timedelta(days=i) for i in range((yesterday - first).days + 1)]
 
 

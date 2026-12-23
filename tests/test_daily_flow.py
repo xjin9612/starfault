@@ -501,6 +501,21 @@ def test_backfill_never_moves_since_later(run: Run, fake: FakeSources, workdir: 
     assert state.load_cvelist() == (date(2026, 11, 24), date(2026, 11, 19))
 
 
+def test_backfill_also_reads_days_not_yet_processed(
+    run: Run, fake: FakeSources, workdir: Path
+) -> None:
+    for d in range(21, 25):
+        fake.eod[date(2026, 11, d)] = []
+    missed = cve("CVE-2026-91100", published="2026-11-23T02:00:00Z", score=9.8)
+    fake.eod[date(2026, 11, 23)] = [missed]
+    state = State(workdir / "state")
+    assert run("cve", now=datetime(2026, 11, 22, 22, 30, tzinfo=UTC)) == 0
+    assert state.load_cvelist() == (date(2026, 11, 21), date(2026, 11, 22))
+    assert run("cve", "--backfill-days", "1", now=NOW) == 0
+    assert state.load_cvelist() == (date(2026, 11, 24), date(2026, 11, 22))
+    assert "CVE-2026-91100" in state.load_watch()
+
+
 def test_backfill_without_the_first_day_keeps_since(
     run: Run, fake: FakeSources, workdir: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
