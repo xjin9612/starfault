@@ -218,13 +218,17 @@ def cmd_cve(args: argparse.Namespace, cfg: Config, env: _Env) -> int:
             error = e
     kev_ids = _kev_ids(state)
     through, since = state.load_cvelist()
-    # 從 UTC 日 D 的 0 時起連續讀取時，任何時區的 D+1 日都完整。第一次執行時 days[0] 這次
-    # 沒讀到也會由 eod_through 在下次補讀；backfill 只在讀到 days[0] 時把 since 往前移。
+    # 從 UTC 日 D 的 0 時起連續讀取時，任何時區的 D+1 日都完整，所以既有紀錄從 since 的
+    # 前一個 UTC 日開始。第一次執行時從昨天開始，沒讀到也會由 eod_through 在下次補讀。
     if since is None:
-        since = (days[0] if days else utc_now.date()) + timedelta(days=1)
-    elif args.backfill_days:
+        since = utc_now.date()
+    if args.backfill_days:
         if processed is None:
             log.warning("CVE：backfill 沒有讀到 %s 的 end_of_day，since 不變", days[0])
+        elif processed + timedelta(days=2) < since:
+            log.warning(
+                "CVE：backfill 只連續讀到 %s 的 end_of_day，沒有銜接既有紀錄，since 不變", processed
+            )
         else:
             since = min(since, days[0] + timedelta(days=1))
     result = track.apply_records(state, batch.records.values(), cfg, today, kev_ids, since)

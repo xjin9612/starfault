@@ -196,9 +196,9 @@ flowchart TD
 
 - 檔案格式固定：鍵依字母排序；前兩層每個項目一行，更深的層級寫成一行。內容不變時檔案不變。
 - `daily/` 的 `cross` 是各校準門檻（見「門檻校準」）首次達到的 EPSS 日期，例如 `{"0.1": "2026-11-25"}`；都沒達到時為 `null`。日期是空字串表示第一次比對時已經達到，不知道何時跨過。
-- 開始讀 delta 之前發布的 CVE 不寫進 `daily/`：那些日子只讀得到後來有更新的 CVE，數字不完整。`since` 記錄第一個完整的日子。從 UTC 日 D 的 0 時起連續讀取時，任何時區的 D+1 日都完整，所以 `since` 是第一個讀取的 UTC 日加一天。
+- 開始讀 delta 之前發布的 CVE 不寫進 `daily/`：那些日子只讀得到後來有更新的 CVE，數字不完整。`since` 記錄第一個完整的日子。從 UTC 日 D 的 0 時起連續讀取時，任何時區的 D+1 日都完整，所以 `since` 是第一個讀取的 UTC 日加一天。第一次執行時是執行當天的 UTC 日。
 - `--backfill-days` 的範圍不含 `eod_through` 之後還沒補讀的日子時，從還沒補讀的第一天讀起，同樣最多 7 天。
-- `--backfill-days` 讀到第一天的 end_of_day 時，`since` 往前移到那天加一天，不會往後移；讀不到時 `since` 不變並記警告。
+- `--backfill-days` 從第一天連續讀到 `since` 的前兩天時，已銜接既有紀錄，`since` 往前移到第一天加一天，不會往後移。中途讀不到 end_of_day 而沒有銜接時，`since` 不變並記警告，缺少的日子要重新執行 `--backfill-days` 補讀。第一次執行適用同一條規則。
 - end_of_day 一次最多補讀 7 天。停跑超過 7 天時，中間的日子不完整，要用 `--backfill-days` 補讀。
 - `rescored`：前一次執行記下的未評分 CVE，之後的紀錄有了 CVSS，就寫進 `dateUpdated` 那天的 `rescored`。同一個 CVE 只記一次。
 - `cvss_cross`：`new` 裡的列原本未評分或低於 `thresholds.cvss`，之後的紀錄達到門檻時，記錄 `dateUpdated` 那天。只在還沒符合 Critical 時記錄，同一個 CVE 只記第一次。`new` 沒有的 CVE（保留期間外或 `since` 之前發布）看不出之前的分數，不記錄。

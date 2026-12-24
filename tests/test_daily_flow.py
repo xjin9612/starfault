@@ -528,6 +528,68 @@ def test_backfill_without_the_first_day_keeps_since(
     assert "backfill 沒有讀到 2026-11-22 的 end_of_day" in caplog.text
 
 
+@pytest.mark.parametrize(("status", "code"), [(404, 0), (403, 1)])
+def test_interrupted_backfill_keeps_since_until_it_is_contiguous(
+    run: Run,
+    fake: FakeSources,
+    workdir: Path,
+    caplog: pytest.LogCaptureFixture,
+    status: int,
+    code: int,
+) -> None:
+    from starfault import cvelist
+
+    for d in range(20, 25):
+        fake.eod[date(2026, 11, d)] = []
+    fake.eod[date(2026, 11, 23)] = [
+        cve("CVE-2026-91100", published="2026-11-23T02:00:00Z", score=9.8)
+    ]
+    state = State(workdir / "state")
+    assert run("cve", now=NOW) == 0
+    blocked = cvelist.eod_url(date(2026, 11, 22))
+    fake.status[blocked] = status
+    assert run("cve", "--backfill-days", "5", now=NOW) == code
+    assert state.load_cvelist() == (date(2026, 11, 24), date(2026, 11, 25))
+    assert "backfill 只連續讀到 2026-11-21 的 end_of_day" in caplog.text
+    del fake.status[blocked]
+    assert run("cve", "--backfill-days", "5", now=NOW) == 0
+    assert state.load_cvelist() == (date(2026, 11, 24), date(2026, 11, 21))
+    assert "CVE-2026-91100" in state.load_watch()
+
+
+def test_backfill_up_to_the_first_recorded_day_moves_since(
+    run: Run, fake: FakeSources, workdir: Path
+) -> None:
+    from starfault import cvelist
+
+    for d in range(20, 25):
+        fake.eod[date(2026, 11, d)] = []
+    state = State(workdir / "state")
+    assert run("cve", now=NOW) == 0
+    # 既有紀錄從 11-24 開始，讀到 11-23 就已銜接。
+    fake.status[cvelist.eod_url(date(2026, 11, 24))] = 404
+    assert run("cve", "--backfill-days", "5", now=NOW) == 0
+    assert state.load_cvelist() == (date(2026, 11, 24), date(2026, 11, 21))
+
+
+def test_interrupted_backfill_on_the_first_run_does_not_claim_the_gap(
+    run: Run, fake: FakeSources, workdir: Path
+) -> None:
+    from starfault import cvelist
+
+    for d in range(5, 25):
+        fake.eod[date(2026, 11, d)] = []
+    blocked = cvelist.eod_url(date(2026, 11, 8))
+    fake.status[blocked] = 404
+    state = State(workdir / "state")
+    assert run("cve", "--backfill-days", "20", now=NOW) == 0
+    assert state.load_cvelist() == (date(2026, 11, 7), date(2026, 11, 25))
+    del fake.status[blocked]
+    # 照常執行最多往回讀 7 天，11-08 到 11-17 沒有讀到。
+    assert run("cve", now=NOW) == 0
+    assert state.load_cvelist() == (date(2026, 11, 24), date(2026, 11, 25))
+
+
 def test_unpublished_end_of_day_is_read_next_time(
     run: Run, fake: FakeSources, workdir: Path
 ) -> None:
