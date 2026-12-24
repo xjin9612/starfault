@@ -1118,7 +1118,7 @@
     ["CVE-2026-157894",9.1,"critical",null],
     ["CVE-2026-157895",6.9,"medium",null],
     ["CVE-2026-157896",5.1,"medium",null],
-    ["CVE-2026-157897",7.2,"high",null],
+    ["CVE-2026-157897",9.4,"critical",null],
     ["CVE-2026-157898",6.9,"medium",null],
     ["CVE-2026-157899",5.1,"medium",null],
     ["CVE-2026-157900",5.1,"medium",null],
