@@ -514,7 +514,7 @@
     ["CVE-2026-153056",9.9,"critical",null],
     ["CVE-2026-153057",7.7,"high",null],
     ["CVE-2026-153640",9.8,"critical",null],
-    ["CVE-2026-153641",null,"none",null],
+    ["CVE-2026-153641",7.5,"high",null],
     ["CVE-2026-153824",9.1,"critical",null],
     ["CVE-2026-153831",8.3,"high",null],
     ["CVE-2026-154209",7.6,"high",null],
