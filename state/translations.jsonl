@@ -1773,6 +1773,7 @@
 {"key": "422660295745d6d8", "lang": "zh-TW", "text": "SolarWinds Web Help Desk 被發現易受未經身份驗證的 AjaxProxy 反序列化遠端程式碼執行漏洞影響，若遭到利用，將允許攻擊者在主機上執行指令。此漏洞是 CVE-2024-28988 的修補繞過，而該漏洞本身又是 CVE-2024-28986 的修補繞過。"}
 {"key": "422de7fd1afa7983", "lang": "zh-TW", "text": "CodeIgniter4 4.7.5 之前的版本存在上傳驗證繞過漏洞：is_image 與 mime_in 規則會接受結尾帶有點號並隱藏 PHP 副檔名的檔名，且這些規則以及 ext_in 會接受在最終圖片副檔名之前的 PHP 副檔名。當應用程式將客戶端提供的檔名保留在會執行 PHP 的網頁目錄中時，攻擊者可以上傳此類檔案以達成遠端程式碼執行。"}
 {"key": "423a2151eff9a4c9", "lang": "zh-TW", "text": "cPanel 與 WHM 11.40 之後的版本在登入流程中包含一個身分驗證繞過漏洞，允許未經驗證的遠端攻擊者取得對控制台的未授權存取權限。"}
+{"key": "423d42ad262aa922", "lang": "zh-TW", "text": "Vestel Smart Life API：透過使用者可寫入的 Cognito 屬性（custom:record_id）進行授權繞過"}
 {"key": "423f5db9a7415056", "lang": "zh-TW", "text": "BQE BillQuick Web Suite 2018 至 2021 版本 22.0.9.1 之前允許未經身份驗證的遠端程式碼執行之 SQL 隱碼攻擊，這在 2021 年 10 月已被駭客在野外利用來安裝勒索軟體。例如，SQL 隱碼攻擊可以使用 txtID（即 username）參數。成功利用漏洞可以透過 xp_cmdshell 以 MSSQLSERVER$ 身份執行任意程式碼。"}
 {"key": "424205b8a9a9a004", "lang": "zh-TW", "text": "Cisco IOS Software 與 Cisco IOS XE Software 的 Cisco Group Encrypted Transport VPN (GET VPN) 功能存在漏洞，可能允許具備群組成員或金鑰伺服器管理控制權的遠端已驗證攻擊者在受影響的裝置上執行任意程式碼或導致裝置當機。此漏洞是由於 GET VPN 功能的 Group Domain of Interpretation (GDOI) 與 G-IKEv2 通訊協定中的屬性驗證不足所致。攻擊者可透過compromise已安裝的金鑰伺服器，或修改群組成員的設定以指向由攻擊者控制的金鑰伺服器來利用此漏洞。成功利用此漏洞可允許攻擊者執行任意程式碼並取得受影響系統的完整控制權，或導致受影響系統重新載入，進而造成阻斷服務 (DoS) 狀態。如需詳細資訊，請參閱本公告的 Details [\"#details\"]章節。"}
 {"key": "424e44d0dd035d0d", "lang": "zh-TW", "text": "原廠重設的替代登入方式在重設時間範圍外接受固定的回應。未經身份驗證的攻擊者若能連線至管理連接埠，將可刪除所有管理帳戶，隨後會套用一個在每個裝置上都完全相同的預設 SUPER_ADMIN 帳戶。"}
@@ -2885,6 +2886,7 @@
 {"key": "69c66c5b78a995c3", "lang": "zh-TW", "text": "Coupon API < 6.2.18 - 未驗證 SQL 注入與 API 金鑰洩漏"}
 {"key": "69c7e1b37ced60bc", "lang": "zh-TW", "text": "Trendnet TEW-635BRM 1.00.1C 中存在一個漏洞。此漏洞會影響 setup.cgi 檔案的 Edit 函式。對 pcdb_list/next_file 參數進行操控可能會導致作業系統指令注入。此攻擊可遠端發起。廠商表示：「由於該產品自 2012 年起已終止支援 (EOL)，我們無法檢查此類漏洞是否存在，也無法修補該潛在漏洞。」此漏洞僅影響維護者不再支援的產品。"}
 {"key": "69cf2a1663acc35b", "lang": "zh-TW", "text": "Fortinet FortiWeb 8.0.0 至 8.0.1、FortiWeb 7.6.0 至 7.6.4、FortiWeb 7.4.0 至 7.4.9、FortiWeb 7.2.0 至 7.2.11、FortiWeb 7.0.0 至 7.0.11 中存在相對路徑參照漏洞，可能允許攻擊者透過精心打造的 HTTP 或 HTTPS 要求在系統上執行管理員指令。"}
+{"key": "69d2cd71e9edbe3b", "lang": "zh-TW", "text": "Dokploy 0.28.0 到 0.31.0 以前版本透過 Patch filePath 存在作業系統指令注入漏洞"}
 {"key": "69d9ef55d4bfeb5a", "lang": "zh-TW", "text": "SolarWinds Web Help Desk (WHD) 軟體存在寫死憑證漏洞，允許遠端未經身份驗證的使用者存取內部功能並修改資料。"}
 {"key": "69dccfebcb65d3bc", "lang": "zh-TW", "text": "Linksys Velop LN1100 1.0.9.216616 中發現了一個弱點。此弱點影響 JNAP Diagnostics 元件的 ExecSysCommand 函式。對引數 cmd/param 的操作會導致作業系統指令注入。此攻擊有可能遠端發起。該漏洞利用程式碼已被公開，可能被用於攻擊。廠商早期已被聯繫揭露此漏洞，但未做任何回應。"}
 {"key": "69df549970bb1e0d", "lang": "zh-TW", "text": "針對 Perl 的 Template::Provider 3.107 之前的版本，會透過範本名稱中的父目錄元素，將編譯好的範本寫入並載入 COMPILE_DIR 以外的位置。Template::Provider 會載入並編譯範本。編譯後的檔名是附加在 COMPILE_DIR 後面的範本路徑。在啟用 ABSOLUTE 或 RELATIVE 的情況下，範本名稱中的 \"..\" 元素會被保留，因此編譯後的 Perl 程式碼會被寫入至 COMPILE_DIR 外部的路徑，並隨後從該處載入。在 Windows 上，RELATIVE 檢查與重新導向篩選器的父目錄檢查僅會尋找 \"/\"，因此使用 \"..\\\" 或磁碟相對路徑 \"C:x\" 的名稱不會遭到拒絕。控制範本名稱的攻擊者可使應用程式將編譯好的 Perl 寫入 COMPILE_DIR 外部，並載入與執行在結果路徑中找到的任何編譯範本檔案。"}
@@ -3028,6 +3030,7 @@
 {"key": "6ecf65c3d5674f22", "lang": "zh-TW", "text": "在 Eclipse Grizzly 5.0.4 之前的版本中，其 HTTP/2 實作在以串流錯誤（stream error）拒絕某個欄位後（例如包含橫向定位字元的標頭值，這是 RFC 9113 所允許的），不會解碼其餘的請求標頭區塊；對於某些未處理的標頭區塊（例如未知串流的區塊、在 GOAWAY 之後被忽略的串流區塊，以及超過最大標頭清單大小的區塊）亦同。當連線保持開啟時，HPACK 動態表格會與對端（peer's）的編碼器不同步。當 Grizzly 運行在將來自多個客戶端的請求多工化（multiplexes）至單一上游 HTTP/2 連線的反向代理伺服器後方時，後續的請求可能會被屬於其他客戶端請求的標頭欄位所解碼。攻擊者可利用此漏洞，使他們的請求以其他客戶端的標頭（例如授權標頭或 Cookies）進行處理，進而繞過身分驗證。"}
 {"key": "6ee18f700973a5ae", "lang": "zh-TW", "text": "Nokia Policy Controller 存在伺服器端請求偽造 (SSRF) 漏洞"}
 {"key": "6ee1d570ceb7c32d", "lang": "zh-TW", "text": "WhatsApp 跨站腳本漏洞"}
+{"key": "6ee5476f1cabce6d", "lang": "zh-TW", "text": "NEC Platforms,Ltd UNIVERGE SV9100 UC Suite V7.7.3 與其先前版本中的驗證缺少關鍵步驟，允許未經身份驗證的第三方未授權存取伺服器上的資訊並執行任意程式。"}
 {"key": "6f0ef2868ff457a1", "lang": "zh-TW", "text": "CODESYS Control 中的超出邊界寫入"}
 {"key": "6f1febee1dd026ee", "lang": "zh-TW", "text": "MCPJungle 0.1.11 至 0.4.7 版本透過 POST /init 端點缺少身份驗證"}
 {"key": "6f22939111a036b1", "lang": "zh-TW", "text": "Google Chrome 159.0.8154.107 之前的 Desktop 版本存在不正確的參照解析（Incorrect reference resolution）漏洞，這允許已入侵轉譯器行程（renderer process）的遠端攻擊者透過精心製作的網路流量，在沙箱之外執行任意程式碼。（Chromium 安全性嚴重性：低）"}
@@ -3673,6 +3676,7 @@
 {"key": "85db76e24de004ff", "lang": "zh-TW", "text": "透過改善輸入驗證機制解決了整數溢位問題。此問題已在 tvOS 15.2、macOS Monterey 12.1、Safari 15.2、iOS 15.2 與 iPadOS 15.2、watchOS 8.3 中修正。處理惡意製作的網頁內容可能會導致任意程式碼執行。"}
 {"key": "85e970baa1baa50e", "lang": "zh-TW", "text": "Armatiek XSLWeb 4.2.0 (含) 以前版本中的 unzip XPath 擴充函式包含路徑穿越漏洞，允許攻擊者透過精心製作的壓縮檔項目，將檔案寫入解壓縮目錄之外。攻擊者可提供包含 ../ 字串或絕對路徑且由 ZipUtils.unzipStream() 處理的壓縮檔，藉此覆寫 webapp 目錄中的 XSLT 樣式表，進而導致遠端程式碼執行。"}
 {"key": "85eb8591616add63", "lang": "zh-TW", "text": "Red Hat OpenShift Logging Operator (Cluster Logging Operator) 中發現了一個權限提升漏洞。當在租戶命名空間（namespace）中建立僅宣告接收器類型輸入的 ClusterLogForwarder 自訂資源時，該 operator 會使用其自身的叢集層級權限進行協調，而不會驗證建立者是否獲得授權：它將叢集層級的 metadata-reader ClusterRole（對整個叢集中的所有 Pod、命名空間和節點進行 get、list 和 watch）繫結至自訂資源中指定的 ServiceAccount，授予該 ServiceAccount 使用 logging-scc 安全內容限制（Security Context Constraints，包含 hostPath 磁碟區、任意 UID），並在每個節點上部署收集器 DaemonSet。在啟用 OLMv0 角色聚合的叢集中，具備命名空間範圍 edit 或 admin 權限的使用者可以建立此類資源，而無需任何明確的授權。這可能導致全叢集的資訊洩漏，包含含有內嵌環境變數值的 Pod 規格，以及節點層級的程式碼執行，甚至可能達到叢集管理員（cluster-administrator）的存取權限。"}
+{"key": "86037a7a5e732163", "lang": "zh-TW", "text": "0.31.0 之前的 Dokploy 0.28.0 在 generateApplyParserCommand() 中包含作業系統指令注入與路徑巡覽漏洞，允許經過驗證的使用者透過未經過濾的 patch filePath 注入 shell 指令。具備服務建立權限的攻擊者可以透過 patch.create 或 patch.saveFileAsPatch 儲存包含指令代換或 ../ 字串的修補檔，以便在部署期間執行指令或修改程式碼目錄以外的檔案。"}
 {"key": "861a99657de4cb70", "lang": "zh-TW", "text": "libEtPan 2.0.1 以前版本在 GnuTLS 後端中存在憑證驗證不當漏洞"}
 {"key": "8621197ab343396f", "lang": "zh-TW", "text": "Google Chrome 159.0.8154.58 之前的版本中 FileSystem 存在使用後釋放 (Use after free) 弱點，允許遠端攻擊者利用社交工程透過精心製作的 HTML 網頁，在沙箱外潛在地執行任意程式碼。(Chromium 安全性嚴重程度：中)"}
 {"key": "862b3d13478e3b3f", "lang": "zh-TW", "text": "XWiki Pro Macros 是 XWiki 的一組巨集。Pro Macros 預設未與 XWiki Standard 綑綁在一起，必須手動安裝；僅有安裝了該元件的執行個體會受到影響。任何使用者（包含訪客）皆可透過未進行跳脫處理的 Button 巨集之 color 參數，在伺服器上執行任意程式碼。具備標準帳號的使用者亦可利用此漏洞進行 JavaScript 注入，使任何檢視該頁面的使用者的瀏覽器中執行該指令碼。此漏洞已在 XWiki Pro Macros 1.31.3 中修復。"}
@@ -4370,6 +4374,7 @@
 {"key": "9f46e5ca43fc1d7f", "lang": "zh-TW", "text": "HPE Networking Central On-Premises (COP) 的 API 端點存在不安全反序列化漏洞，允許未通過身分驗證的攻擊者規避現有的身分驗證控制措施。成功利用這些漏洞可能會讓攻擊者在受影響的系統及鄰近主機上未經授權存取機密資訊與資源。"}
 {"key": "9f58cfede2cd6f1f", "lang": "zh-TW", "text": "Samsung MagicINFO 9 Server 路徑穿越漏洞"}
 {"key": "9f6e25162e553a58", "lang": "zh-TW", "text": "WatchGuard System Manager (WSM) Management Server 與其他 WSM 伺服器中存在不當身份驗證漏洞，允許具備該伺服器網路存取權限的遠端未驗證攻擊者透過傳送經過特殊手動建構的請求，來修改日誌與服務設定、讀取儲存的 Log Server 加密金鑰，並取得包含其私密金鑰且由 CA 簽署的憑證。"}
+{"key": "9f6e92289da5f74a", "lang": "zh-TW", "text": "NEC Platforms, Ltd UNIVERGE SV9100 UC Suite V7.7.3 與更早版本中的「驗證過程缺少關鍵步驟」漏洞，允許未授權的..."}
 {"key": "9f7248de23ebb32c", "lang": "zh-TW", "text": "Linux Kernel 中 SNDRV_CTL_IOCTL_ELEM 的釋放後使用 (Use After Free)"}
 {"key": "9f787f6a62df0a6c", "lang": "zh-TW", "text": "Zoho ManageEngine ADSelfService Plus 6122 建置版本之前的版本，允許遠端通過驗證的管理員透過策略自訂腳本功能，以 SYSTEM 權限執行任意作業系統指令。由於使用了預設的管理員密碼，攻擊者可能只需花費極少的心力即可濫用此功能。此外，由於密碼欄位未進行清理（unsanitized），遠端且部分通過驗證的攻擊者可能得以將任意指令注入自訂腳本中。"}
 {"key": "9f7a7a25799e70e0", "lang": "zh-TW", "text": "FileMaker Server Web Publishing Engine 存在一個授權繞過漏洞，允許包含擴充權限標頭的請求繞過已停用的「自訂網頁發布與 XML」設定，並存取 XML 網頁發布介面。此漏洞已在 FileMaker Server 26.0.3 版本中修復。"}
@@ -5900,6 +5905,7 @@
 {"key": "d7b02accd3cc0332", "lang": "zh-TW", "text": "BaaRai ARTEX 0.4.0 至 0.5.0 之前的版本存在身分驗證繞過漏洞，允許未經身分驗證的遠端攻擊者在沒有設定 token 的情況下，透過呼叫首次執行的 /api/auth/init 端點來取得管理者帳戶。攻擊者可以在暴露於 port 8787 的未初始化執行個體上設定管理者密碼，進而控制任務、檢測結果、已上傳的檔案、儲存的 LLM API 金鑰以及任務憑證。"}
 {"key": "d7ca34aed952ffd7", "lang": "zh-TW", "text": "Cisco Small Business RV 系列路由器漏洞"}
 {"key": "d7d48650556d9e98", "lang": "zh-TW", "text": "XWiki Platform 是一個通用的 wiki 平台。Children macro 的 root 參數中存在一個漏洞，允許訪客使用者執行遠端程式碼執行。該漏洞影響 17.3.0 起以及 16.10 分支中 16.10.6 起的 XWiki 版本。該漏洞已在 XWiki 18.4.1、17.10.9 與 16.10.18 中修補。受影響的實例可以在不升級的情況下，透過將 commit bde0c96af4613b29d8607c7f4b14835c60605f1b (https://github.com/xwiki/xwiki-platform/commit/bde0c96af4613b29d8607c7f4b14835c60605f1b) 進行的變更套用到 XWiki.ChildrenMacro 頁面來進行修補。"}
+{"key": "d7dc7d026bb52aac", "lang": "zh-TW", "text": "Vestel Smart Life API（屬於供應商代管的 Vestel Smart Life 雲端後端的一部分）存在透過使用者控制金鑰的授權繞過漏洞，允許已通過驗證的攻擊者透過修改用戶端可寫入的 custom:record_id AWS Cognito 屬性來控制其他客戶的住家。成功攻擊可讓攻擊者檢視受害者的房間、住家成員與裝置、控制這些裝置、建立住家邀請，並取得第三方整合的授權碼。此問題影響 2024-04-15 之前建立的土耳其 Vestel Smart Life 帳戶。"}
 {"key": "d7e0aefc733bff6d", "lang": "zh-TW", "text": "Microsoft Hyper-V RemoteFX vGPU 遠端程式碼執行漏洞"}
 {"key": "d7e2a9ac3f3c4e8a", "lang": "zh-TW", "text": "SAP NetWeaver (Visual Composer development server) 缺少授權檢查"}
 {"key": "d7e6242651fca1f4", "lang": "zh-TW", "text": "Assinador Serpro 4.6.0 之前的版本存在不當的 TLS 憑證驗證，可啟用中間人攻擊 (MITM)"}
