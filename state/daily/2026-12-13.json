@@ -10,7 +10,7 @@
     ["CVE-2026-123146",9.9,"critical",null],
     ["CVE-2026-124957",9.9,"critical",null],
     ["CVE-2026-128884",9.9,"critical",null],
-    ["CVE-2026-130877",9.9,"critical",null],
+    ["CVE-2026-130877",9.9,"critical",{"0.01":"2026-12-24"}],
     ["CVE-2026-132151",9.9,"critical",null],
     ["CVE-2026-134902",6.3,"medium",null],
     ["CVE-2026-134923",7.1,"high",null],
