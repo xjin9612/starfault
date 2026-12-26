@@ -144,12 +144,15 @@ jobs:
         uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         if: ${{ !cancelled() && steps.build_site.outcome == 'success' }}
         with:
+          # 重跑失敗的 job 時會再上傳一次。同一次執行有兩個同名的檔案時 deploy-pages 會失敗，
+          # 所以名稱加上第幾次執行。
+          name: github-pages-${{ github.run_attempt }}
           path: _site
 
       - name: 記錄網站已上傳
         id: site
         if: ${{ !cancelled() && steps.upload_site.outcome == 'success' }}
-        run: echo "uploaded=true" >> "$GITHUB_OUTPUT"
+        run: echo "uploaded=github-pages-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
 
       - name: 各步驟結果
         if: >-
@@ -224,16 +227,17 @@ jobs:
 
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
+          name: github-pages-${{ github.run_attempt }}
           path: _site
 
       - name: 記錄網站已上傳
         id: site
-        run: echo "uploaded=true" >> "$GITHUB_OUTPUT"
+        run: echo "uploaded=github-pages-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
 
   deploy:
     # daily 因資料來源失敗而標為失敗時，網站仍照常部署，停更提醒會顯示在網站上。
     needs: [daily, site]
-    if: ${{ !cancelled() && (needs.daily.outputs.site == 'true' || needs.site.outputs.site == 'true') }}
+    if: ${{ !cancelled() && (needs.daily.outputs.site != '' || needs.site.outputs.site != '') }}
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
@@ -245,6 +249,8 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        with:
+          artifact_name: ${{ needs.daily.outputs.site || needs.site.outputs.site }}
 
       - name: 失敗通知
         if: failure()

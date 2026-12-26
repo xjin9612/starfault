@@ -471,6 +471,7 @@ log 會出現在公開 repo 的 Actions 頁面：不印技術棧名稱、命中�
 
 - 只在 `main` 執行；從其他分支手動執行時整個 job 略過。
 - checkout 取分支最新的 commit，重跑或排隊的執行也看得到先前已 push 的狀態。
+- 上傳的網站檔案名稱帶有第幾次執行，例如 `github-pages-2`，`deploy` 依名稱取用。同一次執行裡有兩個同名的檔案時，[deploy-pages 會失敗](https://github.com/actions/deploy-pages/blob/368f82528645a54fb793d4d04e342629a3f51346/src/internal/api-client.js)；「Re-run failed jobs」重跑上傳的 job 時就會多一個。
 - 相依套件用 `uv sync --locked --no-dev --no-install-project` 安裝，不建置 starfault 本身；以 `PYTHONPATH=src` 執行 `uv run --no-sync python -m starfault`。
 - uv 版本固定在三個 workflow 的 `version`（共五處），`tests/test_workflows.py` 檢查各處相同。setup-uv 用自己內建的 checksum 驗證下載的 uv，並設 `require-checksums: true`：版本不在固定 SHA 的 setup-uv 內建清單時，步驟直接失敗。Dependabot 只更新 `uses:`，不會更新 `version`，升級 uv 時手動修改。
 - hourly 與 daily 關閉 setup-uv 的快取：快取的 key 與 CI 相同，但不含 `dev` 群組。

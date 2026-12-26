@@ -32,10 +32,33 @@ def test_site_is_marked_uploaded_only_after_the_upload_succeeds(workflow: str) -
     text = (WORKFLOWS / workflow).read_text(encoding="utf-8")
     steps = text.split("\n      - ")
     uploads = [s for s in steps if "actions/upload-pages-artifact@" in s and "\n        if:" in s]
-    marks = [s for s in steps if "uploaded=true" in s and "\n        if:" in s]
+    marks = [s for s in steps if "uploaded=" in s and "\n        if:" in s]
     assert len(uploads) == len(marks) == 1
     assert uploads[0].startswith("id: upload_site\n")
     assert "steps.upload_site.outcome == 'success'" in marks[0]
+
+
+@pytest.mark.parametrize(
+    ("workflow", "source"),
+    [
+        ("daily.yml", "needs.daily.outputs.site || needs.site.outputs.site"),
+        ("hourly.yml", "needs.hourly.outputs.site"),
+    ],
+)
+def test_each_attempt_deploys_the_site_it_uploaded(workflow: str, source: str) -> None:
+    """重跑失敗的 job 時會再上傳一次：同一次執行裡兩個檔案同名時，deploy-pages 會失敗。"""
+    text = (WORKFLOWS / workflow).read_text(encoding="utf-8")
+    uploads = re.findall(
+        r"actions/upload-pages-artifact@.*\n(?:        if: .*\n)?((?: {8,}.*\n)+)", text
+    )
+    assert uploads
+    assert all("          name: github-pages-${{ github.run_attempt }}\n" in u for u in uploads)
+    names = re.findall(r'echo "uploaded=(.*?)"', text)
+    assert names == ["github-pages-$GITHUB_RUN_ATTEMPT"] * len(uploads)
+    [deployed] = re.findall(
+        r"actions/deploy-pages@.*\n        with:\n +artifact_name: (.*)\n", text
+    )
+    assert deployed == f"${{{{ {source} }}}}"
 
 
 def test_hourly_commits_what_the_next_run_cannot_read_again() -> None:
