@@ -43,3 +43,16 @@ def test_hourly_commits_what_the_next_run_cannot_read_again() -> None:
         "state/confirmed.json",
         "state/watch",
     ]
+
+
+def test_every_workflow_pins_the_same_uv_version() -> None:
+    """Dependabot 不會更新 setup-uv 的 version，升級時要每一處手動改。"""
+    pins = [
+        line.split(":", 1)[1].strip()
+        for path in sorted(WORKFLOWS.glob("*.yml"))
+        for line in path.read_text(encoding="utf-8").splitlines()
+        if line.strip().startswith('version: "')
+    ]
+    assert len(pins) == 5 and len(set(pins)) == 1
+    docs = (WORKFLOWS.parents[1] / "docs" / "DEVELOPMENT.md").read_text(encoding="utf-8")
+    assert "`version`（共五處）" in docs

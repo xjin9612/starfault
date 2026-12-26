@@ -432,7 +432,7 @@ log 會出現在公開 repo 的 Actions 頁面：不印技術棧名稱、命中�
 - 只在 `main` 執行；從其他分支手動執行時整個 job 略過。
 - checkout 取分支最新的 commit，重跑或排隊的執行也看得到先前已 push 的狀態。
 - 相依套件用 `uv sync --locked --no-dev --no-install-project` 安裝，不建置 starfault 本身；以 `PYTHONPATH=src` 執行 `uv run --no-sync python -m starfault`。
-- uv 版本固定在 workflow 的 `version`（四處）。setup-uv 用自己內建的 checksum 驗證下載的 uv，並設 `require-checksums: true`：版本不在固定 SHA 的 setup-uv 內建清單時，步驟直接失敗。Dependabot 只更新 `uses:`，不會更新 `version`，升級 uv 時手動修改。
+- uv 版本固定在三個 workflow 的 `version`（共五處），`tests/test_workflows.py` 檢查各處相同。setup-uv 用自己內建的 checksum 驗證下載的 uv，並設 `require-checksums: true`：版本不在固定 SHA 的 setup-uv 內建清單時，步驟直接失敗。Dependabot 只更新 `uses:`，不會更新 `version`，升級 uv 時手動修改。
 - hourly 與 daily 關閉 setup-uv 的快取：快取的 key 與 CI 相同，但不含 `dev` 群組。
 - hourly 與 daily 共用 concurrency group `state`，同時只有一個執行在改狀態檔。設 `queue: max`：預設只保留一個排隊中的執行，更晚的會取代它（[官方文件](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency)）。
 - 各步驟的逾時加總不超過 job 的逾時：hourly 30 分對 40 分，daily 70 分對 80 分。翻譯每則間隔 `request_interval_seconds`（4 秒），200 則約需 15～20 分，所以翻譯步驟的逾時是 25 分。
@@ -446,7 +446,7 @@ log 會出現在公開 repo 的 Actions 頁面：不印技術棧名稱、命中�
 
 ## 測試規則
 
-- 測試不連網路。HTTP 一律用 `httpx.MockTransport` 模擬；`tests/builders.py` 的 `FakeSources` 模擬三個資料來源與 Telegram。
+- 測試不連網路。HTTP 一律用 `httpx.MockTransport` 模擬；`tests/fakes.py` 的 `FakeSources` 模擬三個資料來源與 Telegram。
 - 解析測試用 `tests/fixtures/` 的真實資料節錄：KEV 6 筆、EPSS 17 筆、cvelistV5 紀錄 13 筆（v4.0 與 v3.1 並存、只有 CISA ADP 分數、v3.0、沒有分數、REJECTED、git 版本、CPE 2.2 與 2.3）。
 - 技術棧測試只用虛構的清單與產品（`tests/fixtures/watchlist.toml`），涵蓋四個產品的命中、同名排除、多種寫法與完整詞比對。
 - 每個門檻判斷都要有邊界值測試。
