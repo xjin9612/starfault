@@ -155,7 +155,7 @@ flowchart TD
 - CWE 取 CNA 的 `problemTypes`；沒有時用 CISA ADP 的。
 - 受影響產品：`vendor` 與 `product`，沒有 `product` 時用 `packageName`。版本摘要依 `versions[]` 組成：`lessThan` 寫成 `< X` 或 `V – < X`，`lessThanOrEqual` 寫成 `≤ X` 或 `V – X`，上界是 `*` 時寫成 `≥ V`，其他寫版本本身。版本 `0` 表示從最早的版本起，不列出。`lessThan` 的值，以及 `unaffected` 的單一版本或 `V` 起不受影響（`lessThan: *`）的 `V`，列為修補版本；`changes[]` 不讀。`versionType` 為 `git` 的項目、超過 40 字元的版本字串都不列。最多列 4 個，其餘以 `…` 表示。
 - `cpes` 支援 CPE 2.3（`cpe:2.3:a:vendor:product:…`）與 2.2（`cpe:/a:vendor:product:…`），只用在技術棧比對。
-- REJECTED 的紀錄從每日紀錄與關注清單移除（KEV 項目保留）；格式錯誤的紀錄略過並計數，計數寫進 log。
+- REJECTED 的紀錄從每日紀錄與關注清單移除。KEV 項目在關注清單只留下撤回的紀錄：網站與推播只用 KEV 的欄位，之後讀到撤回前的版本也不會加回來；離開 KEV 後刪除。格式錯誤的紀錄略過並計數，計數寫進 log。
 - `cveId` 與時間的格式依 [CVE JSON 5 schema](https://github.com/CVEProject/cve-schema/blob/main/schema/CVE_Record_Format.json)：編號是 `CVE-`、4 位數年份與 4 到 19 位數，不符的紀錄算格式錯誤；年份不在 1900 到 2999 的時間當成沒有這一欄。
 - 文字裡不成對的 surrogate 換成 `?`：它寫不成 UTF-8。
 
@@ -184,7 +184,7 @@ flowchart TD
 
 | 檔案 | 內容 |
 |---|---|
-| `kev.json` | KEV 快照：`catalogVersion`、`dateReleased`、`count`、`items`（CVE → 精簡欄位），以及 `pending`（偵測到新增、還沒推播成功的 CVE → 偵測日期） |
+| `kev.json` | KEV 快照：`catalogVersion`、`dateReleased`、`count`、`items`（CVE → 精簡欄位），`pending`（偵測到新增、還沒推播成功的 CVE → 偵測日期），以及 `epss_due`（偵測到新增、還沒成功讀過 EPSS 的 CVE，沒有時省略） |
 | `notified.json` | `{ "CVE-…": { "kev": "…Z", "epss": "…Z", "critical": "…Z" } }`：同一個 CVE、同一個原因只推播一次。不記錄技術棧原因 |
 | `digest.json` | `{ "last_day": "2026-11-24" }`：每日摘要的技術棧段落處理到哪一天 |
 | `cvelist.json` | cvelistV5 的讀取進度。`eod_through`：讀過 end_of_day delta 的最後一個 UTC 日；`missing`：更早而還沒讀到 end_of_day 的 UTC 日，沒有時省略；`hours`：還沒讀到 end_of_day 的 UTC 日與今天 → 讀過的 hourly 涵蓋到當天幾時；`start`：開始連續讀取的 UTC 日，它到 `eod_through` 之間，`missing` 以外的日子都讀過 end_of_day；`since`：每日紀錄完整的第一天 |
@@ -195,7 +195,7 @@ flowchart TD
 | `unconfirmed.json` | 可能不是最新版本而還沒套用的紀錄：CVE → `record`（解析後的紀錄）、`day`（讀到它的 delta 所屬的 UTC 日）、`tried`（向 `main` 分支確認而沒有結果的次數）。沒有時刪除；讀不出紀錄的項目略過並記警告，`day` 缺少或不是日期的項目以紀錄版本的 UTC 日計算 |
 | `confirmed.json` | 向 `main` 分支確認到、比讀到的 delta 新的版本：CVE → 版本。delta 讀到同樣新的版本後刪除，超過 90 天的版本也刪除；沒有時刪除檔案 |
 | `epss.json` | 最新 EPSS 檔的 `date`、`model`、`score_date` |
-| `epss/<YYYY-MM-DD>.json` | 當天關注清單與 KEV 的 EPSS 分數 `{ "date": …, "scores": { CVE: [epss, percentile] } }`，詳細頁的走勢圖用。保留 30 天 |
+| `epss/<YYYY-MM-DD>.json` | 當天關注清單與 KEV 的 EPSS 分數 `{ "date": …, "scores": { CVE: [epss, percentile] } }`，詳細頁的走勢圖用。`epss.json` 的日期之後的檔案只有 `kev` 為新列入的 CVE 補上的分數。保留 30 天 |
 | `translations.jsonl` | 譯文，格式與 starstrata 相同：每行 `key`、`lang`、`text`；`key` 是原文正規化空白後 SHA-256 的前 16 個十六進位字元 |
 | `translation_failures.json` | 各 `key` 翻譯失敗的累計次數；沒有失敗紀錄時刪除 |
 
@@ -265,7 +265,7 @@ flowchart TD
 - 加入條件：列入 KEV、EPSS 首次跨過 `thresholds.epss`（發布 `epss_window_days` 天內）、符合 Critical 規則。
 - 保留到最後一個事件（發布、跨過門檻、符合 Critical）後 90 天；KEV 項目永遠保留。
 - 每次讀到 delta 時更新已在清單裡的紀錄。
-- KEV 項目沒有完整紀錄時，`kev` 每次最多請求 100 筆單筆紀錄，待推播的優先，再依列入日期由新到舊。cvelistV5 沒有或 REJECTED 的也計入 100 筆。連續 3 筆連線錯誤、5xx 或 429 時停止；403、格式錯誤或內容不是該 CVE 的紀錄只略過該筆。第一次執行約需 18 次 hourly 才能補齊。補齊前，詳細頁改用 KEV 目錄的描述、廠商、產品與 CWE。
+- KEV 項目沒有完整紀錄時，`kev` 每次最多請求 100 筆單筆紀錄，待推播的優先，再依列入日期由新到舊。cvelistV5 沒有或 REJECTED 的也計入 100 筆；REJECTED 的留下撤回的紀錄，之後不再請求。連續 3 筆連線錯誤、5xx 或 429 時停止；403、格式錯誤或內容不是該 CVE 的紀錄只略過該筆。第一次執行約需 18 次 hourly 才能補齊。補齊前，詳細頁改用 KEV 目錄的描述、廠商、產品與 CWE。
 - EPSS 跨過門檻、但 cvelistV5 取不到紀錄的 CVE 這次不加入，之後每次再試，分數跌回門檻以下也一樣；`epss_cross` 是首次跨過的日期。發布超過 `epss_window_days` 天後不再試。
 
 ## 規則
@@ -285,6 +285,7 @@ flowchart TD
 - Critical 規則在有 EPSS 分數後不再推播。例外：`cvss_cross` 比發布日晚 7 天以上的 CVE 不看 EPSS，已因 EPSS 推播過的除外。
 - `epss` 比對時還沒有分數的 Critical 記下 `no_epss`，到推播成功為止都算還沒有 EPSS：摘要晚發時，不因為這時有了分數而略過。daily 整天沒有執行的日子沒有比對，隔天已經有分數的 CVE 不推播。
 - KEV 第一次執行只建立快照，不推播。
+- 新列入 KEV 的 CVE 記進 `kev.json` 的 `epss_due`。`kev` 為其中還沒有保存分數的 CVE 讀取 EPSS 檔，記在那份檔案的日期：推播與網站顯示的是當時的分數。讀取成功才清掉 `epss_due`；失敗只記警告，下一次 `kev` 再讀。還在 `epss_due` 的 CVE 推播時不寫 EPSS，讀過而沒有分數的才寫「尚無 EPSS」。
 - 推播失敗或未設定 Telegram 時，KEV 新增留在 `pending`，下次重試；超過 7 天的不再推播，log 記下筆數。
 - 訂閱模式（`watchlist.subscribe` 且有清單）：
   - KEV 新增只發命中技術棧的；沒命中的照樣寫入 `notified.json`、移出 `pending`。
@@ -398,7 +399,7 @@ note = "前端代理"                  # 選填：顯示在推播
 
 | 指令 | 作用 |
 |---|---|
-| `starfault kev` | 讀取 KEV，更新快照與待推播清單，補抓 KEV 的 CVE 紀錄 |
+| `starfault kev` | 讀取 KEV，更新快照與待推播清單，補抓 KEV 的 CVE 紀錄與新列入項目的 EPSS 分數 |
 | `starfault push` | 推播 KEV 新增 |
 | `starfault cve [--backfill-days N]` | 讀取 cvelistV5 的 delta，更新每日新 CVE 與關注清單；`--backfill-days` 改為重新讀取今天以前 N 個 UTC 日，還沒補讀的日子一併讀取 |
 | `starfault epss` | 讀取 EPSS，記錄分數與首次跨過門檻的 CVE |

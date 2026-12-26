@@ -208,7 +208,11 @@ def apply_records(
         if r.rejected:
             result.rejected += 1
             dailies.remove(r.id)
-            if r.id in watch and r.id not in kev_ids:
+            if r.id in kev_ids:
+                # 只留撤回的紀錄：之後讀到的舊版本不會把撤回前的內容加回來。
+                watch[r.id] = Watch(r)
+                state.save_watch(watch[r.id])
+            elif r.id in watch:
                 del watch[r.id]
                 state.delete_watch(r.id)
             continue
@@ -342,13 +346,16 @@ def last_event(w: Watch, tz: ZoneInfo) -> date:
 
 
 def prune(state: State, cfg: Config, today: date, kev_ids: set[str]) -> int:
-    """刪除過期的每日紀錄，以及最後事件超過保留期間、不在 KEV 的關注清單。回傳刪除的 CVE 數。"""
+    """刪除過期的每日紀錄，以及不在 KEV 的關注清單裡已撤回或最後事件超過保留期間的。
+
+    回傳刪除的 CVE 數。
+    """
     state.prune_daily(today)
     removed = 0
     for cve_id, w in state.load_watch().items():
         if cve_id in kev_ids:
             continue
-        if (today - last_event(w, cfg.site.timezone)).days > WATCH_KEEP_DAYS:
+        if w.record.rejected or (today - last_event(w, cfg.site.timezone)).days > WATCH_KEEP_DAYS:
             state.delete_watch(cve_id)
             removed += 1
     return removed
@@ -381,7 +388,8 @@ def update_kev(state: State, catalog: Catalog, today: date) -> KevUpdate:
         i: d for i, d in (prev.pending | dict.fromkeys(new, today)).items() if i in catalog.entries
     }
     fresh = {i: d for i, d in pending.items() if (today - d).days < KEV_PENDING_DAYS}
-    kev = KevState(catalog.version, catalog.released, catalog.entries, fresh)
+    epss_due = (prev.epss_due | set(new)) & catalog.entries.keys()
+    kev = KevState(catalog.version, catalog.released, catalog.entries, fresh, epss_due)
     changed = kev.to_json() != prev.to_json()
     if changed:
         state.save_kev(kev)
@@ -389,11 +397,19 @@ def update_kev(state: State, catalog: Catalog, today: date) -> KevUpdate:
 
 
 def fill_records(
-    state: State, http: Http, ids: Iterable[str], cfg: Config, now: datetime, budget: int
+    state: State,
+    http: Http,
+    ids: Iterable[str],
+    cfg: Config,
+    now: datetime,
+    budget: int,
+    *,
+    kev: bool = False,
 ) -> tuple[int, int]:
-    """為還沒有完整紀錄的 KEV 或關注 CVE 抓取單筆紀錄，最多請求 budget 筆。
+    """為還沒有紀錄的 KEV 或關注 CVE 抓取單筆紀錄，最多請求 budget 筆。
 
-    回傳 (取得筆數, 失敗筆數)。cvelistV5 沒有或 REJECTED 的 CVE 不算失敗，但計入 budget。
+    回傳 (取得筆數, 失敗筆數)。cvelistV5 沒有或 REJECTED 的 CVE 不算取得也不算失敗，但計入
+    budget。kev 表示 ids 是 KEV 項目：REJECTED 的留下撤回的紀錄，之後不再請求。
     """
     today = local_date(now, cfg.site.timezone)
     watch = state.load_watch()
@@ -417,12 +433,12 @@ def fill_records(
             log.warning("無法解析 %s：%s", cve_id, e)
             continue
         consecutive = 0
-        if record is None or record.rejected:
+        if record is None or (record.rejected and not kev):
             continue
         w = Watch(record, critical=today if qualifies_critical(record, cfg, today) else None)
         watch[cve_id] = w
         state.save_watch(w)
-        fetched += 1
+        fetched += not record.rejected
     return fetched, failed
 
 

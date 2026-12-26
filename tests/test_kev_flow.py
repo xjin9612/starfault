@@ -3,18 +3,33 @@
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime
+import logging
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import pytest
 
+from starfault import cli
+from starfault import epss as epss_source
 from starfault import kev as kev_source
+from starfault.records import parse_record
 from starfault.state import State
-from tests.builders import FIXTURES, SITE_URL, config_text, cve, kev_feed, kev_item
+from starfault.view import build_view, latest_epss
+from tests.builders import (
+    FIXTURES,
+    SITE_URL,
+    config_text,
+    cve,
+    epss_csv,
+    kev_feed,
+    kev_item,
+    make_config,
+)
 from tests.conftest import Run
 from tests.fakes import FakeSources
 
 NOW = datetime(2026, 11, 25, 1, 30, tzinfo=UTC)
+NIGHT = datetime(2026, 11, 25, 22, 30, tzinfo=UTC)
 A = kev_item("CVE-2026-90001", added="2026-11-20", due="2026-11-23")
 B = kev_item("CVE-2026-90002", added="2026-11-21", due="2026-12-05", triage="No")
 C = kev_item(
@@ -62,6 +77,7 @@ def test_new_kev_is_alerted_once(
     _setup(fake)
     run("kev", now=NOW)
     _add_c(fake)
+    fake.epss = epss_csv({"CVE-2020-90001": (0.5, 0.9)}, "2026-11-24")
     assert run("kev", now=NOW) == 0
     assert run("push", now=NOW) == 0
     assert len(fake.sent) == 1
@@ -84,6 +100,157 @@ def test_new_kev_is_alerted_once(
     assert len(fake.sent) == 1
     notified = _state(workdir).load_notified()
     assert list(notified) == ["CVE-2026-90003"] and "kev" in notified["CVE-2026-90003"]
+
+
+def test_kev_alert_shows_the_epss_score_of_a_cve_added_today(
+    run: Run, fake: FakeSources, workdir: Path, telegram: None
+) -> None:
+    """列入 KEV 之前不在關注清單的 CVE 沒有保存過分數：kev 讀取 EPSS 補上。"""
+    _setup(fake)
+    scores = {"CVE-2026-90001": (0.5, 0.9), "CVE-2026-90003": (0.94, 0.999)}
+    fake.epss = epss_csv(scores, "2026-11-24")
+    assert [run(step, now=NOW) for step in ("kev", "epss")] == [0, 0]
+    state = _state(workdir)
+    assert set(state.load_epss_day(date(2026, 11, 24))) == {"CVE-2026-90001"}
+    _add_c(fake)
+    fake.requested.clear()
+    assert [run(step, now=NOW) for step in ("kev", "push")] == [0, 0]
+    assert "EPSS 94%" in fake.sent[0].text and "尚無 EPSS" not in fake.sent[0].text
+    assert fake.requested.count(epss_source.CSV_URL) == 1
+    # 沒有新增時不讀取。
+    fake.requested.clear()
+    assert run("kev", now=NOW) == 0
+    assert epss_source.CSV_URL not in fake.requested
+
+
+def test_epss_read_for_a_new_kev_cve_keeps_the_other_scores(
+    run: Run, fake: FakeSources, workdir: Path
+) -> None:
+    """EPSS 檔比 epss 指令處理過的新：補上的分數記在它的日期，其他 CVE 沿用處理過的那天。"""
+    _setup(fake)
+    fake.epss = epss_csv({"CVE-2026-90001": (0.5, 0.9)}, "2026-11-24")
+    assert [run(step, now=NOW) for step in ("kev", "epss")] == [0, 0]
+    _add_c(fake)
+    scores = {"CVE-2026-90001": (0.6, 0.9), "CVE-2026-90003": (0.94, 0.999)}
+    fake.epss = epss_csv(scores, "2026-11-25")
+    assert run("kev", now=NOW) == 0
+    state = _state(workdir)
+    assert state.load_epss_day(date(2026, 11, 25)) == {"CVE-2026-90003": (0.94, 0.999)}
+    found = latest_epss(state)
+    assert (found["CVE-2026-90001"].s, found["CVE-2026-90001"].date) == (0.5, date(2026, 11, 24))
+    assert (found["CVE-2026-90003"].s, found["CVE-2026-90003"].date) == (0.94, date(2026, 11, 25))
+    # epss 處理過 25 日之後，那天的檔案是完整的。
+    assert run("epss", now=NOW) == 0
+    assert latest_epss(state)["CVE-2026-90001"].s == 0.6
+    # 處理過的那天沒有分數的 CVE，不沿用更早的分數。
+    fake.epss = epss_csv({"CVE-2026-90003": (0.9, 0.99)}, "2026-11-26")
+    assert run("epss", now=datetime(2026, 11, 26, 22, 30, tzinfo=UTC)) == 0
+    assert set(latest_epss(state)) == {"CVE-2026-90003"}
+
+
+@pytest.mark.parametrize("failure", ["unavailable", "not gzip", "no score"])
+def test_kev_alert_is_sent_without_epss_when_it_cannot_be_read(
+    run: Run,
+    fake: FakeSources,
+    workdir: Path,
+    telegram: None,
+    caplog: pytest.LogCaptureFixture,
+    failure: str,
+) -> None:
+    _setup(fake)
+    assert run("kev", now=NOW) == 0
+    _add_c(fake)
+    if failure == "unavailable":
+        fake.status[epss_source.CSV_URL] = 503
+    elif failure == "not gzip":
+        fake.epss = b"<html>"
+    else:
+        fake.epss = epss_csv({"CVE-2026-90001": (0.5, 0.9)}, "2026-11-25")
+    assert [run(step, now=NOW) for step in ("kev", "push")] == [0, 0]
+    read = failure == "no score"
+    # 沒讀到時不知道有沒有分數，不寫「尚無 EPSS」。
+    scores = "CVSS 8.6（High）・尚無 EPSS" if read else "CVSS 8.6（High）"
+    assert fake.sent[0].text.splitlines()[2] == scores
+    assert ("讀不到新增項目的 EPSS" in caplog.text) == (not read)
+    state = _state(workdir)
+    kev = state.load_kev()
+    assert kev is not None and kev.epss_due == (set() if read else {"CVE-2026-90003"})
+    assert state.epss_days() == []
+
+
+@pytest.mark.parametrize("first_run", ["epss unreadable", "kev stopped early"])
+def test_kev_epss_is_read_again_until_it_succeeds(
+    run: Run,
+    fake: FakeSources,
+    workdir: Path,
+    telegram: None,
+    monkeypatch: pytest.MonkeyPatch,
+    first_run: str,
+) -> None:
+    """新增那次沒有讀到 EPSS，推播也沒有發成功：下一次 kev 再讀，重試的推播顯示分數。"""
+    _setup(fake)
+    assert run("kev", now=NOW) == 0
+    _add_c(fake)
+    if first_run == "epss unreadable":
+        fake.epss = b"<html>"
+        fake.telegram_fail = True
+        assert [run(step, now=NOW) for step in ("kev", "push")] == [0, 1]
+    else:
+        # 步驟逾時：快照已經寫入，還沒讀 EPSS；workflow 略過這次的推播。
+        def stop(*args: object) -> None:
+            raise KeyboardInterrupt
+
+        with monkeypatch.context() as patched:
+            patched.setattr(cli, "_fetch_kev_epss", stop)
+            with pytest.raises(KeyboardInterrupt):
+                run("kev", now=NOW)
+    state = _state(workdir)
+    kev = state.load_kev()
+    assert kev is not None and list(kev.pending) == ["CVE-2026-90003"]
+    assert kev.epss_due == {"CVE-2026-90003"}
+    fake.telegram_fail = False
+    fake.epss = epss_csv({"CVE-2026-90003": (0.94, 0.999)}, "2026-11-24")
+    later = datetime(2026, 11, 25, 1, 53, tzinfo=UTC)
+    assert [run(step, now=later) for step in ("kev", "push")] == [0, 0]
+    assert fake.sent[-1].text.splitlines()[2] == "CVSS 8.6（High）・EPSS 94%"
+    assert "epss_due" not in json.loads((state.root / "kev.json").read_text(encoding="utf-8"))
+    # 讀過之後不再讀取。
+    fake.requested.clear()
+    assert run("kev", now=later) == 0
+    assert epss_source.CSV_URL not in fake.requested
+
+
+def test_kev_epss_already_saved_is_not_read_again(
+    run: Run, fake: FakeSources, workdir: Path
+) -> None:
+    """新增那次讀取失敗，之後 epss 保存了它的分數：kev 不必再讀。"""
+    _setup(fake)
+    assert run("kev", now=NOW) == 0
+    _add_c(fake)
+    fake.status[epss_source.CSV_URL] = 503
+    assert run("kev", now=NOW) == 0
+    fake.status.clear()
+    fake.epss = epss_csv({"CVE-2026-90003": (0.94, 0.999)}, "2026-11-25")
+    assert run("epss", now=NOW) == 0
+    fake.requested.clear()
+    assert run("kev", now=NOW) == 0
+    kev = _state(workdir).load_kev()
+    assert kev is not None and kev.epss_due == set()
+    assert epss_source.CSV_URL not in fake.requested
+
+
+def test_cve_removed_from_kev_is_not_kept_for_epss(
+    run: Run, fake: FakeSources, workdir: Path
+) -> None:
+    _setup(fake)
+    assert run("kev", now=NOW) == 0
+    _add_c(fake)
+    fake.status[epss_source.CSV_URL] = 503
+    assert run("kev", now=NOW) == 0
+    fake.kev = kev_feed([A, B], version="2026.11.26")
+    assert run("kev", now=NOW) == 0
+    kev = _state(workdir).load_kev()
+    assert kev is not None and kev.epss_due == set()
 
 
 def test_workflow_rerun_from_older_checkout_does_not_resend(
@@ -249,3 +416,109 @@ def test_stack_hit_is_added_to_kev_alert(
     assert json.loads((workdir / "state" / "notified.json").read_text()) == {
         "CVE-2026-90009": {"kev": "2026-11-25T01:30:00Z"}
     }
+
+
+REJECTED = cve("CVE-2026-90003", state="REJECTED", updated="2026-11-25T20:00:00Z")
+
+
+def _reject_c(run: Run, fake: FakeSources) -> None:
+    """C 發布當天是 9.8，列入 KEV 並推播之後被撤回。"""
+    _setup(fake)
+    assert run("kev", now=NOW) == 0
+    record = cve("CVE-2026-90003", published="2026-11-25T03:00:00Z", score=9.8)
+    fake.records["CVE-2026-90003"] = record
+    fake.eod[date(2026, 11, 24)] = []
+    fake.hourly[(date(2026, 11, 25), 5)] = [record]
+    later = NOW.replace(hour=5)
+    assert run("cve", now=later) == 0
+    _add_c(fake)
+    assert [run(step, now=later) for step in ("kev", "push")] == [0, 0]
+    fake.hourly[(date(2026, 11, 25), 22)] = fake.eod[date(2026, 11, 25)] = [REJECTED]
+    assert run("cve", now=NIGHT) == 0
+
+
+def test_rejected_kev_cve_keeps_only_its_kev_fields(
+    run: Run, fake: FakeSources, workdir: Path, telegram: None
+) -> None:
+    """撤回之後，關注清單只留撤回的紀錄：KEV 頁照列，但不再當成 Critical。"""
+    _reject_c(run, fake)
+    state = _state(workdir)
+    assert state.load_watch()["CVE-2026-90003"].record == parse_record(REJECTED)
+    view = build_view(state, make_config(), date(2026, 11, 26))
+    entry = view.get("CVE-2026-90003")
+    assert entry is not None and (entry.record, entry.watch, entry.reasons(make_config())) == (
+        None,
+        None,
+        ["kev"],
+    )
+    assert entry.title == C["vulnerabilityName"]
+    assert run("digest", now=NIGHT) == 0
+    assert [m.text.splitlines()[0] for m in fake.sent] == ["<b>KEV 新增：CVE-2026-90003</b>"]
+
+
+def test_rejected_kev_cve_is_not_restored_by_an_older_record(
+    run: Run, fake: FakeSources, workdir: Path
+) -> None:
+    """撤回之後才讀到撤回前的版本，這時沒有其他版本紀錄可以比對。"""
+    _reject_c(run, fake)
+    state = _state(workdir)
+    assert state.load_seen() == {}
+    stale = cve(
+        "CVE-2026-90003",
+        published="2026-11-25T03:00:00Z",
+        updated="2026-11-25T10:00:00Z",
+        score=9.8,
+    )
+    fake.eod[date(2026, 11, 25)] = [stale]
+    fake.hourly[(date(2026, 11, 26), 22)] = []
+    assert run("cve", "--backfill-days", "1", now=NIGHT.replace(day=26)) == 0
+    assert state.load_watch()["CVE-2026-90003"].record.rejected
+    assert state.load_daily(date(2026, 11, 25)).new == {}
+
+
+def test_rejected_kev_cve_is_tracked_again_when_it_is_republished(
+    run: Run, fake: FakeSources, workdir: Path
+) -> None:
+    _reject_c(run, fake)
+    again = cve(
+        "CVE-2026-90003",
+        published="2026-11-25T03:00:00Z",
+        updated="2026-11-26T08:00:00Z",
+        score=9.1,
+    )
+    fake.hourly[(date(2026, 11, 26), 22)] = [again]
+    assert run("cve", now=NIGHT.replace(day=26)) == 0
+    w = _state(workdir).load_watch()["CVE-2026-90003"]
+    assert w.record == parse_record(again) and w.critical == date(2026, 11, 27)
+
+
+def test_rejected_cve_is_dropped_once_it_leaves_kev(
+    run: Run, fake: FakeSources, workdir: Path
+) -> None:
+    """撤回那天的檔案都讀完之後才離開 KEV：之後不會再讀到撤回的紀錄。"""
+    _reject_c(run, fake)
+    state = _state(workdir)
+    fake.hourly[(date(2026, 11, 26), 1)] = []
+    assert run("cve", now=NOW.replace(day=26)) == 0
+    assert state.load_cvelist()[0] == date(2026, 11, 25)
+    fake.kev = kev_feed([A, B], version="2026.11.26")
+    fake.hourly[(date(2026, 11, 26), 22)] = []
+    assert [run(step, now=NIGHT.replace(day=26)) for step in ("kev", "cve")] == [0, 0]
+    assert set(state.load_watch()) == {"CVE-2026-90001", "CVE-2026-90002"}
+
+
+def test_kev_cve_rejected_before_its_record_was_read_is_requested_once(
+    run: Run, fake: FakeSources, workdir: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """列入 KEV 時單筆紀錄已經撤回：留下撤回的紀錄，之後不再請求，也不算有完整紀錄。"""
+    _setup(fake)
+    assert run("kev", now=NOW) == 0
+    fake.records["CVE-2026-90003"] = REJECTED
+    _add_c(fake)
+    with caplog.at_level(logging.INFO, logger="starfault"):
+        assert run("kev", now=NOW) == 0
+    assert "取得 0 筆、失敗 0 筆，還有 1 筆沒有完整紀錄" in caplog.text
+    assert _state(workdir).load_watch()["CVE-2026-90003"].record.rejected
+    fake.requested.clear()
+    assert run("kev", now=NOW) == 0
+    assert [u for u in fake.requested if "/cves/" in u] == []

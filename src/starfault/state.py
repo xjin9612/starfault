@@ -175,15 +175,20 @@ class KevState:
     entries: dict[str, KevEntry]
     # 偵測到新增、還沒推播成功的 CVE → 偵測日期。
     pending: dict[str, date] = field(default_factory=dict)
+    # 偵測到新增、還沒成功讀過 EPSS 的 CVE：不知道它有沒有分數。
+    epss_due: set[str] = field(default_factory=set)
 
     def to_json(self) -> dict[str, Any]:
-        return {
+        out: dict[str, Any] = {
             "catalogVersion": self.version,
             "dateReleased": self.released,
             "count": len(self.entries),
             "items": {i: e.to_json() for i, e in self.entries.items()},
             "pending": {i: d.isoformat() for i, d in self.pending.items()},
         }
+        if self.epss_due:
+            out["epss_due"] = sorted(self.epss_due)
+        return out
 
     @classmethod
     def from_json(cls, d: dict[str, Any]) -> KevState:
@@ -192,6 +197,7 @@ class KevState:
             released=d["dateReleased"],
             entries={i: KevEntry.from_json(i, e) for i, e in d["items"].items()},
             pending={i: date.fromisoformat(v) for i, v in d["pending"].items()},
+            epss_due=set(d.get("epss_due", [])),
         )
 
 
@@ -446,6 +452,10 @@ class State:
             self._epss_dir / f"{day.isoformat()}.json",
             {"date": day.isoformat(), "scores": {i: list(v) for i, v in scores.items()}},
         )
+
+    def add_epss_scores(self, day: date, scores: dict[str, tuple[float, float]]) -> None:
+        """把 scores 併入 day 的 EPSS 分數。"""
+        self.save_epss_day(day, self.load_epss_day(day) | scores)
 
     def prune_epss(self, latest: date) -> None:
         for day in self.epss_days():

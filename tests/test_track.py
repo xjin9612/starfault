@@ -368,6 +368,16 @@ def test_fill_records_gives_a_record_without_an_update_time_the_time_it_was_read
     assert state.load_watch()["CVE-2026-94401"].record.updated == NOW
 
 
+@pytest.mark.parametrize("kev", [False, True])
+def test_fill_records_keeps_a_rejected_record_only_for_kev(tmp_path: Path, kev: bool) -> None:
+    state = State(tmp_path)
+    cve_id = "CVE-2026-94501"
+    fake = FakeSources(records={cve_id: cve(cve_id, state="REJECTED")})
+    with Http(transport=fake.transport()) as http:
+        assert fill_records(state, http, [cve_id], CFG, NOW, 10, kev=kev) == (0, 0)
+    assert [w.record.rejected for w in state.load_watch().values()] == [True] * kev
+
+
 def test_fill_records_does_not_keep_the_record_of_another_cve(tmp_path: Path) -> None:
     state = State(tmp_path)
     fake = FakeSources(

@@ -124,10 +124,19 @@ class SiteView:
 
 
 def latest_epss(state: State) -> dict[str, Epss]:
+    """每筆 CVE 最新的 EPSS 分數。
+
+    epss 指令處理過的最後一天有關注清單與 KEV 的全部分數；之後的日子只有 kev 指令為
+    新列入的項目補上的分數。
+    """
     days = state.epss_days()
-    if not days:
-        return {}
-    return {i: Epss(s, p, days[-1]) for i, (s, p) in state.load_epss_day(days[-1]).items()}
+    meta = state.load_epss_meta()
+    full = max((d for d in days if meta and d <= meta.date), default=None)
+    out: dict[str, Epss] = {}
+    for day in days:
+        if full is None or day >= full:
+            out |= {i: Epss(s, p, day) for i, (s, p) in state.load_epss_day(day).items()}
+    return out
 
 
 def build_view(state: State, cfg: Config, today: date) -> SiteView:
@@ -139,6 +148,9 @@ def build_view(state: State, cfg: Config, today: date) -> SiteView:
 
     def entry(cve_id: str) -> Entry:
         w = watch.get(cve_id)
+        if w and w.record.rejected:
+            # 已撤回的 KEV 項目只顯示 KEV 的欄位。
+            w = None
         record = w.record if w else None
         published = local_date(record.published, tz) if record and record.published else None
         return Entry(cve_id, record, kev.get(cve_id), w, published, epss.get(cve_id))

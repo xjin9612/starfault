@@ -26,9 +26,9 @@ from starfault.records import CveRecord
 from starfault.site import build_site
 from starfault.site_dir import SiteDirError, replacing
 from starfault.site_page import detect_repo
-from starfault.state import State, Unconfirmed
+from starfault.state import KevState, State, Unconfirmed
 from starfault.telegram import TelegramError, TelegramSender
-from starfault.view import build_view, pct_text
+from starfault.view import build_view, latest_epss, pct_text
 
 log = logging.getLogger("starfault")
 
@@ -140,11 +140,33 @@ def cmd_kev(args: argparse.Namespace, cfg: Config, env: _Env) -> int:
             for e in sorted(catalog.entries.values(), key=lambda e: (e.added, e.id), reverse=True)
         ]
         fetched, failed = track.fill_records(
-            state, http, dict.fromkeys(order), cfg, now, RECORD_BUDGET
+            state, http, dict.fromkeys(order), cfg, now, RECORD_BUDGET, kev=True
         )
-    missing = len(set(catalog.entries) - set(state.load_watch()))
+        _fetch_kev_epss(state, http, update.kev)
+    found = {i for i, w in state.load_watch().items() if not w.record.rejected}
+    missing = len(set(catalog.entries) - found)
     log.info("KEV 紀錄：取得 %d 筆、失敗 %d 筆，還有 %d 筆沒有完整紀錄", fetched, failed, missing)
     return 0
+
+
+def _fetch_kev_epss(state: State, http: Http, kev_state: KevState) -> None:
+    """為 epss_due 裡還沒有保存分數的 CVE 讀取 EPSS，讀取成功才清掉 epss_due。
+
+    epss 指令只保存當時已在關注清單或 KEV 的 CVE。讀取失敗只記警告，下一次再讀。
+    """
+    if not kev_state.epss_due:
+        return
+    wanted = kev_state.epss_due - latest_epss(state).keys()
+    if wanted:
+        try:
+            data = epss.fetch(http, wanted.__contains__)
+        except (FetchError, EpssFormatError) as e:
+            log.warning("KEV：讀不到新增項目的 EPSS，下次再試：%s", e)
+            return
+        if data.scores:
+            state.add_epss_scores(data.date, data.scores)
+    kev_state.epss_due = set()
+    state.save_kev(kev_state)
 
 
 def cmd_push(args: argparse.Namespace, cfg: Config, env: _Env) -> int:
@@ -526,7 +548,9 @@ def build_parser() -> argparse.ArgumentParser:
         help="技術棧清單；環境變數 STARFAULT_WATCHLIST 有值時改用它",
     )
     sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("kev", help="讀取 KEV，更新快照與待推播清單，補抓 KEV 的 CVE 紀錄")
+    sub.add_parser(
+        "kev", help="讀取 KEV，更新快照與待推播清單，補抓 KEV 的 CVE 紀錄與新列入項目的 EPSS"
+    )
     sub.add_parser("push", help="推播 KEV 新增（需要 TELEGRAM_BOT_TOKEN、TELEGRAM_CHAT_ID）")
     p_cve = sub.add_parser("cve", help="讀取 cvelistV5 的 delta，更新每日新 CVE 與關注清單")
     p_cve.add_argument(

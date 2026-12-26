@@ -89,15 +89,22 @@ class Context:
         return f"{_e(cve_id)} {_a(cve_org_url(cve_id), 'CVE.org')}{sep}{_a(nvd_url(cve_id), 'NVD')}"
 
 
-def kev_message(ctx: Context, entry: Entry, kev: KevEntry, hits: Sequence[Product]) -> Message:
+def kev_message(
+    ctx: Context, entry: Entry, kev: KevEntry, hits: Sequence[Product], *, epss_read: bool = True
+) -> Message:
+    """epss_read 為 False 表示還沒成功讀過這筆的 EPSS：沒有分數時不寫「尚無 EPSS」。"""
     m = ctx.messages
     cvss = entry.cvss
     score = m.cvss.format(score=f"{cvss.score:.1f}", sev=cvss.sev.capitalize()) if cvss else None
-    epss = m.epss.format(pct=pct_text(entry.epss.s)) if entry.epss else m.epss_none
+    scores = [score or m.cvss_none]
+    if entry.epss:
+        scores.append(m.epss.format(pct=pct_text(entry.epss.s)))
+    elif epss_read:
+        scores.append(m.epss_none)
     lines = [
         f"<b>{_e(m.kev_head.format(id=entry.id))}</b>",
         _e(ctx.title(entry.title)),
-        _e((score or m.cvss_none) + m.sep + epss),
+        _e(m.sep.join(scores)),
     ]
     due = [m.due.format(date=kev.due.isoformat(), days=(kev.due - kev.added).days)]
     if kev.triage:
@@ -164,7 +171,8 @@ def push_kev(
         hits = watchlist.match_pairs(pairs)
         if hits or not subscribe:
             try:
-                send(kev_message(ctx, entry, kev, hits))
+                epss_read = cve_id not in kev_state.epss_due
+                send(kev_message(ctx, entry, kev, hits, epss_read=epss_read))
             except Exception:
                 if not subscribe:
                     raise
