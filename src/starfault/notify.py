@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import html
 import logging
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from urllib.parse import quote
@@ -21,7 +21,7 @@ from starfault.config import Config
 from starfault.http import FetchError
 from starfault.kev import CATALOG_URL, KevEntry
 from starfault.messages import Messages
-from starfault.records import CveRecord
+from starfault.records import CveRecord, parse_time
 from starfault.state import DIGEST_MAX_DAYS, UNSCORED, Row, State, backfill_matched, iso_now
 from starfault.telegram import Button
 from starfault.track import CRITICAL_DAYS, local_date
@@ -213,6 +213,8 @@ class Digest:
     marks: list[tuple[str, str]] = field(default_factory=list)
     # 技術棧段落處理到的日子；讀取 CVE 紀錄失敗時為 None，下次重新處理。
     last_day: date | None = None
+    # 這次的公開規則筆數算進了到這個時間為止推播過的 KEV 新增；沒有要處理的日子時為 None。
+    kev_counted: datetime | None = None
     # 處理過的日子 → 仍讀不到完整紀錄、留給下一次摘要的 CVE。
     late: dict[date, set[str]] = field(default_factory=dict)
     # 列所在的日子 → 這次比對過的 CVE → Row.matched。
@@ -403,6 +405,26 @@ def _critical_section(
     return [head, *lines], [e.id for e in items]
 
 
+def _kev_added(
+    notified: Mapping[str, Mapping[str, str]],
+    kev: Iterable[KevEntry],
+    days: Sequence[date],
+    counted: datetime | None,
+    now: datetime,
+) -> int:
+    """上一次算過之後推播過的 KEV 新增筆數；days 是空的時不算。
+
+    依推播的時間計算：列入日那天的摘要發出之後才偵測到的項目，算進下一次；重新處理同樣的
+    日子時不再算一次。counted 是上一次算到的時間，沒有時算 days 裡列入的。
+    """
+    if not days:
+        return 0
+    if counted is None:
+        return sum(1 for k in kev if k.added in days)
+    pushed = (parse_time(reasons.get("kev")) for reasons in notified.values())
+    return sum(1 for at in pushed if at and counted < at <= now)
+
+
 def build_digest(
     state: State,
     cfg: Config,
@@ -441,6 +463,7 @@ def build_digest(
         None,
         marks,
         yesterday,
+        now if days else None,
         {d: set() for d in late},
         epss=len(epss_ids),
         critical=len(critical_ids),
@@ -458,7 +481,7 @@ def build_digest(
     if subscribe:
         kev = ctx.view.kev_state.entries.values() if ctx.view.kev_state else []
         counts = {
-            "kev": sum(1 for k in kev if days and days[0] <= k.added <= days[-1]),
+            "kev": _kev_added(notified, kev, days, state.load_kev_counted(), now),
             "epss": len(epss_ids),
             "critical": len(critical_ids),
         }
@@ -511,3 +534,5 @@ def send_digest(state: State, digest: Digest, send: Send, *, now: datetime) -> N
         state.save_daily(daily)
     if digest.last_day:
         state.save_digest_day(digest.last_day)
+    if digest.kev_counted:
+        state.save_kev_counted(digest.kev_counted)

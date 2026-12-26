@@ -20,7 +20,16 @@ from starfault.records import parse_record
 from starfault.state import Daily, State, Watch
 from starfault.track import apply_epss
 from starfault.view import Entry, Epss
-from tests.builders import FIXTURES, SITE_URL, config_text, cve, epss_csv, make_config
+from tests.builders import (
+    FIXTURES,
+    SITE_URL,
+    config_text,
+    cve,
+    epss_csv,
+    kev_feed,
+    kev_item,
+    make_config,
+)
 from tests.conftest import Run
 from tests.fakes import FakeSources
 
@@ -244,6 +253,101 @@ def test_subscribe_digest_without_hits_is_one_silent_line(
         "公開規則：KEV 新增 0、EPSS 跨過 10% 1、Critical（CVSS ≥ 9.0）3",
     ]
     assert fake.sent[0].silent is True
+
+
+def test_subscribe_summary_counts_each_kev_addition_once(
+    run: Run, fake: FakeSources, workdir: Path, telegram: None
+) -> None:
+    """技術棧段落讀取 delta 失敗，備援排程重新處理同一天：算過的 KEV 新增不再發一次。"""
+    _subscribe(workdir)
+    items = [
+        kev_item(f"CVE-2026-9000{i}", added=f"2026-11-{d}") for i, d in ((1, 20), (2, 25), (3, 26))
+    ]
+    fake.records = {f"CVE-2026-9000{i}": cve(f"CVE-2026-9000{i}", score=8.6) for i in (1, 2, 3)}
+    fake.kev = kev_feed(items[:1])
+    assert run("kev", now=EARLY) == 0
+    fake.kev = kev_feed(items[:2])
+    assert [run(step, now=NOW, watchlist=WATCHLIST) for step in ("kev", "push")] == [0, 0]
+    fake.eod[date(2026, 11, 24)] = []
+    fake.hourly[(date(2026, 11, 25), 22)] = []
+    assert run("cve", now=NOW) == 0
+    fake.status[cvelist.hourly_url(date(2026, 11, 25), 22)] = 403
+    assert run("digest", now=NOW, watchlist=WATCHLIST) == 1
+    tail = "公開規則：KEV 新增 1、EPSS 跨過 10% 0、Critical（CVSS ≥ 9.0）0"
+    assert [m.text.splitlines()[-1] for m in fake.sent] == [tail]
+    state = State(workdir / "state")
+    assert state.load_digest_day() is None and state.load_kev_counted() == NOW
+    fake.status.clear()
+    fake.hourly[(date(2026, 11, 26), 3)] = []
+    assert [run(step, now=BACKUP, watchlist=WATCHLIST) for step in ("cve", "digest")] == [0, 0]
+    assert state.load_digest_day() == date(2026, 11, 25) and len(fake.sent) == 1
+    # 之後推播的照常計算。
+    fake.kev = kev_feed(items)
+    assert [run(step, now=NEXT_DAY, watchlist=WATCHLIST) for step in ("kev", "push")] == [0, 0]
+    fake.hourly[(date(2026, 11, 26), 22)] = []
+    assert [run(step, now=NEXT_DAY, watchlist=WATCHLIST) for step in ("cve", "digest")] == [0, 0]
+    assert [m.text.splitlines()[-1] for m in fake.sent] == [tail, tail]
+    assert state.load_kev_counted() == NEXT_DAY
+
+
+def test_kev_added_after_the_digest_of_its_day_is_counted_by_the_next(
+    run: Run, fake: FakeSources, workdir: Path, telegram: None
+) -> None:
+    """列入日是 25 日的項目在台灣 26 日 07:23 才偵測到，這時處理 25 日的摘要已經發出。"""
+    _subscribe(workdir)
+    items = [
+        kev_item("CVE-2026-90001", added="2026-11-20"),
+        kev_item("CVE-2026-90002", added="2026-11-25"),
+    ]
+    fake.records = {f"CVE-2026-9000{i}": cve(f"CVE-2026-9000{i}", score=8.6) for i in (1, 2)}
+    fake.kev = kev_feed(items[:1])
+    assert run("kev", now=EARLY) == 0
+    fake.eod[date(2026, 11, 24)] = []
+    fake.hourly[(date(2026, 11, 25), 22)] = []
+    assert [run(step, now=NOW, watchlist=WATCHLIST) for step in ("cve", "digest")] == [0, 0]
+    state = State(workdir / "state")
+    assert state.load_kev_counted() == NOW and fake.sent == []
+    fake.kev = kev_feed(items)
+    late = datetime(2026, 11, 25, 23, 23, tzinfo=UTC)
+    assert [run(step, now=late, watchlist=WATCHLIST) for step in ("kev", "push")] == [0, 0]
+    fake.eod[date(2026, 11, 25)] = []
+    fake.hourly[(date(2026, 11, 26), 22)] = []
+    assert [run(step, now=NEXT_DAY, watchlist=WATCHLIST) for step in ("cve", "digest")] == [0, 0]
+    tail = "公開規則：KEV 新增 1、EPSS 跨過 10% 0、Critical（CVSS ≥ 9.0）0"
+    assert [m.text.splitlines()[-1] for m in fake.sent] == [tail]
+    # 算過了，後天不再算。
+    later = datetime(2026, 11, 27, 22, 30, tzinfo=UTC)
+    fake.hourly[(date(2026, 11, 27), 22)] = []
+    assert [run(step, now=later, watchlist=WATCHLIST) for step in ("cve", "digest")] == [0, 0]
+    assert len(fake.sent) == 1
+
+
+def test_backup_run_leaves_kev_additions_for_the_next_summary(
+    run: Run, fake: FakeSources, workdir: Path, telegram: None
+) -> None:
+    """備援排程只補發晚到的技術棧命中：主排程之後推播的 KEV 新增留到隔天的摘要再算。"""
+    _subscribe(workdir)
+    items = [kev_item("CVE-2026-90001", added="2026-11-20"), kev_item("CVE-2026-90002")]
+    fake.records = {f"CVE-2026-9000{i}": cve(f"CVE-2026-9000{i}", score=8.6) for i in (1, 2)}
+    fake.kev = kev_feed(items[:1])
+    assert run("kev", now=EARLY) == 0
+    fake.eod[date(2026, 11, 24)] = []
+    fake.hourly[(date(2026, 11, 25), 22)] = []
+    assert [run(step, now=NOW, watchlist=WATCHLIST) for step in ("cve", "digest")] == [0, 0]
+    fake.kev = kev_feed(items)
+    late = datetime(2026, 11, 25, 23, 23, tzinfo=UTC)
+    assert [run(step, now=late, watchlist=WATCHLIST) for step in ("kev", "push")] == [0, 0]
+    # 晚到的 CVE 沒有命中清單：備援排程處理它，不發訊息。
+    fake.eod[date(2026, 11, 25)] = [cve("CVE-2026-91302", published="2026-11-25T15:00:00Z")]
+    fake.hourly[(date(2026, 11, 26), 3)] = []
+    assert [run(step, now=BACKUP, watchlist=WATCHLIST) for step in ("cve", "digest")] == [0, 0]
+    state = State(workdir / "state")
+    assert fake.sent == [] and state.load_kev_counted() == NOW
+    assert state.load_daily(date(2026, 11, 25)).late == set()
+    fake.hourly[(date(2026, 11, 26), 22)] = []
+    assert [run(step, now=NEXT_DAY, watchlist=WATCHLIST) for step in ("cve", "digest")] == [0, 0]
+    tail = "公開規則：KEV 新增 1、EPSS 跨過 10% 0、Critical（CVSS ≥ 9.0）0"
+    assert [m.text.splitlines()[-1] for m in fake.sent] == [tail]
 
 
 def test_subscribe_failed_send_still_records(

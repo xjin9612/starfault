@@ -272,12 +272,24 @@ class State:
     def save_notified(self, notified: dict[str, dict[str, str]]) -> None:
         write_json(self.root / "notified.json", notified)
 
-    def load_digest_day(self) -> date | None:
+    def _digest(self) -> dict[str, str]:
         path = self.root / "digest.json"
-        return date.fromisoformat(read_json(path)["last_day"]) if path.is_file() else None
+        loaded: dict[str, str] = read_json(path) if path.is_file() else {}
+        return loaded
+
+    def load_digest_day(self) -> date | None:
+        day = self._digest().get("last_day")
+        return date.fromisoformat(day) if day else None
 
     def save_digest_day(self, day: date) -> None:
-        write_json(self.root / "digest.json", {"last_day": day.isoformat()})
+        write_json(self.root / "digest.json", self._digest() | {"last_day": day.isoformat()})
+
+    def load_kev_counted(self) -> datetime | None:
+        """摘要的公開規則筆數算過到什麼時間為止推播的 KEV 新增；沒有記錄時為 None。"""
+        return parse_time(self._digest().get("kev_counted"))
+
+    def save_kev_counted(self, at: datetime) -> None:
+        write_json(self.root / "digest.json", self._digest() | {"kev_counted": iso_now(at)})
 
     def load_sources(self) -> dict[str, dict[str, Any]]:
         path = self.root / "sources.json"

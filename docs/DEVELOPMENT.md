@@ -186,7 +186,7 @@ flowchart TD
 |---|---|
 | `kev.json` | KEV 快照：`catalogVersion`、`dateReleased`、`count`、`items`（CVE → 精簡欄位），`pending`（偵測到新增、還沒推播成功的 CVE → 偵測日期），以及 `epss_due`（偵測到新增、還沒成功讀過 EPSS 的 CVE，沒有時省略） |
 | `notified.json` | `{ "CVE-…": { "kev": "…Z", "epss": "…Z", "critical": "…Z" } }`：同一個 CVE、同一個原因只推播一次。不記錄技術棧原因 |
-| `digest.json` | `{ "last_day": "2026-11-24" }`：每日摘要的技術棧段落處理到哪一天 |
+| `digest.json` | `last_day`：每日摘要的技術棧段落處理到哪一天；`kev_counted`：摘要的公開規則筆數算過到什麼時間為止推播的 KEV 新增 |
 | `cvelist.json` | cvelistV5 的讀取進度。`eod_through`：讀過 end_of_day delta 的最後一個 UTC 日；`missing`：更早而還沒讀到 end_of_day 的 UTC 日，沒有時省略；`hours`：還沒讀到 end_of_day 的 UTC 日與今天 → 讀過的 hourly 涵蓋到當天幾時；`start`：開始連續讀取的 UTC 日，它到 `eod_through` 之間，`missing` 以外的日子都讀過 end_of_day；`since`：每日紀錄完整的第一天 |
 | `sources.json` | 各來源最後一次成功的時間 `at` 與這次是否成功 `ok`；`cve` 另有 `data_at`：讀到的 delta 涵蓋到的時間 |
 | `watch/<CVE>.json` | 關注清單每筆 CVE 的解析後紀錄，加上 `epss_cross`（首次跨過門檻的 EPSS 日期）、`critical`（符合 Critical 規則的日期），以及 `cvss_cross`（CVSS 在發布後才達到 `thresholds.cvss` 的日期）與 `no_epss`（符合 Critical 規則之後比對 EPSS 而沒有分數的 EPSS 日期），後兩者沒有時省略 |
@@ -294,7 +294,9 @@ flowchart TD
 - 推播失敗或未設定 Telegram 時，KEV 新增留在 `pending`，下次重試；超過 7 天的不再推播，log 記下筆數。
 - 訂閱模式（`watchlist.subscribe` 且有清單）：
   - KEV 新增只發命中技術棧的；沒命中的照樣寫入 `notified.json`、移出 `pending`。
-  - 每日摘要只列技術棧段落與命中的 EPSS 跨過，最後一行是 KEV 新增（摘要涵蓋的日子裡列入的）、EPSS、Critical 的筆數；三類的項目照樣寫入 `notified.json`。有技術棧段落或命中的 EPSS 時有通知音。
+  - 每日摘要只列技術棧段落與命中的 EPSS 跨過，最後一行是 KEV 新增、EPSS、Critical 的筆數；三類的項目照樣寫入 `notified.json`。有技術棧段落或命中的 EPSS 時有通知音。
+  - KEV 新增算的是上一次摘要算過之後推播過的項目，依 `notified.json` 的時間；算到什麼時間記在 `digest.json` 的 `kev_counted`。列入日那天的摘要發出之後才偵測到的項目算進下一次；技術棧段落讀取失敗而重新處理同樣的日子時，不再算一次。
+  - 沒有 `kev_counted` 時，算摘要涵蓋的日子裡列入的。
   - 發送失敗時不丟出、照常寫入，結束碼 0：只有命中時才發送，失敗與重試會透露有命中。log 只寫處理的筆數，不寫發送幾則。`tests/test_privacy.py` 兩種模式都檢查。
 
 ## 技術棧特別關注
