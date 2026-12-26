@@ -1145,7 +1145,7 @@ def test_unreadable_old_day_does_not_block_the_stack_section(
 
     watchlist = FIXTURES / "watchlist.toml"
     state = State(workdir / "state")
-    state.save_digest_day(day(22))
+    state.save_digest(day(22))
     for d in (22, 23, 24, 25):
         fake.eod[day(d)] = []
     fake.eod[day(23)] = [affected(CID, "2026-11-23T02:00:00Z")]

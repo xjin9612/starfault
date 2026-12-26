@@ -234,7 +234,7 @@ def _old_state(state: State) -> None:
     _old_daily(state, 24, rows, late=["CVE-2026-94003"])
     _old_daily(state, 25, {}, rescored={"CVE-2026-94006": 8.0}, late=["CVE-2026-94006"])
     _old_daily(state, 26, {"CVE-2026-94007": 8.0}, rescored={"CVE-2026-94004": 6.0})
-    state.save_digest_day(date(2026, 11, 25))
+    state.save_digest(date(2026, 11, 25))
 
 
 def _matched(state: State, day: int) -> dict[str, float | None]:

@@ -779,7 +779,7 @@ def test_cve_scored_long_after_an_unprocessed_day_is_listed(
         fake.eod.setdefault(day(d), [])
     fake.hourly[day(24), 22] = []
     assert run("cve", "--backfill-days", "13", now=at(24)) == 0
-    state.save_digest_day(day(10))
+    state.save_digest(day(10))
     daily(25, _hit(published, "25T10", score=8.0))
     assert _listed(fake) == ["8.0"]
 
@@ -795,7 +795,7 @@ def test_score_raised_long_after_publication_is_listed(
         fake.eod.setdefault(day(d), [])
     fake.hourly[day(24), 22] = []
     assert run("cve", "--backfill-days", "13", now=at(24)) == 0
-    state.save_digest_day(day(24))
+    state.save_digest(day(24))
     daily(25, _hit(published, "25T10", score=8.0))
     assert _listed(fake) == ["8.0"]
     daily(26)
@@ -813,7 +813,7 @@ def test_old_update_is_not_kept_for_matching(
         fake.eod.setdefault(day(d), [])
     fake.hourly[day(24), 22] = []
     assert run("cve", "--backfill-days", "13", now=at(24)) == 0
-    state.save_digest_day(day(24))
+    state.save_digest(day(24))
     fake.eod[day(14)] = [_hit(published, "14T03", score=8.0)]
     fake.hourly[day(25), 22] = []
     assert run("cve", "--backfill-days", "14", now=at(25)) == 0
@@ -1483,7 +1483,7 @@ def test_digest_does_not_match_the_row_a_stopped_cve_left_on_its_old_day(
     new = Row(8.0, "high", updated=datetime(2026, 11, 25, 17, tzinfo=UTC))
     state.save_daily(Daily(day(25), new={CID: old}))
     state.save_daily(Daily(day(26), new={CID: new}))
-    state.save_digest_day(day(24))
+    state.save_digest(day(24))
     fake.hourly[day(25), 22] = [_hit("2026-11-25T17:00:00Z", score=8.0)]
     assert run("digest", now=at(25), watchlist=WATCHLIST) == 0
     assert fake.sent == []

@@ -311,15 +311,19 @@ class State:
         day = self._digest().get("last_day")
         return date.fromisoformat(day) if day else None
 
-    def save_digest_day(self, day: date) -> None:
-        write_json(self.root / "digest.json", self._digest() | {"last_day": day.isoformat()})
-
     def load_kev_counted(self) -> datetime | None:
         """摘要的公開規則筆數算過到什麼時間為止推播的 KEV 新增；沒有記錄時為 None。"""
         return parse_time(self._digest().get("kev_counted"))
 
-    def save_kev_counted(self, at: datetime) -> None:
-        write_json(self.root / "digest.json", self._digest() | {"kev_counted": iso_now(at)})
+    def save_digest(self, last_day: date | None, kev_counted: datetime | None = None) -> None:
+        """一次寫入；None 的欄位不變。"""
+        changed = {}
+        if last_day:
+            changed["last_day"] = last_day.isoformat()
+        if kev_counted:
+            changed["kev_counted"] = iso_now(kev_counted)
+        if changed:
+            write_json(self.root / "digest.json", self._digest() | changed)
 
     def load_sources(self) -> dict[str, dict[str, Any]]:
         path = self.root / "sources.json"

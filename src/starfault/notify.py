@@ -681,9 +681,6 @@ def send_digest(state: State, digest: Digest, send: Send, *, now: datetime) -> N
             row.products = compared.products if compared.products is not None else row.products
             row.more = False
         state.save_daily(daily)
-    if digest.last_day:
-        state.save_digest_day(digest.last_day)
-    if digest.kev_counted:
-        state.save_kev_counted(digest.kev_counted)
+    state.save_digest(digest.last_day, digest.kev_counted)
     if stopped:
         raise stopped

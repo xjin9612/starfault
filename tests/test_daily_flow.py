@@ -16,7 +16,7 @@ import pytest
 from starfault import cvelist
 from starfault.epss import EpssData
 from starfault.http import Http
-from starfault.notify import _critical_pending, hold_critical
+from starfault.notify import Digest, _critical_pending, hold_critical, send_digest
 from starfault.records import parse_record
 from starfault.state import Daily, EpssMeta, State, Watch
 from starfault.track import apply_epss
@@ -323,6 +323,16 @@ def test_kev_added_after_the_digest_of_its_day_is_counted_by_the_next(
     fake.hourly[(date(2026, 11, 27), 22)] = []
     assert [run(step, now=later, watchlist=WATCHLIST) for step in ("cve", "digest")] == [0, 0]
     assert len(fake.sent) == 1
+
+
+def test_digest_day_and_counted_kev_additions_are_written_together(tmp_path: Path) -> None:
+    """分兩次寫入時，中途停止會讓下一次重複計算 KEV 新增。"""
+    writes: list[str] = []
+    with pytest.MonkeyPatch.context() as patched:
+        patched.setattr("starfault.state.write_json", lambda path, obj: writes.append(path.name))
+        digest = Digest(None, last_day=date(2026, 11, 25), kev_counted=NEXT_DAY)
+        send_digest(State(tmp_path), digest, lambda message: None, now=NEXT_DAY)
+    assert writes.count("digest.json") == 1
 
 
 def test_backup_run_leaves_kev_additions_for_the_next_summary(
@@ -1643,7 +1653,7 @@ def test_late_cves_older_than_the_digest_window_are_not_matched(
 ) -> None:
     """發布日與版本都超出回溯範圍的列不會輪到，摘要記下它的分數。"""
     state = State(workdir / "state")
-    state.save_digest_day(date(2026, 11, 25))
+    state.save_digest(date(2026, 11, 25))
     # 摘要最多回溯 7 天：11-26 執行時，最早是 11-19。
     days = {"CVE-2026-91201": "2026-11-18T03:00:00Z", "CVE-2026-91202": "2026-11-19T03:00:00Z"}
     for cve_id, published in days.items():
