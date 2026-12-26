@@ -429,7 +429,7 @@ def fill_records(
 @dataclass
 class EpssResult:
     meta: EpssMeta
-    # 這次首次跨過 thresholds.epss 的 CVE。
+    # 這次記下首次跨過 thresholds.epss 的 CVE。
     crossed: list[str]
     # 跨過門檻但取不到紀錄、下次再試的 CVE 數。
     deferred: int
@@ -444,16 +444,19 @@ def epss_dailies(state: State, cfg: Config, epss_date: date, *, extra_days: int 
 def apply_epss(
     state: State, http: Http, data: EpssData, cfg: Config, now: datetime, kev_ids: set[str]
 ) -> EpssResult:
-    """記錄當天分數、各校準門檻的首次跨過日，並把首次跨過 thresholds.epss 的 CVE 加入關注清單。"""
+    """記錄當天分數、各校準門檻的首次跨過日，並把首次跨過 thresholds.epss 的 CVE 加入關注清單。
+
+    跨過門檻而取不到紀錄的 CVE 之後每次再試，分數跌回門檻以下也一樣。
+    """
     epss_date = data.date
     day_key = epss_date.isoformat()
     levels = epss_levels(cfg)
     alert_key = level_key(cfg.thresholds.epss)
-    candidates: set[str] = set()
+    # CVE → 首次跨過 thresholds.epss 的 EPSS 日期；第一次比對時已達門檻的不知道，用這次的日期。
+    first_cross: dict[str, date] = {}
     # 第一次比對時已達 thresholds.epss 的 CVE，不推播。
     already_over: set[str] = set()
     for daily in epss_dailies(state, cfg, epss_date):
-        candidates.update(daily.new)
         baseline = daily.baseline
         daily.baseline = set()
         changed = bool(baseline)
@@ -465,19 +468,16 @@ def apply_epss(
                     # 第一次比對的列不知道何時跨過，日期留空，不算進門檻校準。
                     row.cross[key] = "" if cve_id in baseline else day_key
                     changed = True
-            if row.cross.get(alert_key) == "":
+            when = row.cross.get(alert_key)
+            if when is not None:
+                first_cross[cve_id] = date.fromisoformat(when) if when else epss_date
+            if when == "":
                 already_over.add(cve_id)
         if changed:
             state.save_daily(daily)
 
     watch = state.load_watch()
-    crossing = sorted(
-        i
-        for i in candidates
-        if i in data.scores
-        and data.scores[i][0] >= cfg.thresholds.epss
-        and (i not in watch or watch[i].epss_cross is None)
-    )
+    crossing = sorted(i for i in first_cross if i not in watch or watch[i].epss_cross is None)
     missing = [i for i in crossing if i not in watch]
     fill_records(state, http, missing, cfg, now, budget=len(missing))
     watch = state.load_watch()
@@ -487,7 +487,7 @@ def apply_epss(
         w = watch.get(cve_id)
         if w is None:
             continue
-        w.epss_cross = epss_date
+        w.epss_cross = first_cross[cve_id]
         state.save_watch(w)
         crossed.append(cve_id)
         if cve_id in already_over:

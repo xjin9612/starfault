@@ -12,6 +12,7 @@ from typing import Any
 
 import pytest
 
+from starfault import cvelist
 from starfault.epss import EpssData
 from starfault.http import Http
 from starfault.notify import _critical_pending
@@ -1185,6 +1186,35 @@ def test_backfilled_cve_below_the_epss_threshold_alerts_when_it_crosses_later(
     assert run("epss", now=NEXT_DAY) == 0
     assert run("digest", now=NEXT_DAY) == 0
     assert "CVE-2026-91100" in fake.sent[0].text
+
+
+@pytest.mark.parametrize("failure", ["refused", "another CVE", "missing"])
+def test_epss_crossing_is_alerted_once_the_record_arrives(
+    run: Run, fake: FakeSources, workdir: Path, telegram: None, failure: str
+) -> None:
+    """首次跨過門檻那天取不到單筆紀錄，隔天分數已經跌回門檻以下。"""
+    cve_id = "CVE-2026-91100"
+    record = cve(cve_id, published="2026-11-25T03:00:00Z", score=6.0)
+    fake.eod[date(2026, 11, 24)] = []
+    fake.hourly[(date(2026, 11, 25), 22)] = [record]
+    if failure == "refused":
+        fake.status[cvelist.record_url(cve_id)] = 403
+    elif failure == "another CVE":
+        fake.records[cve_id] = cve("CVE-2026-91101", published="2026-11-25T03:00:00Z")
+    fake.epss = epss_csv({cve_id: (0.25, 0.97)}, "2026-11-25")
+    assert [run(step, now=NOW) for step in ("cve", "epss", "digest")] == [0, 0, 0]
+    state = State(workdir / "state")
+    assert state.load_watch() == {} and fake.sent == []
+    fake.status.clear()
+    fake.records[cve_id] = record
+    fake.hourly[(date(2026, 11, 26), 22)] = []
+    fake.epss = epss_csv({cve_id: (0.08, 0.9)}, "2026-11-26")
+    assert [run(step, now=NEXT_DAY) for step in ("cve", "epss", "digest")] == [0, 0, 0]
+    # 記的是首次跨過的日期，不是加入的日期。
+    assert state.load_watch()[cve_id].epss_cross == date(2026, 11, 25)
+    assert [cve_id in m.text for m in fake.sent] == [True]
+    assert [run(step, now=NEXT_DAY) for step in ("epss", "digest")] == [0, 0]
+    assert len(fake.sent) == 1
 
 
 def test_epss_reads_each_daily_file_once(
