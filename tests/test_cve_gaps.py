@@ -12,7 +12,7 @@ from typing import Any
 import pytest
 
 from starfault import cvelist, track
-from starfault.cli import RECORD_BUDGET
+from starfault.cli import EXIT_INTERRUPTED, RECORD_BUDGET
 from starfault.records import parse_record, record_to_json
 from starfault.state import State
 from tests.builders import FIXTURES, cve, drop_versions, kev_feed, kev_item
@@ -518,8 +518,7 @@ def test_confirmed_version_is_saved_before_it_is_applied(
     fake.status = {cvelist.eod_url(day(21)): 404, cvelist.hourly_url(day(21), 22): 404}
     fake.records[CID] = cve(CID, state="REJECTED", updated="2026-11-22T21:15:00Z")
     monkeypatch.setattr(track, "apply_records", stop_at_the_confirmed)
-    with pytest.raises(KeyboardInterrupt):
-        run("cve", now=at(22))
+    assert run("cve", now=at(22)) == EXIT_INTERRUPTED
     monkeypatch.undo()
     state = State(workdir / "state")
     assert list(state.load_confirmed()) == [CID]

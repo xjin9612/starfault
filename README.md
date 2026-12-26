@@ -153,6 +153,7 @@ Every `starfault` command, as run by the workflows, exits with one of these code
 | `0` | Success |
 | `1` | A data source or Telegram failed; data already fetched is still saved |
 | `2` | Invalid configuration, invalid stack list, invalid `TELEGRAM_THREAD_ID` or `--backfill-days` outside 1 to 90; nothing was done |
+| `130` | The run was interrupted: the step timed out or the workflow was cancelled |
 
 ## Troubleshooting and known limitations
 

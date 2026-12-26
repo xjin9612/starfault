@@ -202,8 +202,7 @@ def test_kev_epss_is_read_again_until_it_succeeds(
 
         with monkeypatch.context() as patched:
             patched.setattr(cli, "_fetch_kev_epss", stop)
-            with pytest.raises(KeyboardInterrupt):
-                run("kev", now=NOW)
+            assert run("kev", now=NOW) == cli.EXIT_INTERRUPTED
     state = _state(workdir)
     kev = state.load_kev()
     assert kev is not None and list(kev.pending) == ["CVE-2026-90003"]
@@ -355,6 +354,25 @@ def test_invalid_thread_id_sends_nothing(
     monkeypatch.setenv("TELEGRAM_THREAD_ID", value)
     assert run("push", now=NOW) == 2
     assert run("digest", now=NOW) == 2
+    assert fake.sent == []
+
+
+@pytest.mark.parametrize("encoding", ["cp950", "utf-16"])
+def test_files_in_another_encoding_are_usage_errors(
+    run: Run, fake: FakeSources, workdir: Path, telegram: None, encoding: str
+) -> None:
+    """清單或設定檔不是 UTF-8：結束碼 2，不發送。"""
+    _setup(fake)
+    run("kev", now=NOW)
+    _add_c(fake)
+    run("kev", now=NOW)
+    listed = '[[product]]\nname = "印表機"\nmatch = ["hps"]\n'
+    (workdir / "watchlist.toml").write_bytes(listed.encode(encoding))
+    assert [run(step, now=NOW) for step in ("push", "digest")] == [2, 2]
+    (workdir / "watchlist.toml").unlink()
+    text = (workdir / "config.toml").read_text(encoding="utf-8")
+    (workdir / "config.toml").write_bytes(text.encode(encoding, errors="replace"))
+    assert [run(step, now=NOW) for step in ("kev", "push")] == [2, 2]
     assert fake.sent == []
 
 

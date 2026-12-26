@@ -133,7 +133,9 @@ def _run_all(
     digest_fails: bool = False,
     push_fails: bool = False,
     late: bool = False,
+    interrupted: str | None = None,
 ) -> Outputs:
+    """interrupted 是發送 Telegram 訊息途中被中斷的指令。"""
     root.mkdir()
     (root / "config.toml").write_text(config_text(subscribe=subscribe))
     (root / "watchlist.toml").write_text(watchlist, encoding="utf-8")
@@ -166,9 +168,14 @@ def _run_all(
         fake.telegram_fail = (digest_fails and args == ["digest"]) or (
             push_fails and args == ["push"]
         )
+        fake.on_telegram = _interrupt if args == [interrupted] else None
         with caplog.at_level(logging.DEBUG):
             codes.append(main([*base, *args], transport=fake.transport(), now=now))
     return Outputs(caplog.text.replace(str(root), ""), codes, fake, list(translated))
+
+
+def _interrupt() -> None:
+    raise KeyboardInterrupt
 
 
 def _public_files(root: Path) -> dict[str, str]:
@@ -247,7 +254,7 @@ def test_digest_with_only_the_stack_section_leaves_no_trace(
     subscribe: bool,
 ) -> None:
     wl = WATCHLIST.read_text(encoding="utf-8")
-    kw = {"subscribe": subscribe, "digest_fails": digest_fails}
+    kw: dict[str, Any] = {"subscribe": subscribe, "digest_fails": digest_fails}
     hit = _run_all(tmp_path / "hit", wl, caplog, translated, _stack_only_sources, **kw)
     miss = _run_all(tmp_path / "miss", NO_HITS, caplog, translated, _stack_only_sources, **kw)
     telegram = [u for u in hit.fake.requested if "api.telegram.org" in u]
@@ -262,7 +269,7 @@ def test_catching_up_on_late_cves_leaves_no_trace(
     tmp_path: Path, caplog: pytest.LogCaptureFixture, translated: list[str], digest_fails: bool
 ) -> None:
     wl = WATCHLIST.read_text(encoding="utf-8")
-    kw = {"late": True, "digest_fails": digest_fails}
+    kw: dict[str, Any] = {"late": True, "digest_fails": digest_fails}
     hit = _run_all(tmp_path / "hit", wl, caplog, translated, _late_sources, **kw)
     miss = _run_all(tmp_path / "miss", NO_HITS, caplog, translated, _late_sources, **kw)
     assert [u for u in hit.fake.requested if "api.telegram.org" in u], "命中的那次要嘗試補發"
@@ -280,6 +287,57 @@ def test_subscribe_kev_push_failure_leaves_no_trace(
     assert [u for u in hit.fake.requested if "api.telegram.org" in u], "命中的那次要嘗試發送"
     assert hit.codes == [0] * len(hit.codes)
     _assert_same_public_outputs(tmp_path, hit, miss)
+
+
+@pytest.mark.parametrize(
+    ("step", "sources", "subscribe"),
+    [
+        ("push", _sources, True),
+        ("digest", _stack_only_sources, True),
+        ("digest", _stack_only_sources, False),
+    ],
+    ids=["kev-push", "subscribe-digest", "stack-only-digest"],
+)
+def test_interrupted_send_leaves_the_same_state_as_no_hit(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+    translated: list[str],
+    step: str,
+    sources: Callable[[], FakeSources],
+    subscribe: bool,
+) -> None:
+    """只在命中時才發送的訊息在發送途中被中斷（步驟逾時）：狀態檔要和沒命中時一樣。
+
+    log 只多一行「執行被中斷」，不印出停在哪一行。
+    """
+    wl = WATCHLIST.read_text(encoding="utf-8")
+    kw: dict[str, Any] = {"subscribe": subscribe, "interrupted": step}
+    hit = _run_all(tmp_path / "hit", wl, caplog, translated, sources, **kw)
+    miss = _run_all(tmp_path / "miss", NO_HITS, caplog, translated, sources, **kw)
+    assert [code for code in hit.codes if code] == [130] and not any(miss.codes)
+    head, summary = {
+        "push": ("<b>KEV 新增：", " KEV 推播："),
+        "digest": ("<b>starfault 每日摘要", " 每日摘要："),
+    }[step]
+    assert not [m for m in hit.fake.sent if m.text.startswith(head)]
+    # 被中斷的指令少了結尾的統計，多一行「執行被中斷」。
+    hit_lines, miss_lines = hit.log.splitlines(), miss.log.splitlines()
+    only_hit = [line for line in hit_lines if line not in miss_lines]
+    only_miss = [line for line in miss_lines if line not in hit_lines]
+    assert len(only_hit) == 1 and only_hit[0].endswith(" 執行被中斷")
+    assert len(only_miss) == 1 and summary in only_miss[0]
+    assert _public_files(tmp_path / "hit") == _public_files(tmp_path / "miss")
+
+
+def test_interrupted_send_is_retried_when_everyone_gets_it(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, translated: list[str]
+) -> None:
+    """全發模式的 KEV 推播不取決於命中：被中斷時不寫入，下一次重發。"""
+    wl = WATCHLIST.read_text(encoding="utf-8")
+    hit = _run_all(tmp_path / "hit", wl, caplog, translated, subscribe=False, interrupted="push")
+    assert hit.codes.count(130) == 1
+    kev = json.loads((tmp_path / "hit" / "state" / "kev.json").read_text(encoding="utf-8"))
+    assert list(kev["pending"]) == ["CVE-2026-92004"]
 
 
 def test_public_outputs_contain_no_watchlist_content(

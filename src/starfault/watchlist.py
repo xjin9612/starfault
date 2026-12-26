@@ -94,7 +94,8 @@ def _terms(item: dict[str, object], key: str, index: int, *, required: bool) -> 
 
 def parse(text: str) -> Watchlist:
     try:
-        root = tomllib.loads(text)
+        # Windows 的編輯器存成 UTF-8 時常在開頭加 BOM，tomllib 不接受。
+        root = tomllib.loads(text.removeprefix("\ufeff"))
     except tomllib.TOMLDecodeError as e:
         raise WatchlistError(f"TOML 格式錯誤（{_location(e)}）") from None
     unknown = set(root) - {"product"}
@@ -130,5 +131,11 @@ def load(environ: Mapping[str, str] | None, path: Path) -> Watchlist:
     if text.strip():
         return parse(text)
     if path.is_file():
-        return parse(path.read_text(encoding="utf-8"))
+        try:
+            text = path.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            raise WatchlistError("檔案不是 UTF-8 編碼") from None
+        except OSError as e:
+            raise WatchlistError(f"無法讀取檔案：{e.strerror}") from None
+        return parse(text)
     return Watchlist()

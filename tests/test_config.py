@@ -123,3 +123,17 @@ def test_unknown_keys_and_sections_are_rejected() -> None:
 def test_missing_file_is_a_config_error(tmp_path: Path) -> None:
     with pytest.raises(ConfigError, match="無法讀取設定檔"):
         load_config(tmp_path / "missing.toml")
+
+
+@pytest.mark.parametrize("encoding", ["cp950", "utf-16"])
+def test_file_in_another_encoding_is_a_config_error(tmp_path: Path, encoding: str) -> None:
+    path = tmp_path / "config.toml"
+    path.write_bytes(config_text().encode(encoding, errors="replace"))
+    with pytest.raises(ConfigError, match="不是 UTF-8 編碼"):
+        load_config(path)
+
+
+def test_utf8_file_with_a_byte_order_mark_is_read(tmp_path: Path) -> None:
+    path = tmp_path / "config.toml"
+    path.write_bytes(config_text().encode("utf-8-sig"))
+    assert load_config(path) == parse_config(config_text())

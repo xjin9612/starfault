@@ -36,6 +36,8 @@ log = logging.getLogger("starfault")
 EXIT_FAILED = 1
 # 設定或技術棧清單格式錯誤、TELEGRAM_THREAD_ID 不合法、--backfill-days 超出範圍；沒有執行任何工作。
 EXIT_USAGE = 2
+# 收到 SIGINT：步驟逾時或 workflow 被取消。
+EXIT_INTERRUPTED = 130
 # kev 與 cve 指令每次執行各自最多抓取幾筆單筆紀錄。
 RECORD_BUDGET = 100
 # --backfill-days 的上限，與每日紀錄的保留天數相同。
@@ -595,3 +597,7 @@ def main(
     except (ConfigError, SiteDirError, UsageError) as e:
         log.error("%s", e)
         return EXIT_USAGE
+    except KeyboardInterrupt:
+        # 不讓 Python 印出呼叫堆疊：log 是公開的，停在發送途中會透露有命中。
+        log.error("執行被中斷")
+        return EXIT_INTERRUPTED

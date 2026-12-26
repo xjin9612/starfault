@@ -296,4 +296,7 @@ def load_config(path: Path) -> Config:
         text = path.read_text(encoding="utf-8")
     except OSError as e:
         raise ConfigError(f"無法讀取設定檔 {path}：{e.strerror}") from e
-    return parse_config(text)
+    except UnicodeDecodeError as e:
+        raise ConfigError(f"設定檔 {path} 不是 UTF-8 編碼") from e
+    # Windows 的編輯器存成 UTF-8 時常在開頭加 BOM，tomllib 不接受。
+    return parse_config(text.removeprefix("\ufeff"))

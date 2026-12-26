@@ -169,19 +169,36 @@ def push_kev(
         assert entry is not None
         pairs = kev_pairs(kev) + (record_pairs(entry.record) if entry.record else [])
         hits = watchlist.match_pairs(pairs)
+        stopped = None
         if hits or not subscribe:
-            try:
-                epss_read = cve_id not in kev_state.epss_due
-                send(kev_message(ctx, entry, kev, hits, epss_read=epss_read))
-            except Exception:
-                if not subscribe:
-                    raise
+            epss_read = cve_id not in kev_state.epss_due
+            message = kev_message(ctx, entry, kev, hits, epss_read=epss_read)
+            if subscribe:
+                stopped = _send_quietly(send, message)
+            else:
+                send(message)
         notified.setdefault(cve_id, {})["kev"] = iso_now(now)
         state.save_notified(notified)
         del kev_state.pending[cve_id]
         state.save_kev(kev_state)
         result.done += 1
+        if stopped:
+            raise stopped
     return result
+
+
+def _send_quietly(send: Send, message: Message) -> BaseException | None:
+    """發送失敗時不丟出。被中斷時回傳那個例外：呼叫端照常寫完狀態再丟出。
+
+    只在命中時才發送的訊息用：狀態沒有寫入會透露有命中。
+    """
+    try:
+        send(message)
+    except Exception:
+        return None
+    except BaseException as e:
+        return e
+    return None
 
 
 # UTC 日 → 該日新增或更新的紀錄。digest 用它取得技術棧比對所需的完整紀錄。
@@ -510,13 +527,14 @@ def send_digest(state: State, digest: Digest, send: Send, *, now: datetime) -> N
     """發送成功後寫入已通知與 last_day；發送失敗時不寫入並丟出 TelegramError。
 
     只有技術棧段落時，或在訂閱模式下，發送失敗照樣寫入且不丟出：不寫入與失敗的結束碼會透露有命中。
+    這兩種情況被中斷時也先寫入，再丟出中斷。
     """
+    stopped = None
     if digest.message is not None:
-        try:
+        if digest.marks and not digest.subscribe:
             send(digest.message)
-        except Exception:
-            if digest.marks and not digest.subscribe:
-                raise
+        else:
+            stopped = _send_quietly(send, digest.message)
     notified = state.load_notified()
     stamp = iso_now(now)
     for cve_id, reason in digest.marks:
@@ -536,3 +554,5 @@ def send_digest(state: State, digest: Digest, send: Send, *, now: datetime) -> N
         state.save_digest_day(digest.last_day)
     if digest.kev_counted:
         state.save_kev_counted(digest.kev_counted)
+    if stopped:
+        raise stopped
