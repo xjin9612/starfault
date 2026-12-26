@@ -358,6 +358,86 @@ def test_critical_rule_stops_once_epss_exists(run: Run, fake: FakeSources, teleg
     assert "CVE-2026-91001" not in fake.sent[0].text
 
 
+@pytest.mark.parametrize("reason", ["send fails", "cve fails"])
+def test_critical_cve_is_sent_by_a_late_digest_after_it_gets_epss(
+    run: Run, fake: FakeSources, workdir: Path, telegram: None, reason: str
+) -> None:
+    """25 日的摘要沒有發成功；26 日補發時，這筆 Critical 已經有 EPSS。"""
+    cve_id = "CVE-2026-91100"
+    fake.hourly[(date(2026, 11, 25), 22)] = [
+        cve(cve_id, published="2026-11-25T10:00:00Z", score=9.8)
+    ]
+    fake.eod[date(2026, 11, 24)] = []
+    fake.epss = epss_csv({"CVE-2020-90001": (0.5, 0.9)}, "2026-11-25")
+    if reason == "cve fails":
+        # workflow 在 cve 失敗時略過 digest。
+        fake.status[cvelist.eod_url(date(2026, 11, 24))] = 403
+        assert [run(step, now=NOW) for step in ("cve", "epss")] == [1, 0]
+    else:
+        fake.telegram_fail = True
+        assert [run(step, now=NOW) for step in ("cve", "epss", "digest")] == [0, 0, 1]
+    state = State(workdir / "state")
+    assert state.load_watch()[cve_id].no_epss == date(2026, 11, 25)
+    assert state.load_notified() == {}
+    fake.status.clear()
+    fake.telegram_fail = False
+    fake.hourly[(date(2026, 11, 26), 22)] = []
+    fake.epss = epss_csv({cve_id: (0.002, 0.4)}, "2026-11-26")
+    assert [run(step, now=NEXT_DAY) for step in ("cve", "epss", "digest")] == [0, 0, 0]
+    assert [cve_id in m.text for m in fake.sent] == [True]
+    assert state.load_watch()[cve_id].no_epss == date(2026, 11, 25)
+    later = datetime(2026, 11, 27, 22, 30, tzinfo=UTC)
+    fake.hourly[(date(2026, 11, 27), 22)] = []
+    assert [run(step, now=later) for step in ("cve", "epss", "digest")] == [0, 0, 0]
+    assert len(fake.sent) == 1
+
+
+def test_critical_cve_keeps_the_first_date_it_had_no_epss(
+    run: Run, fake: FakeSources, workdir: Path
+) -> None:
+    cve_id = "CVE-2026-91100"
+    fake.hourly[(date(2026, 11, 25), 22)] = [
+        cve(cve_id, published="2026-11-25T10:00:00Z", score=9.8)
+    ]
+    fake.eod[date(2026, 11, 24)] = []
+    assert run("cve", now=NOW) == 0
+    for day, now in ((25, NOW), (26, NEXT_DAY)):
+        fake.epss = epss_csv({"CVE-2020-90001": (0.5, 0.9)}, f"2026-11-{day}")
+        assert run("epss", now=now) == 0
+    assert State(workdir / "state").load_watch()[cve_id].no_epss == date(2026, 11, 25)
+
+
+def test_critical_cve_with_epss_when_first_compared_is_not_marked(
+    run: Run, fake: FakeSources, workdir: Path
+) -> None:
+    _sources(fake)
+    scores = {"CVE-2026-91001": (0.002, 0.1), "CVE-2026-91002": (0.25, 0.97)}
+    fake.epss = epss_csv(scores, "2026-11-25")
+    _daily(run)
+    # 因 EPSS 加入關注清單、不符合 Critical 的 CVE，之後沒有分數時也不記。
+    fake.epss = epss_csv({"CVE-2026-91001": (0.002, 0.1)}, "2026-11-26")
+    assert run("epss", now=NEXT_DAY) == 0
+    watch = State(workdir / "state").load_watch()
+    assert watch["CVE-2026-91001"].critical and watch["CVE-2026-91001"].no_epss is None
+    assert watch["CVE-2026-91002"].critical is None and watch["CVE-2026-91002"].no_epss is None
+
+
+@pytest.mark.parametrize(
+    ("no_epss", "notified", "sent"),
+    [
+        (None, {}, False),
+        (date(2026, 11, 25), {}, True),
+        (date(2026, 11, 25), {"critical": "2026-11-26T22:00:00Z"}, False),
+    ],
+)
+def test_critical_without_epss_when_first_compared_stays_pending(
+    no_epss: date | None, notified: dict[str, str], sent: bool
+) -> None:
+    w = Watch(parse_record(cve("CVE-2026-91001", score=9.8)), no_epss=no_epss)
+    e = Entry(w.id, w.record, None, w, date(2026, 11, 25), Epss(0.002, 0.1, date(2026, 11, 26)))
+    assert _critical_pending(e, notified) is sent
+
+
 @pytest.mark.parametrize(
     ("cross_day", "notified", "sent"),
     [

@@ -354,12 +354,15 @@ def _epss_section(
 
 
 def _critical_pending(e: Entry, notified: Mapping[str, str]) -> bool:
-    """還沒有 EPSS 的才推播。發布 CRITICAL_DAYS 天後才達到門檻的不看 EPSS，因 EPSS 推播過的除外。"""
+    """還沒有 EPSS 的才推播。發布 CRITICAL_DAYS 天後才達到門檻的不看 EPSS，因 EPSS 推播過的除外。
+
+    比對 EPSS 時還沒有分數的，推播成功前都算還沒有：摘要晚發時不會因為這時有了分數而漏掉。
+    """
     if notified.get("critical"):
         return False
     if e.cvss_cross and e.published and (e.cvss_cross - e.published).days >= CRITICAL_DAYS:
         return not notified.get("epss")
-    return e.epss is None
+    return e.epss is None or bool(e.watch and e.watch.no_epss)
 
 
 def _critical_section(

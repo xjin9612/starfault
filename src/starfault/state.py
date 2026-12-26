@@ -108,6 +108,8 @@ class Watch:
     cvss_cross: date | None = None
     # 第一次符合 Critical 規則的日期；「還沒有 EPSS」由推播時判斷。
     critical: date | None = None
+    # 符合 Critical 規則之後比對 EPSS 而沒有分數的 EPSS 資料日期：推播成功前都算還沒有 EPSS。
+    no_epss: date | None = None
 
     @property
     def id(self) -> str:
@@ -120,6 +122,8 @@ class Watch:
         }
         if self.cvss_cross:
             out["cvss_cross"] = self.cvss_cross.isoformat()
+        if self.no_epss:
+            out["no_epss"] = self.no_epss.isoformat()
         return out
 
     @classmethod
@@ -129,6 +133,7 @@ class Watch:
             epss_cross=date.fromisoformat(d["epss_cross"]) if d["epss_cross"] else None,
             cvss_cross=date.fromisoformat(d["cvss_cross"]) if d.get("cvss_cross") else None,
             critical=date.fromisoformat(d["critical"]) if d["critical"] else None,
+            no_epss=date.fromisoformat(d["no_epss"]) if d.get("no_epss") else None,
         )
 
 
