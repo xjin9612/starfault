@@ -203,7 +203,9 @@ def drop_versions(root: Path) -> None:
     scored_on = {row[0]: data["date"] for data in files.values() for row in data["rescored"]}
     late: dict[str, set[str]] = {}
     for data in files.values():
-        for cve_id, score, _, _, _, matched in ([*row, None, None][:6] for row in data["new"]):
+        for row in data["new"]:
+            cve_id: str = row[0]
+            score, matched = row[1], row[5] if len(row) > 5 else None
             if matched is None:
                 late.setdefault(data["date"], set()).add(cve_id)
             elif matched == -1.0 and score is not None and cve_id in scored_on:
