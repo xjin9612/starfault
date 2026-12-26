@@ -18,7 +18,6 @@ from starfault.kev import Catalog
 from starfault.records import CveRecord, RecordError, severity
 from starfault.state import (
     DAILY_KEEP_DAYS,
-    DIGEST_MAX_DAYS,
     WATCH_KEEP_DAYS,
     Daily,
     EpssMeta,
@@ -27,7 +26,6 @@ from starfault.state import (
     State,
     Unconfirmed,
     Watch,
-    backfill_matched,
     level_key,
 )
 
@@ -91,9 +89,7 @@ class _Dailies:
         self.first = today - timedelta(days=DAILY_KEEP_DAYS - 1)
         self.today = today
         self.days = {d: state.load_daily(d) for d in state.daily_days() if d >= self.first}
-        # 每日摘要的技術棧段落已處理到的日子。
-        self.digested = state.load_digest_day()
-        self.changed = backfill_matched(self.days, self.digested)
+        self.changed: set[date] = set()
         self.where = {i: d for d, daily in self.days.items() for i in daily.new}
         self.rescored = {i for daily in self.days.values() for i in daily.rescored}
 
@@ -106,22 +102,6 @@ class _Dailies:
         day = self.where.get(cve_id)
         return self.days[day].new[cve_id] if day else None
 
-    def mark_late(self, cve_id: str, day: date) -> None:
-        """day 的技術棧段落已處理過時，把寫進 day 的列留給下一次摘要。"""
-        if self.digested is None or day > self.digested:
-            return
-        if day >= self.today - timedelta(days=DIGEST_MAX_DAYS):
-            self.days[day].late.add(cve_id)
-
-    def recheck(self, cve_id: str, day: date) -> None:
-        """處理 day 的技術棧段落時再比對一次 cve_id；day 是它更新的日子。
-
-        要不要列出由摘要依 Row.matched 判斷，這裡重複記錄也不會重複列出。
-        """
-        if day >= self.today - timedelta(days=DIGEST_MAX_DAYS):
-            self.get(day).late.add(cve_id)
-            self.changed.add(day)
-
     def remove(self, cve_id: str) -> None:
         """從 new 與 rescored 移除。"""
         day = self.where.pop(cve_id, None)
@@ -132,16 +112,10 @@ class _Dailies:
         for d, daily in self.days.items():
             if daily.rescored.pop(cve_id, None) is not None:
                 self.changed.add(d)
-            if cve_id in daily.late:
-                daily.late.discard(cve_id)
-                self.changed.add(d)
         self.rescored.discard(cve_id)
 
     def move(self, cve_id: str, old: date, new: date | None) -> None:
-        """datePublished 改變時把列搬到新的日子；new 為 None 時只移除。
-
-        late 留在原來的日子：那是處理那天時要比對的 CVE，不必有列。
-        """
+        """datePublished 改變時把列搬到新的日子；new 為 None 時只移除。"""
         row = self.days[old].new.pop(cve_id)
         base = cve_id in self.days[old].baseline
         self.days[old].baseline.discard(cve_id)
@@ -152,8 +126,6 @@ class _Dailies:
         self.get(new).new[cve_id] = row
         if base:
             self.days[new].baseline.add(cve_id)
-        if row.matched is None:
-            self.mark_late(cve_id, new)
         self.where[cve_id] = new
         self.changed.add(new)
 
@@ -245,7 +217,6 @@ def apply_records(
                 # 晚於隔天才寫入的列（backfill 或停跑後補讀）沒有之前的 EPSS 可比。
                 if pub < today - timedelta(days=1):
                     dailies.days[pub].baseline.add(r.id)
-                dailies.mark_late(r.id, pub)
                 dailies.where[r.id] = pub
                 result.new += 1
                 dailies.changed.add(pub)
@@ -255,11 +226,6 @@ def apply_records(
                     dailies.rescored.add(r.id)
                     dailies.changed.add(updated)
                     result.rescored += 1
-                floor = cfg.watchlist.cvss
-                below = row.score is None or row.score < floor
-                if below and score is not None and score >= floor:
-                    # 原本未評分或低於 watchlist.cvss：達到門檻後再比對一次技術棧。
-                    dailies.recheck(r.id, updated)
                 row.score, row.sev = score, sev
                 dailies.changed.add(pub)
             if row.updated != r.updated:

@@ -1,8 +1,8 @@
 """Telegram 推播：KEV 新增的即時推播與每日摘要。
 
 技術棧的比對結果只出現在訊息裡：不寫進 log、狀態檔或網站。
-已通知清單（notified.json）只記公開規則的原因；每日摘要的技術棧段落靠 digest.json 的
-last_day 避免漏發與重發。
+已通知清單（notified.json）只記公開規則的原因；每日摘要的技術棧段落靠每日紀錄各列的
+matched 避免漏發與重發，公開規則的段落靠 digest.json 的 last_day 一天只發一次。
 
 訂閱模式（watchlist.subscribe 且有清單）只發命中清單的項目。狀態檔、log 與結束碼必須和全發時
 一樣：沒發的項目照樣標記為已處理，只發給自己的訊息發送失敗時也不丟出。
@@ -21,8 +21,8 @@ from starfault.config import Config
 from starfault.http import FetchError
 from starfault.kev import CATALOG_URL, KevEntry
 from starfault.messages import Messages
-from starfault.records import CveRecord, parse_time
-from starfault.state import DIGEST_MAX_DAYS, UNSCORED, Row, State, backfill_matched, iso_now
+from starfault.records import CveRecord, merge_versions, parse_time
+from starfault.state import DIGEST_MAX_DAYS, UNSCORED, Row, State, iso_now
 from starfault.telegram import Button
 from starfault.track import CRITICAL_DAYS, local_date
 from starfault.translate import lookup
@@ -241,13 +241,11 @@ class Digest:
     message: Message | None
     # (CVE, 原因)：發送成功後寫入 notified.json。
     marks: list[tuple[str, str]] = field(default_factory=list)
-    # 技術棧段落處理到的日子；讀取 CVE 紀錄失敗時為 None，下次重新處理。
+    # 這次摘要處理到的日子；技術棧段落讀取 CVE 紀錄失敗時為 None，下次重新處理。
     last_day: date | None = None
     # 這次的公開規則筆數算進了到這個時間為止推播過的 KEV 新增；沒有要處理的日子時為 None。
     kev_counted: datetime | None = None
-    # 處理過的日子 → 仍讀不到完整紀錄、留給下一次摘要的 CVE。
-    late: dict[date, set[str]] = field(default_factory=dict)
-    # 列所在的日子 → 這次比對過的 CVE → Row.matched。
+    # 列所在的日子 → CVE → 要記下的 Row.matched。
     matched: dict[date, dict[str, float]] = field(default_factory=dict)
     # 統計，寫進 log；不含技術棧。
     epss: int = 0
@@ -258,15 +256,60 @@ class Digest:
     subscribe: bool = False
 
 
-def late_days(state: State, today: date) -> list[date]:
-    """技術棧段落已處理過、之後又有 CVE 寫入的日子，最早到 today 之前 DIGEST_MAX_DAYS 天。"""
-    first = today - timedelta(days=DIGEST_MAX_DAYS)
-    return [d for d in state.daily_days() if first <= d < today and state.load_daily(d).late]
+@dataclass(frozen=True)
+class Turn:
+    """技術棧段落輪到比對的一列。"""
+
+    # 列所在的日子。
+    day: date
+    row: Row
+    # 套用的版本的日期，不早於回溯範圍的第一天：比對用的紀錄從這天的 delta 讀起。
+    since: date
 
 
-def _older(record: CveRecord, row: Row | None) -> bool:
+def _first_day(state: State, today: date) -> date:
+    """技術棧段落回溯範圍的第一天：今天往前 DIGEST_MAX_DAYS 天，還沒發過摘要時是昨天。"""
+    if state.load_digest_day() is None:
+        return today - timedelta(days=1)
+    return today - timedelta(days=DIGEST_MAX_DAYS)
+
+
+def stack_turns(
+    state: State, cfg: Config, today: date
+) -> tuple[dict[str, Turn], dict[date, dict[str, float]]]:
+    """回傳 (CVE → 輪到比對的列, 列所在的日子 → CVE → 不比對而直接記下的 Row.matched)。
+
+    只看每一列現在的內容：
+    - 還沒比對過（matched 是 None）：昨天以前的列輪到，今天的列等明天。
+    - 比對過：分數達到 watchlist.cvss 而 matched 低於門檻時再輪到一次。
+    列的日子與套用的版本的日期都早於回溯範圍的不比對，記下目前的分數，之後升到門檻才會輪到。
+    """
+    tz, floor = cfg.site.timezone, cfg.watchlist.cvss
+    yesterday = today - timedelta(days=1)
+    first = _first_day(state, today)
+    dailies = {day: state.load_daily(day) for day in state.daily_days()}
+    scored_on = {i: day for day, daily in dailies.items() for i in daily.rescored}
+    turns: dict[str, Turn] = {}
+    passed: dict[date, dict[str, float]] = {}
+    for day, daily in dailies.items():
+        for cve_id, row in daily.new.items():
+            if row.matched is None:
+                if day > yesterday:
+                    continue
+            elif row.score is None or not row.matched < floor <= row.score:
+                continue
+            # 版本不明的列用補上分數的日子。
+            since = local_date(row.updated, tz) if row.updated else scored_on.get(cve_id, day)
+            if max(day, since) < first:
+                passed.setdefault(day, {})[cve_id] = UNSCORED if row.score is None else row.score
+            else:
+                turns[cve_id] = Turn(day, row, max(since, first))
+    return turns, passed
+
+
+def _older(record: CveRecord, row: Row) -> bool:
     """record 是否比每日紀錄舊。版本不明的列以分數判斷。"""
-    if row is None or record.updated is None:
+    if record.updated is None:
         return False
     if row.updated is None:
         return record.rejected or row.score != (record.cvss.score if record.cvss else None)
@@ -274,47 +317,65 @@ def _older(record: CveRecord, row: Row | None) -> bool:
 
 
 def _stack_section(
-    ctx: Context,
-    state: State,
-    days: Sequence[date],
-    late: Sequence[date],
-    today: date,
-    load_records: LoadRecords,
-) -> tuple[list[str], dict[date, set[str]], dict[date, dict[str, float]]]:
-    """比對 days 各日的列與 rescored，以及 days 與 late 各日的 late。
+    ctx: Context, state: State, today: date, load_records: LoadRecords
+) -> tuple[list[str], dict[date, dict[str, float]]]:
+    """比對 stack_turns 輪到的列，回傳 (段落, Digest.matched)。
 
-    回傳 (段落, Digest.late, Digest.matched)。一筆 CVE 沒比對過，或分數達到 watchlist.cvss 而
-    上次比對時還沒達到，才比對；以比對用的紀錄的分數判斷，沒有可用的紀錄時用每日紀錄的。
-    沒有技術棧清單時不讀取紀錄，照樣記下比對過。
+    比對用的完整紀錄從輪到的列裡最早的版本那天讀到今天。版本的日期不一定是它所在的 delta 的
+    日子（例如沒有 dateUpdated 的紀錄），還有列讀不到紀錄時，補讀回溯範圍裡更早的日子。
+    沒有技術棧清單時不讀取。
     """
     cfg, m = ctx.cfg, ctx.messages
-    floor = cfg.watchlist.cvss
-    dailies = {day: state.load_daily(day) for day in state.daily_days()}
-    # cve 每次執行都會補；單獨執行摘要時這裡補上，只用來判斷，不寫回。
-    backfill_matched(dailies, state.load_digest_day())
-    # CVE → 要比對它的日子
-    candidates: dict[str, date] = {}
-    for day in sorted({*days, *late} & dailies.keys()):
-        daily = dailies[day]
-        ids = set(daily.late)
-        if day in days:
-            ids |= daily.new.keys() | daily.rescored.keys()
-        candidates |= dict.fromkeys(ids, day)
-    # 發布日改到收錄範圍之外的 CVE 已經沒有列，讀到的紀錄也比不出新舊：不比對。
-    home = {i: day for day, daily in dailies.items() for i in daily.new if i in candidates}
-    remaining: dict[date, set[str]] = {day: set() for day in (*days, *late)}
-    records: Mapping[str, CveRecord] = {}
-    if ctx.watchlist:
-        # 晚到的 CVE 出現在寫入那天的 delta，不在發布日的。
-        records = load_records(utc_days(date_range(min(remaining), today), cfg))
-    kev = ctx.view.kev_state.entries if ctx.view.kev_state else {}
-    matched: dict[date, dict[str, float]] = {}
+    turns, matched = stack_turns(state, cfg, today)
+    records: dict[str, CveRecord] = {}
+    read: set[date] = set()
+
+    def load(first: date) -> bool:
+        """讀取 first 到今天還沒讀過的日子；沒有要讀的日子時回傳 False。"""
+        days = [d for d in utc_days(date_range(first, today), cfg) if d not in read]
+        read.update(days)
+        for cve_id, record in load_records(days).items() if days else ():
+            known = records.get(cve_id)
+            # 補讀的日子比較早：版本一樣新時留先讀到的，也就是日子較晚的 delta 裡的。
+            if known is None or (record.updated or _OLDEST) > (known.updated or _OLDEST):
+                records[cve_id] = record
+        return bool(days)
+
     lines: list[tuple[float, str, str]] = []
-    for cve_id in sorted(home):
-        row = dailies[home[cve_id]].new[cve_id]
-        seen = row.matched
+    done: dict[date, dict[str, float]] = {}
+    if turns:
+        if ctx.watchlist:
+            load(min(turn.since for turn in turns.values()))
+        lines, done, waiting = _match_turns(ctx, turns, records)
+        if waiting and load(_first_day(state, today)):
+            lines, done, _ = _match_turns(ctx, turns, records)
+    for day, scores in done.items():
+        matched.setdefault(day, {}).update(scores)
+    lines.sort(key=lambda x: (-x[0], x[1]))
+    if not lines:
+        return [], matched
+    head = f"<b>{_e(m.stack_section.format(n=len(lines)))}</b>"
+    return [head, *(line for _, _, line in lines)], matched
+
+
+def _match_turns(
+    ctx: Context, turns: Mapping[str, Turn], records: Mapping[str, CveRecord]
+) -> tuple[list[tuple[float, str, str]], dict[date, dict[str, float]], bool]:
+    """回傳 (命中的 (分數, CVE, 訊息行), 列所在的日子 → CVE → Row.matched, 是否有列讀不到紀錄)。
+
+    以比對用的紀錄的分數判斷與顯示：還沒有分數或達到 watchlist.cvss 的才比對清單；比對過的列
+    要從門檻以下升到門檻以上才算。讀不到紀錄、只讀到比列舊的版本，或讀到撤回的版本時，
+    這一列不變，下一次再輪到。沒有技術棧清單時照樣記下 matched。
+    """
+    floor = ctx.cfg.watchlist.cvss
+    kev = ctx.view.kev_state.entries if ctx.view.kev_state else {}
+    lines: list[tuple[float, str, str]] = []
+    matched: dict[date, dict[str, float]] = {}
+    waiting = False
+    for cve_id, turn in sorted(turns.items()):
+        row = turn.row
         entry = ctx.view.get(cve_id)
-        # delta 只讀得到較舊的備援檔時，改用關注清單的紀錄。
+        # delta 只讀得到較舊的備援檔時，改用關注清單的紀錄；只有網站收錄的 CVE 找得到。
         found = [r for r in (records.get(cve_id), entry.record if entry else None) if r]
         record = max(found, key=lambda r: r.updated or _OLDEST, default=None)
         if record is not None and _older(record, row):
@@ -323,24 +384,20 @@ def _stack_section(
         if record is not None and record.rejected:
             continue
         score = row.score if record is None else record.cvss.score if record.cvss else None
-        if seen is not None and (score is None or not seen < floor <= score):
+        if row.matched is not None and (score is None or not row.matched < floor <= score):
             continue
         current = UNSCORED if score is None else score
         if score is None or score >= floor:
             if ctx.watchlist and record is None:
-                remaining[candidates[cve_id]].add(cve_id)
+                waiting = True
                 continue
             if record is not None:
                 pairs = record_pairs(record) + (kev_pairs(kev[cve_id]) if cve_id in kev else [])
                 hits = ctx.watchlist.match_pairs(pairs)
                 if hits:
                     lines.append((current, cve_id, _stack_line(ctx, record, hits)))
-        matched.setdefault(home[cve_id], {})[cve_id] = current
-    lines.sort(key=lambda x: (-x[0], x[1]))
-    if not lines:
-        return [], remaining, matched
-    head = f"<b>{_e(m.stack_section.format(n=len(lines)))}</b>"
-    return [head, *(line for _, _, line in lines)], remaining, matched
+        matched.setdefault(turn.day, {})[cve_id] = current
+    return lines, matched, waiting
 
 
 def _stack_line(ctx: Context, record: CveRecord, hits: Sequence[Product]) -> str:
@@ -354,8 +411,9 @@ def _stack_line(ctx: Context, record: CveRecord, hits: Sequence[Product]) -> str
         for a in (*record.affected, *record.adp_affected)
         if any(p.matches(a.vendor, a.product) or any(p.matches(*c) for c in a.cpes) for p in hits)
     ]
-    versions = ", ".join(dict.fromkeys(a.versions for a in affected if a.versions))
-    fixed = ", ".join(dict.fromkeys(a.fixed for a in affected if a.fixed))
+    # 命中的受影響產品很多時，這一行不能長到超過一則訊息的上限。
+    versions = merge_versions((a.versions, a.version_items) for a in affected if a.versions)
+    fixed = merge_versions((a.fixed, a.fixed_items) for a in affected if a.fixed)
     detail = m.sep.join(
         [
             m.affected.format(v=versions) if versions else m.affected_unknown,
@@ -490,14 +548,12 @@ def build_digest(
 ) -> Digest:
     """組出每日摘要。三類都沒有時 message 為 None，但 last_day 照常前進。
 
-    技術棧段落處理 digest.last_day 之後到昨天（最多 DIGEST_MAX_DAYS 天）的新 CVE 與補上分數的 CVE，
-    以及更早的日子裡晚到的 CVE；沒有 last_day 時只處理昨天。
-    last_day 已經是昨天時只輸出技術棧段落。
+    公開規則的段落一天只發一次：last_day 已經是昨天時只輸出技術棧段落。
+    技術棧段落每次都比對 stack_turns 輪到的列。
     """
     today = local_date(now, cfg.site.timezone)
     yesterday = today - timedelta(days=1)
     days = digest_days(state, today)
-    late = [d for d in late_days(state, today) if d not in days]
     view = build_view(state, cfg, today)
     ctx = Context(cfg, messages, view, translations, watchlist)
     notified = state.load_notified()
@@ -515,20 +571,16 @@ def build_digest(
         marks,
         yesterday,
         now if days else None,
-        {d: set() for d in late},
         epss=len(epss_ids),
         critical=len(critical_ids),
         subscribe=subscribe,
     )
     stack: list[str] = []
-    if days or late:
-        try:
-            found = _stack_section(ctx, state, days, late, today, load_records)
-            stack, digest.late, digest.matched = found
-        except FetchError as e:
-            digest.stack_error = e
-            digest.last_day = None
-            digest.late = {}
+    try:
+        stack, digest.matched = _stack_section(ctx, state, today, load_records)
+    except FetchError as e:
+        digest.stack_error = e
+        digest.last_day = None
     if subscribe:
         kev = ctx.view.kev_state.entries.values() if ctx.view.kev_state else []
         counts = {
@@ -558,7 +610,7 @@ def build_digest(
 
 
 def send_digest(state: State, digest: Digest, send: Send, *, now: datetime) -> None:
-    """發送成功後寫入已通知與 last_day；發送失敗時不寫入並丟出 TelegramError。
+    """發送成功後寫入已通知、各列的 matched 與 last_day；發送失敗時不寫入並丟出 TelegramError。
 
     只有技術棧段落時，或在訂閱模式下，發送失敗照樣寫入且不丟出：不寫入與失敗的結束碼會透露有命中。
     這兩種情況被中斷時也先寫入，再丟出中斷。
@@ -574,13 +626,8 @@ def send_digest(state: State, digest: Digest, send: Send, *, now: datetime) -> N
     for cve_id, reason in digest.marks:
         notified.setdefault(cve_id, {})[reason] = stamp
     state.save_notified(notified)
-    for day in sorted({*digest.late, *digest.matched}):
+    for day, scores in sorted(digest.matched.items()):
         daily = state.load_daily(day)
-        scores = digest.matched.get(day, {})
-        ids = digest.late.get(day, daily.late)
-        if not scores and daily.late == ids:
-            continue
-        daily.late = ids
         for cve_id, score in scores.items():
             daily.new[cve_id].matched = score
         state.save_daily(daily)

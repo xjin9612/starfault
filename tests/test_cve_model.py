@@ -337,7 +337,7 @@ def _check_progress(
 
     if not complete:
         return
-    # 讀得到的最新檔案都讀了；每次最多下載 7 個過去日子的檔案，由新到舊。
+    # 讀得到的最新檔案都讀了；每次最多下載 MAX_EOD_DAYS 個過去日子的檔案，由新到舊。
     # 最早的待讀日之後，讀過而沒有版本紀錄的日子也要重讀，同樣佔額度。
     latest = {d: max(h for x, h in available if x == d) for d, _ in available}
     assert after.reached(today, latest.get(today, 0))
@@ -348,7 +348,7 @@ def _check_progress(
         for i in range((today - first).days)
         if before.done(first + timedelta(days=i)) and first + timedelta(days=i) not in recorded
     }
-    for day in sorted(waiting | again, reverse=True)[:7]:
+    for day in sorted(waiting | again, reverse=True)[: cvelist.MAX_EOD_DAYS]:
         if day in waiting and not (blocked and day <= blocked):
             assert after.reached(day, latest.get(day, 0))
 

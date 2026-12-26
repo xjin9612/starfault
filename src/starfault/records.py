@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
@@ -78,6 +79,10 @@ class Affected:
     fixed: str | None
     # CPE 的 (vendor, product)，給技術棧比對用。
     cpes: tuple[tuple[str, str], ...] = ()
+    # versions 與 fixed 各自的項目，合併幾項產品的版本時用：版本字串本身可能含「, 」，
+    # 不能從摘要拆回來。不寫進狀態檔，讀回的紀錄是 None。
+    version_items: tuple[str, ...] | None = field(default=None, compare=False)
+    fixed_items: tuple[str, ...] | None = field(default=None, compare=False)
 
     def to_json(self) -> dict[str, Any]:
         return {
@@ -255,11 +260,28 @@ def _usable_version(version: dict[str, Any], key: str) -> str | None:
     return value
 
 
-def _join(values: list[str]) -> str:
+def join_versions(values: Iterable[str], more: bool = False) -> str:
+    """去掉重複的；超過 VERSIONS_MAX 個時只列出前面的，其餘以「…」表示。more 表示另有沒列的。"""
     unique = list(dict.fromkeys(values))
-    if len(unique) > VERSIONS_MAX:
+    if more or len(unique) > VERSIONS_MAX:
         return ", ".join(unique[:VERSIONS_MAX]) + "…"
     return ", ".join(unique)
+
+
+def merge_versions(parts: Iterable[tuple[str, tuple[str, ...] | None]]) -> str:
+    """把幾項產品的版本合成一份摘要，上限與 join_versions 相同。
+
+    parts 是各項產品的 (摘要, 各自的項目)。沒有各自的項目時，整份摘要當成一項，不拆開。
+    """
+    items: list[str] = []
+    more = False
+    for summary, parsed in parts:
+        if parsed is None:
+            more = more or summary.endswith("…")
+            items.append(summary.removesuffix("…"))
+        else:
+            items += parsed
+    return join_versions(items, more)
 
 
 def _affected(entry: dict[str, Any]) -> Affected:
@@ -295,7 +317,15 @@ def _affected(entry: dict[str, Any]) -> Affected:
             if pair is not None and pair[1] not in _NO_VALUE
         )
     )
-    return Affected(vendor, product, _join(ranges), _join(fixed) or None, cpes)
+    return Affected(
+        vendor,
+        product,
+        join_versions(ranges),
+        join_versions(fixed) or None,
+        cpes,
+        tuple(ranges),
+        tuple(fixed),
+    )
 
 
 def _references(

@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import json
+from collections.abc import Mapping, Sequence
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any
 
 import pytest
@@ -11,6 +14,7 @@ import pytest
 from starfault import cvelist
 from starfault.epss import EpssData
 from starfault.http import Http
+from starfault.jsonio import write_json
 from starfault.kev import parse_catalog
 from starfault.records import parse_record
 from starfault.state import UNSCORED, Daily, Row, State, Unconfirmed, Watch
@@ -203,40 +207,122 @@ def test_daily_row_leaves_out_trailing_fields_without_a_value(row: Row, tail: li
     assert Daily.from_json(daily.to_json()).new == daily.new
 
 
-def test_rows_whose_turn_has_passed_get_matched(tmp_path: Path) -> None:
-    """技術棧段落處理過的日子裡，沒有 matched 也不在 late 的列補上 matched 並存檔。"""
-    state = State(tmp_path)
-    processed, waiting = date(2026, 11, 24), date(2026, 11, 26)
-    rows = {
-        "CVE-2026-94001": Row(8.0, "high"),
-        "CVE-2026-94002": Row(None, "none"),
-        "CVE-2026-94003": Row(8.0, "high"),
-        "CVE-2026-94004": Row(6.0, "medium"),
-        "CVE-2026-94005": Row(8.0, "high", matched=5.0),
-        "CVE-2026-94006": Row(8.0, "high"),
+def _old_daily(
+    state: State,
+    day: int,
+    rows: Mapping[str, float | None],
+    *,
+    rescored: Mapping[str, float] = MappingProxyType({}),
+    late: Sequence[str] = (),
+) -> None:
+    """寫入列沒有 matched 欄位的每日檔；late 是那種檔案記錄還沒比對的 CVE 的地方。"""
+    data: dict[str, Any] = {
+        "date": f"2026-11-{day}",
+        "new": [[i, score, "none" if score is None else "high", None] for i, score in rows.items()],
+        "rescored": [[i, score, "high"] for i, score in rescored.items()],
+        "baseline": [],
     }
-    state.save_daily(Daily(processed, new=rows, late={"CVE-2026-94003"}))
-    state.save_daily(Daily(date(2026, 11, 25), late={"CVE-2026-94006"}))
-    state.save_daily(
-        Daily(
-            waiting,
-            new={"CVE-2026-94007": Row(8.0, "high")},
-            rescored={"CVE-2026-94004": (6.0, "medium")},
-        )
-    )
+    if late:
+        data["late"] = list(late)
+    write_json(state.root / "daily" / f"2026-11-{day}.json", data)
+
+
+def _old_state(state: State) -> None:
+    """技術棧段落處理到 25 日的狀態檔，列都沒有 matched 欄位。"""
+    rows: dict[str, float | None] = {f"CVE-2026-9400{n}": 8.0 for n in (1, 3, 5, 6)}
+    rows |= {"CVE-2026-94002": None, "CVE-2026-94004": 6.0}
+    _old_daily(state, 24, rows, late=["CVE-2026-94003"])
+    _old_daily(state, 25, {}, rescored={"CVE-2026-94006": 8.0}, late=["CVE-2026-94006"])
+    _old_daily(state, 26, {"CVE-2026-94007": 8.0}, rescored={"CVE-2026-94004": 6.0})
     state.save_digest_day(date(2026, 11, 25))
-    apply_records(state, [], CFG, TODAY, set(), SINCE)
-    assert {i: r.matched for i, r in state.load_daily(processed).new.items()} == {
+
+
+def _matched(state: State, day: int) -> dict[str, float | None]:
+    return {i: row.matched for i, row in state.load_daily(date(2026, 11, day)).new.items()}
+
+
+def _daily_files(state: State) -> dict[str, str]:
+    return {p.name: p.read_text(encoding="utf-8") for p in sorted(state.root.rglob("*.json"))}
+
+
+def test_upgrade_gives_rows_of_processed_days_matched(tmp_path: Path) -> None:
+    """列沒有 matched 欄位的狀態檔：last_day 以前的日子裡，不在那天 late 的列補上 matched。"""
+    state = State(tmp_path)
+    _old_state(state)
+    state.upgrade_daily()
+    assert _matched(state, 24) == {
         "CVE-2026-94001": 8.0,
         "CVE-2026-94002": UNSCORED,
         # 還在那天的 late 裡等。
         "CVE-2026-94003": None,
         # 第一次的分數記在還沒處理的日子、列在另一天的 late：當成比對時還沒有分數。
         "CVE-2026-94004": UNSCORED,
-        "CVE-2026-94005": 5.0,
+        "CVE-2026-94005": 8.0,
         "CVE-2026-94006": UNSCORED,
     }
-    assert state.load_daily(waiting).new["CVE-2026-94007"].matched is None
+    assert _matched(state, 26) == {"CVE-2026-94007": None}
+    files = _daily_files(state)
+    assert not any('"late"' in text for text in files.values())
+    assert json.loads(files["digest.json"]) == {"daily_format": 2, "last_day": "2026-11-25"}
+
+
+def test_upgrade_runs_once(tmp_path: Path) -> None:
+    """daily_format 寫入之後，處理過的日子裡還沒比對的列不會再被補上 matched。"""
+    state = State(tmp_path)
+    _old_state(state)
+    state.upgrade_daily()
+    daily = state.load_daily(date(2026, 11, 24))
+    daily.new["CVE-2026-94008"] = Row(8.0, "high")
+    state.save_daily(daily)
+    before = _daily_files(state)
+    state.upgrade_daily()
+    apply_records(state, [], CFG, TODAY, set(), SINCE)
+    assert _daily_files(state) == before
+    assert _matched(state, 24)["CVE-2026-94008"] is None
+
+
+def test_upgrade_without_a_processed_day_only_marks_the_format(tmp_path: Path) -> None:
+    state = State(tmp_path)
+    _old_daily(state, 24, {"CVE-2026-94001": 8.0}, late=["CVE-2026-94001"])
+    state.upgrade_daily()
+    assert _matched(state, 24) == {"CVE-2026-94001": None}
+    assert json.loads(_daily_files(state)["digest.json"]) == {"daily_format": 2}
+    assert '"late"' not in _daily_files(state)["2026-11-24.json"]
+
+
+def test_upgrade_stopped_before_a_write_and_run_again_ends_the_same(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    done = State(tmp_path / "done")
+    _old_state(done)
+    writes = 0
+
+    def count(path: Path, obj: Any) -> None:
+        nonlocal writes
+        writes += 1
+        write_json(path, obj)
+
+    monkeypatch.setattr("starfault.state.write_json", count)
+    done.upgrade_daily()
+    assert writes > 3
+    for stop in range(1, writes + 1):
+        left = stop
+
+        def stopping(path: Path, obj: Any) -> None:
+            nonlocal left
+            left -= 1
+            if left == 0:
+                raise KeyboardInterrupt
+            write_json(path, obj)
+
+        state = State(tmp_path / f"stop{stop}")
+        _old_state(state)
+        monkeypatch.setattr("starfault.state.write_json", stopping)
+        with pytest.raises(KeyboardInterrupt):
+            state.upgrade_daily()
+        monkeypatch.setattr("starfault.state.write_json", write_json)
+        state.upgrade_daily()
+        assert _daily_files(state) == _daily_files(done), f"在第 {stop} 次寫入之前停止"
 
 
 def test_rejected_record_is_removed_from_rescored(tmp_path: Path) -> None:

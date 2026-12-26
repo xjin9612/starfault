@@ -13,6 +13,7 @@ from starfault.records import (
     TITLE_MAX,
     RecordError,
     first_sentence,
+    merge_versions,
     parse_record,
     record_from_json,
     record_to_json,
@@ -142,6 +143,33 @@ def test_version_list_limits() -> None:
     assert _versions(*many)[0] == "1.0, 1.1, 1.2, 1.3…"
     long = "pkg:generic/example@" + "1" * 30
     assert _versions({"version": long, "status": "affected"})[0] == ""
+
+
+def _affected(product: str, *versions: str) -> dict[str, Any]:
+    listed = [{"version": v, "status": "affected"} for v in versions]
+    return {"vendor": "Quarrel", "product": product, "versions": listed}
+
+
+def test_merged_versions_are_counted_by_item() -> None:
+    """合併幾項產品的版本：含「, 」的版本字串也是一個項目，不拆開來數，也不拆開來去掉重複。"""
+    affected = [
+        _affected("Harbor", ">= 2.0.0, < 2.5.1", "4.1"),
+        _affected("Harbor LTS", ">= 2.0.0, < 3.0.0", "4.1"),
+    ]
+    r = parse_record(cve("CVE-2026-90001", affected=affected))
+    merged = merge_versions((a.versions, a.version_items) for a in r.affected)
+    assert merged == ">= 2.0.0, < 2.5.1, 4.1, >= 2.0.0, < 3.0.0"
+
+
+def test_versions_of_a_record_read_back_are_merged_by_summary() -> None:
+    """從狀態檔讀回的紀錄沒有各自的項目：每項產品的摘要當成一項，被截過的結尾只留一個「…」。"""
+    six = [f"1.{n}, 2.{n}" for n in range(6)]
+    affected = [_affected("Harbor", *six), _affected("Harbor LTS", *six), _affected("Pier", six[0])]
+    r = parse_record(cve("CVE-2026-90001", affected=affected))
+    back = record_from_json(json.loads(json.dumps(record_to_json(r))))
+    assert back == r and [a.version_items for a in back.affected] == [None, None, None]
+    merged = merge_versions((a.versions, a.version_items) for a in back.affected)
+    assert merged == "1.0, 2.0, 1.1, 2.1, 1.2, 2.2, 1.3, 2.3, 1.0, 2.0…"
 
 
 @pytest.mark.parametrize(

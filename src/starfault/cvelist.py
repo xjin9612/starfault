@@ -25,7 +25,8 @@ RAW = "https://raw.githubusercontent.com/CVEProject/cvelistV5/main/cves"
 # 單一紀錄超過這個大小視為異常，不解壓縮。
 MAX_MEMBER_BYTES = 5 * 1024 * 1024
 # 每次執行最多下載幾個過去日子的 delta，--backfill-days 指定的日子另計。
-MAX_EOD_DAYS = 7
+# 每日摘要的技術棧段落回溯 7 個當地日，最多跨 8 個 UTC 日：停跑後恢復的那一次就要補到。
+MAX_EOD_DAYS = 8
 # end_of_day 涵蓋到當天的 24 時；hourly 是 0 到 23 時。
 EOD_HOUR = 24
 # 服務連續這麼多次無法使用時停止讀取，下次再讀。

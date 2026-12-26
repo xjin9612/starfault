@@ -231,6 +231,7 @@ def cmd_cve(args: argparse.Namespace, cfg: Config, env: _Env) -> int:
     if args.backfill_days is not None and not 1 <= args.backfill_days <= MAX_BACKFILL_DAYS:
         raise UsageError(f"--backfill-days 必須是 1 到 {MAX_BACKFILL_DAYS}")
     state = State(args.state)
+    state.upgrade_daily()
     now = env.now()
     utc_now = now.astimezone(UTC)
     utc_today = utc_now.date()
@@ -385,6 +386,7 @@ def _newest(days: Iterable[Mapping[str, datetime | None]]) -> dict[str, datetime
 
 def cmd_epss(args: argparse.Namespace, cfg: Config, env: _Env) -> int:
     state = State(args.state)
+    state.upgrade_daily()
     now = env.now()
     today = _today(cfg, now)
     kev_ids = _kev_ids(state)
@@ -488,9 +490,11 @@ def cmd_digest(args: argparse.Namespace, cfg: Config, env: _Env) -> int:
         log.info("未設定 TELEGRAM_BOT_TOKEN 或 TELEGRAM_CHAT_ID，略過每日摘要")
         return 0
     now = env.now()
-    # 備援排程在同一天再跑一次時，只補發之後才讀到的 CVE 的技術棧段落。
+    state.upgrade_daily()
+    # 備援排程在同一天再跑一次時，只比對之後才輪到的列。
     today = _today(cfg, now)
-    if state.load_digest_day() == today - timedelta(days=1) and not notify.late_days(state, today):
+    turns, _ = notify.stack_turns(state, cfg, today)
+    if state.load_digest_day() == today - timedelta(days=1) and not turns:
         log.info("今天的每日摘要已處理，略過")
         return 0
     http = env.http()

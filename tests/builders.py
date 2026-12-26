@@ -12,10 +12,13 @@ import re
 import shutil
 import zipfile
 from collections.abc import Sequence
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from starfault.config import Config, parse_config
+from starfault import notify
+from starfault.config import Config, load_config, parse_config
+from starfault.state import State
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
@@ -175,15 +178,45 @@ def fixture_record(cve_id: str) -> dict[str, Any]:
     return data
 
 
-def drop_versions(root: Path) -> None:
-    """把 root 的狀態檔改成沒有記錄版本與各日讀取進度的格式。
+def waiting(root: Path, now: datetime) -> set[str]:
+    """root 的 config.toml 與 state/ 下，now 執行的每日摘要輪到比對技術棧的 CVE。"""
+    cfg = load_config(root / "config.toml")
+    today = now.astimezone(cfg.site.timezone).date()
+    return set(notify.stack_turns(State(root / "state"), cfg, today)[0])
 
-    每日列只有四欄，cvelist.json 沒有 hours 與 start，沒有 seen/。
+
+def drop_versions(root: Path) -> None:
+    """把 root 的狀態檔改成沒有記錄版本、各日讀取進度與 matched 的格式。
+
+    每日列只有四欄。digest.last_day 以前的日子裡，還沒比對的列記在那天的 late，未評分時比對過、
+    之後補上分數的 CVE 記在 rescored 那天的 late。digest.json 沒有 daily_format，cvelist.json
+    沒有 hours 與 start，沒有 seen/。
     """
-    for path in (root / "daily").glob("*.json"):
-        data = json.loads(path.read_text(encoding="utf-8"))
+    digest_path = root / "digest.json"
+    digest = json.loads(digest_path.read_text(encoding="utf-8")) if digest_path.is_file() else {}
+    last = digest.pop("last_day", "")
+    files = {
+        path: json.loads(path.read_text(encoding="utf-8"))
+        for path in sorted((root / "daily").glob("*.json"))
+    }
+    scored_on = {row[0]: data["date"] for data in files.values() for row in data["rescored"]}
+    late: dict[str, set[str]] = {}
+    for data in files.values():
+        for cve_id, score, _, _, _, matched in ([*row, None, None][:6] for row in data["new"]):
+            if matched is None:
+                late.setdefault(data["date"], set()).add(cve_id)
+            elif matched == -1.0 and score is not None and cve_id in scored_on:
+                late.setdefault(scored_on[cve_id], set()).add(cve_id)
         data["new"] = [row[:4] for row in data["new"]]
+    for data in files.values():
+        if data["date"] <= last and data["date"] in late:
+            data["late"] = sorted(late[data["date"]])
+    for path, data in files.items():
         path.write_text(json.dumps(data), encoding="utf-8")
+    if last:
+        digest_path.write_text(json.dumps({"last_day": last}), encoding="utf-8")
+    else:
+        digest_path.unlink(missing_ok=True)
     path = root / "cvelist.json"
     data = json.loads(path.read_text(encoding="utf-8"))
     del data["hours"]

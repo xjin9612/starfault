@@ -36,6 +36,8 @@ WATCH_KEEP_DAYS = 90
 SOURCES = ("cve", "kev", "epss")
 # Row.matched：比對時還沒有分數。比任何門檻都低，之後達到門檻時會再比對一次。
 UNSCORED = -1.0
+# digest.json 的 daily_format：daily/ 的列以 matched 記錄技術棧段落比對過的分數。
+DAILY_FORMAT = 2
 
 
 @dataclass
@@ -49,7 +51,7 @@ class Row:
     # 套用的版本的 dateUpdated；版本不明時為 None。
     updated: datetime | None = None
     # 每日摘要上一次拿它比對技術棧時的分數，那時還沒有分數是 UNSCORED；還沒比對過時為 None。
-    # 有沒有命中都記，不透露比對結果。
+    # 有沒有命中都記，不透露比對結果。超出回溯範圍而不比對的列也記下：之後升到門檻才輪到。
     matched: float | None = None
 
 
@@ -63,20 +65,14 @@ class Daily:
     rescored: dict[str, tuple[float, str]] = field(default_factory=dict)
     # 還沒和 EPSS 比對過、不知道何時跨過門檻的列：下一次 EPSS 只記錄，不算首次跨過。
     baseline: set[str] = field(default_factory=set)
-    # 處理這天的技術棧段落時另外要比對的 CVE：段落處理過之後才寫進這天的列，以及在這天
-    # 分數升到 watchlist.cvss 以上的 CVE。
-    late: set[str] = field(default_factory=set)
 
     def to_json(self) -> dict[str, Any]:
-        out: dict[str, Any] = {
+        return {
             "date": self.day.isoformat(),
             "new": [_row_to_json(i, r) for i, r in sorted(self.new.items())],
             "rescored": [[i, s, sev] for i, (s, sev) in sorted(self.rescored.items())],
             "baseline": sorted(self.baseline),
         }
-        if self.late:
-            out["late"] = sorted(self.late)
-        return out
 
     @classmethod
     def from_json(cls, d: dict[str, Any]) -> Daily:
@@ -88,31 +84,7 @@ class Daily:
             },
             rescored={i: (s, sev) for i, s, sev in d["rescored"]},
             baseline=set(d["baseline"]),
-            late=set(d.get("late", [])),
         )
-
-
-def backfill_matched(dailies: Mapping[date, Daily], digested: date | None) -> set[date]:
-    """技術棧段落處理過的日子裡，沒有 matched 也不在那天 late 的列補上 matched；回傳有變動的日子。
-
-    這些列不會再輪到：狀態檔裡沒有 matched 欄位而比對過的列，或寫入時已經超出摘要回溯範圍的列。
-    當成以目前的分數比對過；還有待比對紀錄（任一天的 late、還沒處理的日子的 rescored）的
-    當成比對時還沒有分數，達到門檻時才會列出。要在套用新的版本之前呼叫。
-    """
-    if digested is None:
-        return set()
-    pending = {i for daily in dailies.values() for i in daily.late}
-    pending |= {i for day, daily in dailies.items() if day > digested for i in daily.rescored}
-    changed: set[date] = set()
-    for day, daily in dailies.items():
-        if day > digested:
-            continue
-        for cve_id, row in daily.new.items():
-            if row.matched is None and cve_id not in daily.late:
-                unscored = cve_id in pending or row.score is None
-                row.matched = UNSCORED if unscored else row.score
-                changed.add(day)
-    return changed
 
 
 def _row_to_json(cve_id: str, row: Row) -> list[Any]:
@@ -272,9 +244,9 @@ class State:
     def save_notified(self, notified: dict[str, dict[str, str]]) -> None:
         write_json(self.root / "notified.json", notified)
 
-    def _digest(self) -> dict[str, str]:
+    def _digest(self) -> dict[str, Any]:
         path = self.root / "digest.json"
-        loaded: dict[str, str] = read_json(path) if path.is_file() else {}
+        loaded: dict[str, Any] = read_json(path) if path.is_file() else {}
         return loaded
 
     def load_digest_day(self) -> date | None:
@@ -458,6 +430,42 @@ class State:
 
     def save_daily(self, daily: Daily) -> None:
         write_json(self._daily_dir / f"{daily.day.isoformat()}.json", daily.to_json())
+
+    def upgrade_daily(self) -> None:
+        """把 daily/ 改成列有 matched 欄位的格式；daily_format 已經是 DAILY_FORMAT 時不做事。
+
+        沒有 matched 欄位的檔案以 late 記錄 digest.last_day 以前的日子裡還沒比對的 CVE：
+        列所在那天的 late 是還沒比對的列，其他日子的 late 與 last_day 之後的 rescored 是補上
+        分數後還沒比對的。前者不補 matched；後者當成比對時還沒有分數，達到門檻時會列出；
+        其餘當成以目前的分數比對過。補完記下 daily_format 1 才刪除 late：中途停止時下一次
+        接著做，結果相同。要在讀寫 daily/ 之前呼叫。
+        """
+        stage = self._digest().get("daily_format", 0)
+        if stage == DAILY_FORMAT:
+            return
+        paths = sorted(self._daily_dir.glob("*.json")) if self._daily_dir.is_dir() else []
+        files = {path: read_json(path) for path in paths}
+        if stage == 0:
+            # 沒有 last_day 時沒有處理過的日子。
+            last = self._digest().get("last_day", "")
+            pending = {i for d in files.values() for i in d.get("late", [])}
+            pending |= {i for d in files.values() if d["date"] > last for i, *_ in d["rescored"]}
+            for path, d in files.items():
+                late = set(d.get("late", []))
+                changed = False
+                for row in d["new"] if d["date"] <= last else []:
+                    cve_id, score, _, _, updated, matched = _pad(row)
+                    if matched is None and cve_id not in late:
+                        unscored = cve_id in pending or score is None
+                        row[4:] = [updated, UNSCORED if unscored else score]
+                        changed = True
+                if changed:
+                    write_json(path, d)
+            write_json(self.root / "digest.json", self._digest() | {"daily_format": 1})
+        for path, d in files.items():
+            if d.pop("late", None) is not None:
+                write_json(path, d)
+        write_json(self.root / "digest.json", self._digest() | {"daily_format": DAILY_FORMAT})
 
     def prune_daily(self, today: date) -> None:
         for day in self.daily_days():

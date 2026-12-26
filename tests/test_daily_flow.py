@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import logging
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
@@ -29,6 +30,7 @@ from tests.builders import (
     kev_feed,
     kev_item,
     make_config,
+    waiting,
 )
 from tests.conftest import Run
 from tests.fakes import FakeSources
@@ -269,7 +271,8 @@ def test_subscribe_summary_counts_each_kev_addition_once(
     fake.kev = kev_feed(items[:2])
     assert [run(step, now=NOW, watchlist=WATCHLIST) for step in ("kev", "push")] == [0, 0]
     fake.eod[date(2026, 11, 24)] = []
-    fake.hourly[(date(2026, 11, 25), 22)] = []
+    # 有輪到比對的列，摘要才會重新讀取 delta。
+    fake.hourly[(date(2026, 11, 25), 22)] = [N2]
     assert run("cve", now=NOW) == 0
     fake.status[cvelist.hourly_url(date(2026, 11, 25), 22)] = 403
     assert run("digest", now=NOW, watchlist=WATCHLIST) == 1
@@ -343,7 +346,7 @@ def test_backup_run_leaves_kev_additions_for_the_next_summary(
     assert [run(step, now=BACKUP, watchlist=WATCHLIST) for step in ("cve", "digest")] == [0, 0]
     state = State(workdir / "state")
     assert fake.sent == [] and state.load_kev_counted() == NOW
-    assert state.load_daily(date(2026, 11, 25)).late == set()
+    assert waiting(workdir, BACKUP) == set()
     fake.hourly[(date(2026, 11, 26), 22)] = []
     assert [run(step, now=NEXT_DAY, watchlist=WATCHLIST) for step in ("cve", "digest")] == [0, 0]
     tail = "公開規則：KEV 新增 1、EPSS 跨過 10% 0、Critical（CVSS ≥ 9.0）0"
@@ -1302,8 +1305,8 @@ def test_long_outage_catches_up_over_several_runs(
         fake.requested.clear()
         assert run("cve", now=NOW) == 0
         read.append([u for u in fake.requested if "end_of_day" in u])
-    assert read[0] == [cvelist.eod_url(date(2026, 11, d)) for d in range(24, 17, -1)]
-    assert [len(r) for r in read] == [7, 7, 7, 2]
+    assert read[0] == [cvelist.eod_url(date(2026, 11, d)) for d in range(24, 16, -1)]
+    assert [len(r) for r in read] == [8, 8, 7, 0]
     assert state.load_missing_eod() == set()
     assert "CVE-2026-91100" in state.load_daily(date(2026, 11, 5)).new
 
@@ -1379,7 +1382,7 @@ def test_reading_goes_on_after_failures_that_are_not_consecutive(
     for d in (24, 23, 21, 20):
         fake.status[cvelist.eod_url(date(2026, 11, d))] = 429
     assert run("cve", now=NOW) == 1
-    # 4 個失敗，加上每次最多下載的 7 個檔案。
+    # 4 個失敗，加上每次最多下載的檔案數。
     assert len([u for u in fake.requested if "end_of_day" in u]) == 4 + cvelist.MAX_EOD_DAYS
 
 
@@ -1534,7 +1537,7 @@ def test_cves_read_after_the_digest_are_sent_once_by_the_backup_run(
     # 補發的只有技術棧段落；公開規則的項目留到隔天的摘要。
     assert "<b>你的技術棧（1）</b>" in text and "CVE-2026-91003" in text
     assert "CVSS ≥" not in text and "EPSS" not in text
-    assert state.load_daily(date(2026, 11, 25)).late == set()
+    assert waiting(workdir, BACKUP) == set()
     assert _daily(run, BACKUP) == [0, 0, 0]
     assert len(fake.sent) == before + 1
 
@@ -1546,8 +1549,24 @@ def test_late_cves_without_a_hit_send_nothing(
     _daily(run)
     fake.eod[date(2026, 11, 25)] = [N2]
     assert _daily(run, BACKUP) == [0, 0, 0]
-    assert fake.sent == []
-    assert State(workdir / "state").load_daily(date(2026, 11, 25)).late == set()
+    assert fake.sent == [] and waiting(workdir, BACKUP) == set()
+
+
+def test_backup_run_with_nothing_left_to_match_is_skipped(
+    run: Run,
+    fake: FakeSources,
+    workdir: Path,
+    telegram: None,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    _late_sources(fake)
+    assert _daily(run) == [0, 0, 0]
+    files = {p: p.read_bytes() for p in (workdir / "state").rglob("*.json")}
+    fake.requested.clear()
+    with caplog.at_level(logging.INFO):
+        assert run("digest", now=BACKUP, watchlist=WATCHLIST) == 0
+    assert "今天的每日摘要已處理，略過" in caplog.text and fake.requested == []
+    assert {p: p.read_bytes() for p in (workdir / "state").rglob("*.json")} == files
 
 
 def test_late_rescored_cve_is_matched_again(
@@ -1576,15 +1595,16 @@ def test_candidate_without_a_record_is_retried(
     assert run("digest", now=NOW, watchlist=WATCHLIST) == 0
     state = State(workdir / "state")
     assert fake.sent == [] and state.load_digest_day() == date(2026, 11, 25)
-    assert state.load_daily(date(2026, 11, 25)).late == {"CVE-2026-91003"}
+    assert waiting(workdir, BACKUP) == {"CVE-2026-91003"}
     fake.eod[date(2026, 11, 25)] = [N3]
     assert run("digest", now=BACKUP, watchlist=WATCHLIST) == 0
     assert "CVE-2026-91003" in fake.sent[0].text
 
 
-def test_late_cves_older_than_the_digest_window_are_not_kept(
+def test_late_cves_older_than_the_digest_window_are_not_matched(
     run: Run, fake: FakeSources, workdir: Path, telegram: None
 ) -> None:
+    """發布日與版本都超出回溯範圍的列不會輪到，摘要記下它的分數。"""
     state = State(workdir / "state")
     state.save_digest_day(date(2026, 11, 25))
     # 摘要最多回溯 7 天：11-26 執行時，最早是 11-19。
@@ -1594,29 +1614,29 @@ def test_late_cves_older_than_the_digest_window_are_not_kept(
     for d in (17, 20, 21, 22, 23, 24):
         fake.eod[date(2026, 11, d)] = []
     assert run("cve", "--backfill-days", "8", now=NOW) == 0
-    assert state.load_daily(date(2026, 11, 18)).late == set()
-    assert state.load_daily(date(2026, 11, 19)).late == {"CVE-2026-91202"}
+    assert waiting(workdir, NOW) == {"CVE-2026-91202"}
+    assert run("digest", now=NOW, watchlist=WATCHLIST) == 0
+    assert state.load_daily(date(2026, 11, 18)).new["CVE-2026-91201"].matched == 7.5
 
 
-def test_republished_cve_stays_late_only_if_not_matched_yet(
-    run: Run, fake: FakeSources, workdir: Path
+def test_moved_cve_is_matched_only_if_it_was_not_matched_yet(
+    run: Run, fake: FakeSources, workdir: Path, telegram: None
 ) -> None:
-    """datePublished 改到另一個處理過的日子：比對過的不再比對，還沒比對的在新的日子也等著。"""
+    """datePublished 改到另一天：比對過的列不再輪到，還沒比對的照樣輪到。"""
     state = State(workdir / "state")
     fake.eod[date(2026, 11, 24)] = [cve("CVE-2026-91301", published="2026-11-24T20:00:00Z")]
     assert run("cve", now=NOW) == 0
-    state.save_digest_day(date(2026, 11, 25))
-    moved = [cve(f"CVE-2026-9130{i}", published="2026-11-25T18:00:00Z") for i in (1, 2)]
+    assert run("digest", now=NOW, watchlist=WATCHLIST) == 0
     late = cve("CVE-2026-91302", published="2026-11-24T21:00:00Z")
     fake.hourly[(date(2026, 11, 25), 22)] = [late]
     assert run("cve", now=NOW) == 0
-    assert state.load_daily(date(2026, 11, 25)).late == {"CVE-2026-91302"}
-    state.save_digest_day(date(2026, 11, 26))
+    assert waiting(workdir, NOW) == {"CVE-2026-91302"}
+    moved = [cve(f"CVE-2026-9130{i}", published="2026-11-25T18:00:00Z") for i in (1, 2)]
     fake.hourly[(date(2026, 11, 26), 22)] = moved
     assert run("cve", now=NEXT_DAY) == 0
     rows = state.load_daily(date(2026, 11, 26)).new
     assert (rows["CVE-2026-91301"].matched, rows["CVE-2026-91302"].matched) == (7.5, None)
-    assert state.load_daily(date(2026, 11, 26)).late == {"CVE-2026-91302"}
+    assert waiting(workdir, NEXT_DAY) == {"CVE-2026-91302"}
 
 
 def test_last_hourly_fills_in_for_an_unpublished_end_of_day(

@@ -15,7 +15,7 @@ from starfault import cvelist, track
 from starfault.cli import EXIT_INTERRUPTED, RECORD_BUDGET
 from starfault.records import parse_record, record_to_json
 from starfault.state import State
-from tests.builders import FIXTURES, cve, drop_versions, kev_feed, kev_item
+from tests.builders import FIXTURES, cve, drop_versions, kev_feed, kev_item, waiting
 from tests.conftest import Run
 from tests.fakes import FakeSources
 
@@ -1057,7 +1057,7 @@ def test_unreadable_old_day_does_not_block_the_stack_section(
     fake.status[cvelist.eod_url(day(23))] = 403
     assert run("digest", now=at(25), watchlist=watchlist) == 0
     assert OTHER in fake.sent[0].text and CID not in fake.sent[0].text
-    assert state.load_daily(day(23)).late == {CID}
+    assert waiting(workdir, at(26)) == {CID}
     fake.status.clear()
     assert run("digest", now=at(26), watchlist=watchlist) == 0
     assert CID in fake.sent[1].text and OTHER not in fake.sent[1].text

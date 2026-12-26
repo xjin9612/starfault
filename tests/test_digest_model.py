@@ -4,6 +4,7 @@
 - hourly 只執行 cve，照 workflow 的條件保存狀態；沒有保存就回到執行前。
 - daily 與備援排程執行 cve 與 digest；cve 失敗時略過 digest。
 - 另有幾筆 Critical 的 CVE，讓一部分 hourly 的狀態保存下來，摘要也有公開規則的段落。
+- Setup 換掉版本的時間分布、排程的時間與時區。
 
 產品與 CVE 編號都是虛構的。
 """
@@ -15,6 +16,7 @@ import json
 import random
 import re
 import shutil
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -23,12 +25,13 @@ from typing import Any
 import httpx
 import pytest
 
+from starfault import notify
 from starfault.cli import main
-from starfault.state import DIGEST_MAX_DAYS, State
+from starfault.config import load_config
+from starfault.state import State
 from tests.builders import FIXTURES, config_text, cve, delta_zip, hourly_commit_paths
 
 FLOOR = 7.0
-ZONE = timedelta(hours=8)
 CID = "CVE-2026-94001"
 # 發布時就符合 Critical 的 CVE 的編號開頭。
 CRITICAL = "CVE-2026-95"
@@ -37,7 +40,7 @@ NO_HITS = '[[product]]\nname = "Elsewhere"\nmatch = ["no such product"]\n'
 # delta 在整點之後多久發布。
 LAG = timedelta(minutes=10)
 FIRST, LAST = 8, 24
-# 最後幾天不再有失敗，留在 late 的 CVE 都輪得到。
+# 最後幾天不再有失敗，輪到的列都比對得到。
 QUIET = 4
 _EOD = re.compile(r"/cve_(\d{4}-\d{2}-\d{2})_at_end_of_day/")
 _HOURLY = re.compile(r"/cve_(\d{4}-\d{2}-\d{2})_(\d{2})00Z/")
@@ -178,6 +181,68 @@ def _timeline(rng: random.Random) -> list[Version]:
     return versions
 
 
+def _between_runs(hour: int) -> Callable[[random.Random], list[Version]]:
+    """一半的更新在 UTC hour 時出現：這個小時的 cve 讀不到，晚 45 分的摘要讀得到。
+
+    撤回與重新發布也比 _timeline 多。
+    """
+
+    def timeline(rng: random.Random) -> list[Version]:
+        start = datetime(2026, 11, FIRST + 3, tzinfo=UTC)
+        t = start + timedelta(seconds=rng.randrange(86400))
+        versions = [Version(t, t, rng.choice([None, None, 5.0, 8.0]))]
+        for _ in range(rng.randrange(7)):
+            prev = versions[-1]
+            if rng.random() < 0.5:
+                base = prev.commit.replace(hour=22, minute=0, second=0, microsecond=0)
+                if base <= prev.commit:
+                    base += timedelta(days=1)
+                t = base + timedelta(minutes=rng.randrange(1, 55))
+                lag = timedelta(minutes=3)
+            else:
+                t = prev.commit + timedelta(minutes=rng.choice([20, 70, 180, 400, 900, 1500]))
+                t += timedelta(seconds=rng.randrange(3600))
+                lag = timedelta(minutes=rng.randrange(1, 10))
+            if t - versions[0].at > timedelta(days=3):
+                break
+            kind = rng.choices(["score", "move", "both", "reject"], [5, 2, 1, 3])[0]
+            if prev.rejected:
+                last = next(v for v in reversed(versions) if not v.rejected)
+                score = rng.choice([None, 5.0, 8.0, last.score])
+                versions.append(Version(t, last.published, score, commit=t + lag))
+            elif kind == "reject":
+                versions.append(Version(t, None, None, rejected=True, commit=t + lag))
+            else:
+                published, score = prev.published, prev.score
+                assert published is not None
+                if kind in ("score", "both"):
+                    score = rng.choice([s for s in (None, 5.0, 6.5, 8.0, 9.5) if s != prev.score])
+                if kind in ("move", "both"):
+                    shift = timedelta(hours=rng.choice([-40, -26, -12, 12, 26, 40]))
+                    published = max(min(published + shift, t), start)
+                versions.append(Version(t, published, score, commit=t + lag))
+        for v in versions[1:]:
+            if v.at.hour == 22 and v.commit - v.at == timedelta(minutes=3):
+                v.at -= timedelta(hours=22 - hour)
+                v.commit -= timedelta(hours=22 - hour)
+        return sorted(versions, key=lambda v: v.commit)
+
+    return timeline
+
+
+@dataclass(frozen=True)
+class Setup:
+    timeline: Callable[[random.Random], list[Version]] = _timeline
+    # daily 與備援排程執行的 UTC 時間。
+    daily: tuple[int, int] = (22, 30)
+    backup: tuple[int, int] = (3, 47)
+    zone: str = "Asia/Taipei"
+
+
+# GitHub 實際執行排程的時間比設定的晚幾個小時。
+DELAYED = Setup(_between_runs(2), daily=(2, 50), backup=(10, 57))
+
+
 @dataclass
 class Digest:
     at: datetime
@@ -221,9 +286,9 @@ def _has_row(state: State) -> bool:
     return any(CID in state.load_daily(day).new for day in state.daily_days())
 
 
-def simulate(seed: int, tmp: Path, *, hits: bool = True) -> Result:
+def simulate(seed: int, tmp: Path, *, hits: bool = True, setup: Setup = Setup()) -> Result:
     rng = random.Random(seed)
-    world = World({CID: _timeline(rng)})
+    world = World({CID: setup.timeline(rng)})
     subscribe = rng.random() < 0.3
     late_digest = rng.random() < 0.4
     stale_digest = rng.random() < 0.3
@@ -235,13 +300,14 @@ def simulate(seed: int, tmp: Path, *, hits: bool = True) -> Result:
     runs: set[tuple[datetime, str]] = set()
     for d in range(FIRST, LAST + 1):
         if d > LAST - QUIET or rng.random() < 0.93:
-            runs.add((datetime(2026, 11, d, 22, 30, tzinfo=UTC), "daily"))
+            runs.add((datetime(2026, 11, d, *setup.daily, tzinfo=UTC), "daily"))
         if rng.random() < 0.7:
-            runs.add((datetime(2026, 11, d, 3, 47, tzinfo=UTC), "backup"))
+            runs.add((datetime(2026, 11, d, *setup.backup, tzinfo=UTC), "backup"))
         for _ in range(rng.randrange(4)):
             hour = rng.choice([h for h in range(1, 24) if h not in (3, 22)])
             runs.add((datetime(2026, 11, d, hour, 23, tzinfo=UTC), "hourly"))
-    (tmp / "config.toml").write_text(config_text(subscribe=subscribe), encoding="utf-8")
+    text = config_text(subscribe=subscribe, timezone=setup.zone)
+    (tmp / "config.toml").write_text(text, encoding="utf-8")
     (tmp / "nohits.toml").write_text(NO_HITS, encoding="utf-8")
     root = tmp / "state"
     saved = tmp / "saved"
@@ -312,6 +378,10 @@ def simulate(seed: int, tmp: Path, *, hits: bool = True) -> Result:
         )
         world.telegram_fail = world.block_deltas = False
         world.hide_recent = timedelta(0)
+    cfg = load_config(tmp / "config.toml")
+    turns, _ = notify.stack_turns(state, cfg, world.now.astimezone(cfg.site.timezone).date())
+    if turns:
+        out.problems.append(f"最後 {QUIET} 天沒有失敗，還有輪到而沒比對的列：{sorted(turns)}")
     _check(world, state, out, life, alive)
     return out
 
@@ -327,19 +397,17 @@ def _check(world: World, state: State, out: Result, life: int, alive: bool) -> N
         # 一筆 CVE 最多列兩次：還沒有分數時一次，達到門檻時一次。
         if len(scored) > 1 or delivered.count(UNSCORED) > 1 or UNSCORED in delivered[1:]:
             out.problems.append(f"第 {n} 次發布重複列出：{delivered}")
-    first = (world.now + ZONE).date() - timedelta(days=DIGEST_MAX_DAYS)
-    stuck = {
-        d.isoformat(): sorted(state.load_daily(d).late)
-        for d in state.daily_days()
-        if state.load_daily(d).late and d >= first
-    }
-    if stuck:
-        out.problems.append(f"最後 {QUIET} 天沒有失敗，late 還有項目：{stuck}")
     final = world.timeline[CID][-1]
     if final.rejected or not alive:
         return
     current = [d for d in out.digests if d.life == life]
     tried = [s for d in current for s, _ in d.listed]
+    # 列在門檻以上或未評分時記下比對過，就一定以那個分數列出過。
+    row = next(r for d in state.daily_days() if (r := state.load_daily(d).new.get(CID)))
+    if row.matched is not None and not 0 <= row.matched < FLOOR:
+        shown = UNSCORED if row.matched < 0 else f"{row.matched:.1f}"
+        if shown not in tried:
+            out.problems.append(f"matched 是 {row.matched}，這次發布只列出過 {tried}")
     if final.score is not None and final.score >= FLOOR and all(s == UNSCORED for s in tried):
         out.problems.append(f"最後的分數是 {final.score}，這次發布沒有以門檻以上的分數列出過")
     # 第一次比對時不論讀到哪個版本都該列出。
@@ -347,22 +415,38 @@ def _check(world: World, state: State, out: Result, life: int, alive: bool) -> N
         out.problems.append("讀得到的版本都沒有低於門檻的分數，這次發布從來沒有列出")
 
 
-CASES = [*range(40), 78, 191, 280, 291]
+SETUPS = {
+    "plain": Setup(),
+    "between-runs": Setup(_between_runs(22)),
+    "delayed": DELAYED,
+    "delayed-10": Setup(_between_runs(10), daily=(2, 50), backup=(10, 57)),
+    "utc": Setup(zone="UTC"),
+    "new-york": Setup(zone="America/New_York"),
+    "kiritimati": Setup(zone="Pacific/Kiritimati"),
+    "kolkata": Setup(zone="Asia/Kolkata"),
+}
+CASES = [
+    *(("plain", seed) for seed in (*range(40), 78, 191, 280, 291)),
+    *(("between-runs", seed) for seed in (*range(12), 80, 536, 1024, 1063, 1198, 1529)),
+    *(("delayed", seed) for seed in (*range(8), 319, 2068)),
+    ("delayed-10", 226),
+    *((zone, seed) for zone in ("utc", "new-york", "kiritimati", "kolkata") for seed in range(4)),
+]
 
 
-@pytest.mark.parametrize("seed", CASES)
+@pytest.mark.parametrize(("name", "seed"), CASES)
 def test_hit_is_listed_once_unscored_and_once_at_the_threshold(
-    tmp_path: Path, telegram: None, seed: int
+    tmp_path: Path, telegram: None, name: str, seed: int
 ) -> None:
-    result = simulate(seed, tmp_path)
+    result = simulate(seed, tmp_path, setup=SETUPS[name])
     assert not result.problems, "\n".join([*result.problems, *result.log])
 
 
-@pytest.mark.parametrize("seed", CASES[:15])
+@pytest.mark.parametrize(("name", "seed"), [case for case in CASES if case[1] < 6])
 def test_public_results_do_not_depend_on_hits(
-    tmp_path_factory: pytest.TempPathFactory, telegram: None, seed: int
+    tmp_path_factory: pytest.TempPathFactory, telegram: None, name: str, seed: int
 ) -> None:
     """命中與沒有命中的清單，結束碼、向資料來源發出的請求與 state/ 都相同。"""
-    hit = simulate(seed, tmp_path_factory.mktemp("hit"))
-    miss = simulate(seed, tmp_path_factory.mktemp("miss"), hits=False)
+    hit = simulate(seed, tmp_path_factory.mktemp("hit"), setup=SETUPS[name])
+    miss = simulate(seed, tmp_path_factory.mktemp("miss"), hits=False, setup=SETUPS[name])
     assert hit.trace == miss.trace
