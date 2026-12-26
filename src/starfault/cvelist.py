@@ -8,6 +8,7 @@ from __future__ import annotations
 import io
 import json
 import logging
+import lzma
 import zipfile
 import zlib
 from collections.abc import Iterable
@@ -64,12 +65,24 @@ class Batch:
         return sum(1 for r in self.records.values() if r.rejected)
 
 
+# 讀不出 zip 的一個成員：資料損毀、加密、不支援的壓縮法，或 JSON 巢狀太深。
+_MEMBER_ERRORS = (
+    ValueError,
+    zipfile.BadZipFile,
+    zlib.error,
+    lzma.LZMAError,
+    EOFError,
+    RuntimeError,
+    OSError,
+)
+
+
 def parse_zip(raw: bytes) -> Batch:
-    """解析 delta zip。不是 zip 時丟出 DeltaFormatError；個別紀錄損毀時計入 invalid。"""
+    """解析 delta zip。不是讀得了的 zip 時丟出 DeltaFormatError；個別紀錄損毀時計入 invalid。"""
     batch = Batch()
     try:
         z = zipfile.ZipFile(io.BytesIO(raw))
-    except zipfile.BadZipFile as e:
+    except (zipfile.BadZipFile, NotImplementedError) as e:
         raise DeltaFormatError(f"不是 zip：{e}") from None
     with z:
         for info in z.infolist():
@@ -80,7 +93,7 @@ def parse_zip(raw: bytes) -> Batch:
                 continue
             try:
                 record = parse_record(json.loads(z.read(info)))
-            except ValueError, zipfile.BadZipFile, zlib.error, EOFError:
+            except _MEMBER_ERRORS:
                 batch.invalid += 1
                 continue
             batch.records[record.id] = record
@@ -130,7 +143,7 @@ def fetch_record(http: Http, cve_id: str) -> CveRecord | None:
         return None
     try:
         data = json.loads(raw)
-    except ValueError as e:
+    except (ValueError, RecursionError) as e:
         raise RecordError(f"{cve_id}：不是 JSON：{e}") from e
     return parse_record(data)
 

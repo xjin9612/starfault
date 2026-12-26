@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import gzip
+import io
 import json
 import logging
+import struct
+import zipfile
 from datetime import UTC, date, datetime
 
 import httpx
@@ -150,6 +153,60 @@ def test_cvelist_zip_counts_oversized_and_corrupt_members_as_invalid(
     batch = cvelist.parse_zip(bytes(raw))
     assert set(batch.records) == {"CVE-2026-90001"}
     assert batch.invalid == 2
+
+
+def _zip(members: dict[str, str], compression: int = zipfile.ZIP_STORED) -> bytearray:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression) as z:
+        for name, text in members.items():
+            z.writestr(name, text)
+    return bytearray(buf.getvalue())
+
+
+def _members() -> dict[str, str]:
+    """第一筆給各測試破壞，第二筆正常。"""
+    return {f"deltaCves/{i}.json": json.dumps(cve(i)) for i in ("CVE-2026-90001", "CVE-2026-90002")}
+
+
+def _damaged_zip(damage: str) -> bytes:
+    """第一個成員的標頭在 local file header 與 central directory 各有一份。"""
+    if damage == "nested":
+        return bytes(_zip(_members() | {"deltaCves/CVE-2026-90001.json": "[" * 200_000}))
+    raw = _zip(_members(), zipfile.ZIP_BZIP2 if damage == "bzip2" else zipfile.ZIP_STORED)
+    local, central = raw.index(b"PK\x03\x04"), raw.index(b"PK\x01\x02")
+    if damage == "encrypted":
+        for offset in (local + 6, central + 8):
+            struct.pack_into("<H", raw, offset, struct.unpack_from("<H", raw, offset)[0] | 1)
+    elif damage == "unsupported":
+        for offset in (local + 8, central + 10):
+            struct.pack_into("<H", raw, offset, 9)
+    elif damage == "bzip2":
+        name, extra = struct.unpack_from("<HH", raw, local + 26)
+        start = local + 30 + name + extra
+        raw[start + 4 : start + 40] = bytes(b ^ 0xFF for b in raw[start + 4 : start + 40])
+    else:
+        struct.pack_into("<H", raw, central + 6, 99)
+    return bytes(raw)
+
+
+@pytest.mark.parametrize("damage", ["encrypted", "unsupported", "bzip2", "nested"])
+def test_cvelist_zip_member_that_cannot_be_read_is_invalid(damage: str) -> None:
+    """加密、不支援的壓縮法、bzip2 資料損毀、巢狀太深的 JSON：只略過那一筆。"""
+    batch = cvelist.parse_zip(_damaged_zip(damage))
+    assert set(batch.records) == {"CVE-2026-90002"} and batch.invalid == 1
+
+
+def test_cvelist_zip_in_a_newer_format_is_not_readable() -> None:
+    with pytest.raises(cvelist.DeltaFormatError):
+        cvelist.parse_zip(_damaged_zip("version"))
+
+
+def test_fetch_record_with_deeply_nested_json_is_a_record_error() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=b"[" * 200_000)
+
+    with Http(transport=httpx.MockTransport(handler)) as http, pytest.raises(RecordError):
+        cvelist.fetch_record(http, "CVE-2026-90001")
 
 
 @pytest.mark.parametrize(

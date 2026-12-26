@@ -175,6 +175,50 @@ def test_invalid_records_raise(data: dict[str, object]) -> None:
         parse_record(data)
 
 
+@pytest.mark.parametrize(("digits", "valid"), [(3, False), (4, True), (19, True), (20, False)])
+def test_cve_id_number_has_four_to_nineteen_digits(digits: int, valid: bool) -> None:
+    data = cve("CVE-2026-" + "9" * digits)
+    if valid:
+        assert parse_record(data).id == data["cveMetadata"]["cveId"]
+    else:
+        with pytest.raises(RecordError, match="cveId"):
+            parse_record(data)
+
+
+@pytest.mark.parametrize("cve_id", ["CVE-２０２６-90001", "CVE-2026-９０００１"])
+def test_cve_id_takes_ascii_digits_only(cve_id: str) -> None:
+    with pytest.raises(RecordError, match="cveId"):
+        parse_record(cve(cve_id))
+
+
+@pytest.mark.parametrize(
+    ("stamp", "valid"),
+    [
+        ("1899-12-31T23:59:59Z", False),
+        ("1900-01-01T00:00:00Z", True),
+        ("2999-12-31T23:59:59Z", True),
+        ("3000-01-01T00:00:00Z", False),
+        ("9999-12-31T23:59:59Z", False),
+        ("0001-01-01T00:00:00+08:00", False),
+    ],
+)
+def test_times_outside_the_schema_years_are_treated_as_missing(stamp: str, valid: bool) -> None:
+    """超出範圍的時間換算時區時會超出 datetime 的上下限。"""
+    r = parse_record(cve("CVE-2026-90001", updated=stamp))
+    assert (r.updated != r.published) == valid
+    if valid:
+        assert parse_record(cve("CVE-2026-90001", published=stamp)).published == r.updated
+    else:
+        with pytest.raises(RecordError, match="datePublished"):
+            parse_record(cve("CVE-2026-90001", published=stamp))
+
+
+def test_unpaired_surrogate_is_replaced() -> None:
+    r = parse_record(cve("CVE-2026-90001", title="Broken \ud83d title", desc="Bad \udc00 text"))
+    assert (r.title, r.desc) == ("Broken ? title", "Bad ? text")
+    json.dumps(record_to_json(r), ensure_ascii=False).encode("utf-8")
+
+
 def test_published_record_without_date_raises() -> None:
     data = cve("CVE-2026-90001")
     del data["cveMetadata"]["datePublished"]

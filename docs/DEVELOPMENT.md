@@ -136,7 +136,7 @@ flowchart TD
 | EPSS | `epss_scores-current.csv.gz` | `cve`、`epss`、`percentile`；檔頭的 `model_version` 與 `score_date` |
 
 - 每個請求逾時 60 秒，最多嘗試 3 次。連線錯誤與 5xx 間隔 2、4 秒重試；404 與其他狀態碼不重試。GitHub 限流（403、429）時這次讀取失敗，下一次排程再讀。
-- delta 不是 zip 時算讀取失敗。zip 裡個別紀錄損毀、不是 JSON 或超過 5 MB 時略過該筆，計入 log 的「略過格式錯誤」。
+- delta 不是 zip，或是 Python 讀不了的 zip 格式時，算讀取失敗。zip 裡個別紀錄損毀、加密、壓縮法不支援、不是 JSON、巢狀太深或超過 5 MB 時略過該筆，計入 log 的「略過格式錯誤」。
 
 ### cvelistV5 的 delta
 
@@ -156,6 +156,8 @@ flowchart TD
 - 受影響產品：`vendor` 與 `product`，沒有 `product` 時用 `packageName`。版本摘要依 `versions[]` 組成：`lessThan` 寫成 `< X` 或 `V – < X`，`lessThanOrEqual` 寫成 `≤ X` 或 `V – X`，上界是 `*` 時寫成 `≥ V`，其他寫版本本身。版本 `0` 表示從最早的版本起，不列出。`lessThan` 的值，以及 `unaffected` 的單一版本或 `V` 起不受影響（`lessThan: *`）的 `V`，列為修補版本；`changes[]` 不讀。`versionType` 為 `git` 的項目、超過 40 字元的版本字串都不列。最多列 4 個，其餘以 `…` 表示。
 - `cpes` 支援 CPE 2.3（`cpe:2.3:a:vendor:product:…`）與 2.2（`cpe:/a:vendor:product:…`），只用在技術棧比對。
 - REJECTED 的紀錄從每日紀錄與關注清單移除（KEV 項目保留）；格式錯誤的紀錄略過並計數，計數寫進 log。
+- `cveId` 與時間的格式依 [CVE JSON 5 schema](https://github.com/CVEProject/cve-schema/blob/main/schema/CVE_Record_Format.json)：編號是 `CVE-`、4 位數年份與 4 到 19 位數，不符的紀錄算格式錯誤；年份不在 1900 到 2999 的時間當成沒有這一欄。
+- 文字裡不成對的 surrogate 換成 `?`：它寫不成 UTF-8。
 
 ### KEV 欄位的實測結果
 

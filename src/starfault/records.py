@@ -19,6 +19,10 @@ VERSIONS_MAX = 4
 VERSION_MAX_LEN = 40
 REFERENCES_MAX = 30
 _NO_VALUE = frozenset({"", "n/a", "unknown", "-", "*"})
+# CVE JSON 5 schema 的 cveId 與 timestamp：編號 4 到 19 位數，年份是 19xx 或 2xxx。
+# https://github.com/CVEProject/cve-schema/blob/main/schema/CVE_Record_Format.json
+_CVE_ID = re.compile(r"CVE-[0-9]{4}-[0-9]{4,19}")
+_YEARS = range(1900, 3000)
 # 句點後接空白，再接大寫字母、數字、引號或左括號，才算句尾。
 _SENTENCE_END = re.compile(r"[.!?](?=\s+[A-Z0-9\"'(\[])")
 # 後面的句點不算句尾的縮寫，寫成小寫、不含最後的句點。
@@ -134,17 +138,23 @@ def first_sentence(text: str) -> str:
 
 
 def parse_time(value: object) -> datetime | None:
+    """年份不在 schema 範圍內的時間當成沒有：換算時區時會超出 datetime 的範圍。"""
     if not isinstance(value, str) or not value:
         return None
     try:
         parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
     except ValueError:
         return None
+    if parsed.year not in _YEARS:
+        return None
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 
 
 def _str(value: object) -> str:
-    return " ".join(value.split()) if isinstance(value, str) else ""
+    """正規化空白。不成對的 surrogate 換成「?」：它無法寫成 UTF-8。"""
+    if not isinstance(value, str):
+        return ""
+    return " ".join(value.split()).encode("utf-8", "replace").decode("utf-8")
 
 
 def _list(value: object) -> list[Any]:
@@ -310,8 +320,8 @@ def parse_record(data: object) -> CveRecord:
     root = _dict(data)
     meta = _dict(root.get("cveMetadata"))
     cve_id = _str(meta.get("cveId")).upper()
-    if not re.fullmatch(r"CVE-\d{4}-\d{4,}", cve_id):
-        raise RecordError(f"cveMetadata.cveId 格式錯誤：{cve_id!r}")
+    if not _CVE_ID.fullmatch(cve_id):
+        raise RecordError(f"cveMetadata.cveId 格式錯誤：{cve_id[:40]!r}")
     state = _str(meta.get("state"))
     if state not in ("PUBLISHED", "REJECTED"):
         raise RecordError(f"{cve_id}：未知的 state {state!r}")
