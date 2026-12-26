@@ -12,6 +12,7 @@ import lzma
 import zipfile
 import zlib
 from collections.abc import Container, Iterable, Mapping, Set
+from compression import zstd
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta
 
@@ -85,6 +86,7 @@ _MEMBER_ERRORS = (
     zipfile.BadZipFile,
     zlib.error,
     lzma.LZMAError,
+    zstd.ZstdError,
     EOFError,
     RuntimeError,
     OSError,

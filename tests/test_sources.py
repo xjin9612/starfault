@@ -175,7 +175,8 @@ def _damaged_zip(damage: str) -> bytes:
     """第一個成員的標頭在 local file header 與 central directory 各有一份。"""
     if damage == "nested":
         return bytes(_zip(_members() | {"deltaCves/CVE-2026-90001.json": "[" * 200_000}))
-    raw = _zip(_members(), zipfile.ZIP_BZIP2 if damage == "bzip2" else zipfile.ZIP_STORED)
+    compression = {"bzip2": zipfile.ZIP_BZIP2, "zstd": zipfile.ZIP_ZSTANDARD}
+    raw = _zip(_members(), compression.get(damage, zipfile.ZIP_STORED))
     local, central = raw.index(b"PK\x03\x04"), raw.index(b"PK\x01\x02")
     if damage == "encrypted":
         for offset in (local + 6, central + 8):
@@ -183,7 +184,7 @@ def _damaged_zip(damage: str) -> bytes:
     elif damage == "unsupported":
         for offset in (local + 8, central + 10):
             struct.pack_into("<H", raw, offset, 9)
-    elif damage == "bzip2":
+    elif damage in compression:
         name, extra = struct.unpack_from("<HH", raw, local + 26)
         start = local + 30 + name + extra
         raw[start + 4 : start + 40] = bytes(b ^ 0xFF for b in raw[start + 4 : start + 40])
@@ -192,9 +193,9 @@ def _damaged_zip(damage: str) -> bytes:
     return bytes(raw)
 
 
-@pytest.mark.parametrize("damage", ["encrypted", "unsupported", "bzip2", "nested"])
+@pytest.mark.parametrize("damage", ["encrypted", "unsupported", "bzip2", "zstd", "nested"])
 def test_cvelist_zip_member_that_cannot_be_read_is_invalid(damage: str) -> None:
-    """加密、不支援的壓縮法、bzip2 資料損毀、巢狀太深的 JSON：只略過那一筆。"""
+    """加密、不支援的壓縮法、bzip2 與 zstd 資料損毀、巢狀太深的 JSON：只略過那一筆。"""
     batch = cvelist.parse_zip(_damaged_zip(damage))
     assert set(batch.records) == {"CVE-2026-90002"} and batch.invalid == 1
 
