@@ -143,7 +143,9 @@ def _run_all(
     more_kev 時，命中的 KEV 新增之後還有一筆不會命中的。
     """
     root.mkdir()
-    (root / "config.toml").write_text(config_text(subscribe=subscribe))
+    (root / "config.toml").write_text(
+        config_text(subscribe=subscribe, request_interval_seconds=0), encoding="utf-8"
+    )
     (root / "watchlist.toml").write_text(watchlist, encoding="utf-8")
     fake = sources()
     base = ["--config", str(root / "config.toml"), "--state", str(root / "state")]

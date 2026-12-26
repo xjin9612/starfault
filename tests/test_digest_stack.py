@@ -16,6 +16,8 @@ import pytest
 
 from starfault import cvelist
 from starfault.cli import EXIT_INTERRUPTED, main
+from starfault.notify import _older
+from starfault.records import parse_record
 from starfault.state import UNSCORED, Daily, Row, State
 from tests.builders import (
     FIXTURES,
@@ -1049,6 +1051,23 @@ def test_raised_floor_lists_a_cve_that_reaches_it(
     assert _listed(fake) == ["8.0", "9.5"]
 
 
+@pytest.mark.parametrize(
+    ("record", "older"),
+    [
+        (cve(CID, score=8.0), False),
+        (cve(CID, score=5.0), True),
+        (cve(CID, score=None), True),
+        (cve(CID, state="REJECTED"), True),
+    ],
+    ids=["same-score", "other-score", "unscored", "rejected"],
+)
+def test_record_is_compared_by_score_when_the_row_has_no_version(
+    record: dict[str, Any], older: bool
+) -> None:
+    """升級前寫入的列沒有版本：讀到的分數和列不同時，當成比列舊。"""
+    assert _older(parse_record(record), Row(8.0, "high")) is older
+
+
 def test_matched_does_not_depend_on_hits(daily: Any, workdir: Path) -> None:
     """matched 記在公開的狀態檔：有沒有命中都記比對時的分數。"""
     published = "2026-11-24T02:00:00Z"
@@ -1645,6 +1664,35 @@ def test_product_added_before_the_range_is_not_listed(
     assert _named(fake) == [] and not state.load_daily(day(10)).new[CID].more
     daily(25, _affecting(published, "25T05", "Quillstore", score=8.0))
     assert _named(fake) == ["Quillstore"]
+
+
+def test_score_that_cannot_be_confirmed_for_a_week_is_still_listed(
+    daily: Any, run: Run, fake: FakeSources, workdir: Path
+) -> None:
+    """21 日的檔案與 main 分支一直讀不到，20 日的 9.8 先存進 unconfirmed.json。
+
+    滿 7 天後不再算 Critical，不必確認就套用；這時版本的日期還在摘要回溯的範圍裡。
+    """
+    published = "2026-11-20T03:00:00Z"
+    for d in range(18, 31):
+        fake.eod[day(d)] = []
+        fake.hourly[day(d), 22] = []
+    raised = _hit(published, "20T23:30", score=9.8)
+    fake.hourly[day(20), 22] = [_hit(published, score=5.0)]
+    fake.eod[day(20)] = [raised]
+    fake.status = {
+        cvelist.eod_url(day(21)): 404,
+        cvelist.hourly_url(day(21), 22): 404,
+        cvelist.record_url(CID): 403,
+    }
+    state = State(workdir / "state")
+    applied = []
+    for d in range(20, 31):
+        assert run("cve", now=at(d)) == 0
+        assert run("digest", now=at(d), watchlist=WATCHLIST) == 0
+        applied.append((d, CID in state.load_unconfirmed(), _listed(fake)))
+    assert [(d, held) for d, held, _ in applied if held] == [(d, True) for d in range(21, 27)]
+    assert _listed(fake) == ["9.8"]
 
 
 def test_product_removed_and_added_back_is_not_listed_again(daily: Any, fake: FakeSources) -> None:
