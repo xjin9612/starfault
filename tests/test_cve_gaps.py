@@ -866,11 +866,16 @@ def test_backfill_waits_for_the_first_day_read_to_be_read_again(
 def test_days_that_keep_failing_do_not_block_an_older_day(
     run: Run, fake: FakeSources, workdir: Path
 ) -> None:
-    """20 到 22 日的 end_of_day 一直回應 403，是個別檔案的問題：更早的 19 日晚到時照樣讀。"""
+    """20 到 22 日的檔案一直回應 403，是個別檔案的問題：更早的 19 日晚到時照樣讀。"""
     _prepare(fake)
     state = State(workdir / "state")
     fake.eod[day(19)] = [cve(CID, published="2026-11-19T20:00:00Z", score=9.8)]
-    refused = {cvelist.eod_url(day(d)): 403 for d in (20, 21, 22)}
+    # end_of_day 讀不了時改讀 23 時的 hourly，兩個都是 403 那天才算失敗。
+    refused = {
+        url: 403
+        for d in (20, 21, 22)
+        for url in (cvelist.eod_url(day(d)), cvelist.hourly_url(day(d), 23))
+    }
     fake.status = {cvelist.eod_url(day(19)): 404, **refused}
     # 讀到 23 日的 end_of_day 之前，這幾天都是第一次讀取；之後才算重試。
     codes = [run("cve", now=at(d)) for d in range(19, 25)]
@@ -1147,3 +1152,62 @@ def test_late_record_that_raises_an_old_cve_back_over_the_threshold_is_confirmed
     assert w.record.cvss is not None
     assert (_lookups(fake), w.record.cvss.score) == ([CID], 5.0)
     assert not any(CID in m.text for m in fake.sent)
+
+
+@pytest.mark.parametrize("failure", ["404", "403", "not a zip"])
+def test_last_hourly_is_read_when_the_end_of_day_cannot_be_read(
+    run: Run, fake: FakeSources, workdir: Path, telegram: None, failure: str
+) -> None:
+    """20 日 22:30 發布的 9.8 只在 23 時的 hourly 與 end_of_day 裡，end_of_day 一直讀不了。"""
+    for d in range(18, 31):
+        fake.eod[day(d)] = []
+        fake.hourly[day(d), 22] = []
+    fake.hourly[day(20), 23] = [cve(CID, published="2026-11-20T22:30:00Z", score=9.8)]
+    eod = cvelist.eod_url(day(20))
+    if failure == "not a zip":
+        fake.raw[eod] = b"<html>error</html>"
+    else:
+        fake.status[eod] = int(failure)
+    codes = [run("cve", now=at(d)) for d in (20, 21, 22, 23)]
+    # 讀不了和還沒發布一樣：23 時的 hourly 已經讀到，不算失敗。
+    assert codes == [0, 0, 0, 0]
+    assert run("digest", now=at(23)) == 0
+    state = State(workdir / "state")
+    assert state.load_missing_eod() == {day(20)}
+    assert state.load_hours() == {day(20): 23, day(23): 22}
+    assert CID in state.load_watch() and any(CID in m.text for m in fake.sent)
+
+
+@pytest.mark.parametrize("hour", [23, 21], ids=["last-hourly", "hourly-before-the-last"])
+def test_unreadable_end_of_day_fails_only_while_its_hourlies_are_incomplete(
+    run: Run, fake: FakeSources, workdir: Path, caplog: pytest.LogCaptureFixture, hour: int
+) -> None:
+    """20 日的 end_of_day 回應 403：hourly 讀到 23 時就只記警告，只讀到 21 時仍算失敗。"""
+    for d in (18, 19):
+        fake.eod[day(d)] = []
+    fake.hourly[day(20), hour] = []
+    fake.hourly[day(21), 22] = []
+    fake.status[cvelist.eod_url(day(20))] = 403
+    assert run("cve", now=at(20, 18)) == 0
+    assert run("cve", now=at(21)) == (0 if hour == 23 else 1)
+    state = State(workdir / "state")
+    assert state.load_sources()["cve"]["ok"] == (hour == 23)
+    assert state.load_missing_eod() | {day(20)} == {day(20)}
+    assert "2026-11-20" in caplog.text
+    # 已經讀到 23 時的 hourly，同一天再執行也不算失敗。
+    assert run("cve", now=at(21, 23)) == (0 if hour == 23 else 1)
+    del fake.status[cvelist.eod_url(day(20))]
+    fake.eod[day(20)] = [cve(CID, published="2026-11-20T23:30:00Z", score=8.0)]
+    assert run("cve", now=at(21, 23)) == 0
+    assert CID in state.load_daily(day(21)).new
+
+
+def test_unreadable_hourly_of_today_fails_even_after_the_last_one_was_read(
+    run: Run, fake: FakeSources, workdir: Path
+) -> None:
+    """end_of_day 的例外只用在過去的日子。"""
+    fake.eod[day(19)] = []
+    fake.hourly[day(20), 23] = []
+    assert run("cve", now=at(20, 23)) == 0
+    fake.status[cvelist.hourly_url(day(20), 23)] = 403
+    assert run("cve", now=at(20, 23)) == 1

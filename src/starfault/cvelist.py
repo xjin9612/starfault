@@ -126,12 +126,14 @@ def _fetch_zip(http: Http, url: str, covered: datetime) -> Batch:
     return batch
 
 
+def _end_of(day: date) -> datetime:
+    return datetime.combine(day + timedelta(days=1), time(), UTC)
+
+
 def fetch_eod(http: Http, day: date) -> Batch | None:
     """UTC 日 day 的 end_of_day delta；還沒發布時回傳 None。"""
     try:
-        return _fetch_zip(
-            http, eod_url(day), datetime.combine(day + timedelta(days=1), time(), UTC)
-        )
+        return _fetch_zip(http, eod_url(day), _end_of(day))
     except NotFoundError:
         return None
 
@@ -152,6 +154,24 @@ def fetch_latest_hourly(http: Http, now: datetime, floor: int = 0) -> Batch | No
 def fetch_last_hourly(http: Http, day: date, floor: int = 0) -> Batch | None:
     """UTC 日 day 最後一個 hourly delta，end_of_day 還沒發布時用；floor 同 fetch_latest_hourly。"""
     return fetch_latest_hourly(http, datetime.combine(day, datetime.max.time()), floor)
+
+
+def fetch_past_day(http: Http, day: date, floor: int = 0) -> tuple[Batch | None, FetchError | None]:
+    """過去的 UTC 日 day 的 delta：end_of_day；還沒發布或這個檔案讀不了時，改讀最後一個 hourly。
+
+    回傳 (內容, end_of_day 讀不了的原因)。服務無法使用時丟出 UnavailableError，不再試 hourly。
+    floor 同 fetch_latest_hourly。
+    """
+    error = None
+    try:
+        part = fetch_eod(http, day)
+    except UnavailableError:
+        raise
+    except FetchError as e:
+        part, error = None, e
+    if part is None:
+        part = fetch_last_hourly(http, day, floor)
+    return part, error
 
 
 @dataclass(frozen=True)
@@ -286,9 +306,9 @@ def read_deltas(
             if day == today:
                 part = fetch_latest_hourly(http, now, floors.get(day, 0))
             else:
-                part = fetch_eod(http, day)
-                if part is None:
-                    part = fetch_last_hourly(http, day, floors.get(day, EOD_HOUR))
+                part, error = fetch_past_day(http, day, floors.get(day, EOD_HOUR))
+                if error:
+                    out.failed[day] = error
                 downloaded += part is not None and day not in requested
         except (FetchError, ValueError) as e:
             out.failed[day] = e
@@ -325,8 +345,8 @@ def fetch_record(http: Http, cve_id: str, at: datetime) -> CveRecord | None:
 def fetch_utc_days(http: Http, days: Iterable[date], now: datetime) -> Batch:
     """讀取 UTC 日 days 的 delta：過去的日子讀 end_of_day，now 當天讀最新的 hourly。
 
-    end_of_day 還沒發布的日子改讀那天最後一個 hourly delta。昨天以前的日子讀取失敗時略過，
-    今天或昨天失敗時丟出 FetchError。
+    end_of_day 還沒發布或讀不了的日子改讀那天最後一個 hourly delta。昨天以前的日子讀取失敗時
+    略過，今天或昨天失敗時丟出 FetchError。
     """
     today = now.date()
     parts: dict[date, Batch] = {}
@@ -336,10 +356,13 @@ def fetch_utc_days(http: Http, days: Iterable[date], now: datetime) -> Batch:
             if day == today:
                 part = fetch_latest_hourly(http, now)
             else:
-                part = fetch_eod(http, day)
-                if part is None:
+                part, error = fetch_past_day(http, day)
+                if error and part is None:
+                    raise error
+                if error:
+                    log.warning("CVE：%s 的 end_of_day 讀不了，改讀 hourly：%s", day, error)
+                elif part is None or part.covered != _end_of(day):
                     log.info("CVE：%s 的 end_of_day 還沒發布，改讀當天最後的 hourly", day)
-                    part = fetch_last_hourly(http, day)
         except FetchError as e:
             if day >= today - timedelta(days=1):
                 raise

@@ -265,7 +265,7 @@ def test_latest_hourly_walks_back_to_the_newest_release() -> None:
     assert [u.rsplit("_", 1)[1] for u in fake.requested] == ["0700Z.zip", "0600Z.zip", "0500Z.zip"]
 
 
-def test_utc_days_use_end_of_day_then_latest_hourly() -> None:
+def test_utc_days_use_end_of_day_then_latest_hourly(caplog: pytest.LogCaptureFixture) -> None:
     old = cve("CVE-2026-90001", score=5.0)
     newer = cve("CVE-2026-90001", score=9.1)
     fake = FakeSources(
@@ -276,7 +276,7 @@ def test_utc_days_use_end_of_day_then_latest_hourly() -> None:
         },
     )
     now = datetime(2026, 11, 25, 2, tzinfo=UTC)
-    with Http(transport=fake.transport()) as http:
+    with Http(transport=fake.transport()) as http, caplog.at_level(logging.INFO):
         batch = cvelist.fetch_utc_days(
             http, [date(2026, 11, 25), date(2026, 11, 24), date(2026, 11, 23)], now
         )
@@ -284,6 +284,26 @@ def test_utc_days_use_end_of_day_then_latest_hourly() -> None:
     cvss = batch.records["CVE-2026-90001"].cvss
     assert cvss is not None and cvss.score == 9.1
     assert "CVE-2026-90002" in batch.records
+    notes = [r.getMessage() for r in caplog.records if "還沒發布" in r.getMessage()]
+    assert notes == ["CVE：2026-11-23 的 end_of_day 還沒發布，改讀當天最後的 hourly"]
+
+
+@pytest.mark.parametrize("unreadable", ["403", "not a zip"])
+def test_utc_days_use_the_last_hourly_when_the_end_of_day_cannot_be_read(unreadable: str) -> None:
+    """end_of_day 存在但讀不了：改讀那天最後的 hourly；也讀不到時，昨天的丟出，更早的略過。"""
+    days = [date(2026, 11, d) for d in (22, 23, 24)]
+    fake = FakeSources(hourly={(days[1], 23): [cve("CVE-2026-90002")]})
+    for day in days:
+        if unreadable == "403":
+            fake.status[cvelist.eod_url(day)] = 403
+        else:
+            fake.raw[cvelist.eod_url(day)] = b"<html>error</html>"
+    now = datetime(2026, 11, 25, 2, tzinfo=UTC)
+    with Http(transport=fake.transport()) as http:
+        batch = cvelist.fetch_utc_days(http, days[:2], now)
+        assert list(batch.records) == ["CVE-2026-90002"]
+        with pytest.raises(FetchError, match="2026-11-24_delta_CVEs_at_end_of_day"):
+            cvelist.fetch_utc_days(http, days, now)
 
 
 def _undated(cve_id: str, state: str) -> dict[str, Any]:

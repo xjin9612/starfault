@@ -33,6 +33,8 @@ class FakeSources:
     hourly: dict[tuple[date, int], list[dict[str, Any]]] = field(default_factory=dict)
     records: dict[str, dict[str, Any]] = field(default_factory=dict)
     status: dict[str, int] = field(default_factory=dict)
+    # 網址 → 照原樣回應的內容，優先於上面各項。
+    raw: dict[str, bytes] = field(default_factory=dict)
     telegram_fail: bool = False
     # 收到 Telegram 請求時呼叫，用來檢查發送當下的狀態檔。
     on_telegram: Callable[[], None] | None = None
@@ -52,6 +54,8 @@ class FakeSources:
             routes[cvelist.hourly_url(day, hour)] = partial(delta_zip, recs)
         for cve_id, rec in self.records.items():
             routes[cvelist.record_url(cve_id)] = json.dumps(rec).encode
+        for url, body in self.raw.items():
+            routes[url] = partial(bytes, body)
         return routes
 
     def handler(self, request: httpx.Request) -> httpx.Response:

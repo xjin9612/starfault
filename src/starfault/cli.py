@@ -345,10 +345,13 @@ def cmd_cve(args: argparse.Namespace, cfg: Config, env: _Env) -> int:
     for day, e in reading.failed.items():
         # 先前就讀不到的日子重試失敗，不影響這次的結果。
         first_try = day == utc_today or day in pending - progress.missing
-        if first_try or day in requested:
+        # end_of_day 讀不了，但 hourly 已經讀到最後一個：和還沒發布時一樣，下次再讀。
+        hour = max(reading.hour(day), progress.extent(day))
+        covered = day != utc_today and hour >= cvelist.EOD_HOUR - 1
+        if day in requested or (first_try and not covered):
             errors.append(e)
         else:
-            log.warning("CVE：重試 %s 失敗：%s", day, e)
+            log.warning("CVE：讀不到 %s 的 end_of_day，下次再試：%s", day, e)
     state.mark_cve(not errors, now, batch.covered)
     if not errors and batch.covered is None:
         log.warning("CVE：沒有讀到任何 delta，資料時間不變")
