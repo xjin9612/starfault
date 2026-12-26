@@ -401,6 +401,34 @@ def test_subscribe_pushes_only_kev_that_hit(
     assert kev is not None and kev.pending == {}
 
 
+def test_subscribe_push_stopped_midway_sends_nothing_more(
+    run: Run, fake: FakeSources, workdir: Path, telegram: None
+) -> None:
+    """訂閱模式的推播在發送途中被中斷：其餘待推播的項目不再發送，照樣寫入狀態檔。"""
+    (workdir / "config.toml").write_text(config_text(subscribe=True))
+    _setup(fake)
+    run("kev", now=NOW)
+    hits = [
+        kev_item(f"CVE-2026-9000{n}", added="2026-11-25", vendor="Quillstore", product="Quillstore")
+        for n in (8, 9)
+    ]
+    fake.kev = kev_feed([A, B, C, *hits], version="2026.11.25")
+    for item in hits:
+        fake.records[item["cveID"]] = cve(item["cveID"], vendor="Quillstore", product="Quillstore")
+    run("kev", now=NOW)
+
+    def stop() -> None:
+        raise KeyboardInterrupt
+
+    fake.on_telegram = stop
+    assert run("push", now=NOW, watchlist=FIXTURES / "watchlist.toml") == cli.EXIT_INTERRUPTED
+    assert len([url for url in fake.requested if "api.telegram.org" in url]) == 1
+    state = _state(workdir)
+    assert state.load_notified().keys() == {"CVE-2026-90003", "CVE-2026-90008", "CVE-2026-90009"}
+    kev = state.load_kev()
+    assert kev is not None and kev.pending == {}
+
+
 @pytest.mark.parametrize(
     ("locale", "line"),
     [

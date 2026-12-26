@@ -144,6 +144,7 @@ def push_kev(
 
     發送成功後才寫入 notified.json；發送失敗時丟出 TelegramError，該筆留在待推播清單。
     訂閱模式例外：發送失敗照樣寫入、移出清單，不丟出，公開的狀態才不會透露有沒有命中。
+    發送途中被中斷時也一樣，清單裡其餘的項目不發送、照樣寫入，全部寫完再丟出中斷。
     send 為 None（未設定 Telegram）時不發送，待推播清單保留。
     """
     today = local_date(now, cfg.site.timezone)
@@ -156,6 +157,8 @@ def push_kev(
     ctx = Context(cfg, messages, view, translations, watchlist)
     notified = state.load_notified()
     order = sorted(kev_state.pending, key=lambda i: (kev_state.entries[i].added, i))
+    # 訂閱模式的發送被中斷：之後的項目不發送，照樣寫完再丟出。
+    stopped: BaseException | None = None
     for cve_id in order:
         if notified.get(cve_id, {}).get("kev"):
             del kev_state.pending[cve_id]
@@ -169,8 +172,7 @@ def push_kev(
         assert entry is not None
         pairs = kev_pairs(kev) + (record_pairs(entry.record) if entry.record else [])
         hits = watchlist.match_pairs(pairs)
-        stopped = None
-        if hits or not subscribe:
+        if (hits or not subscribe) and stopped is None:
             epss_read = cve_id not in kev_state.epss_due
             message = kev_message(ctx, entry, kev, hits, epss_read=epss_read)
             if subscribe:
@@ -182,8 +184,8 @@ def push_kev(
         del kev_state.pending[cve_id]
         state.save_kev(kev_state)
         result.done += 1
-        if stopped:
-            raise stopped
+    if stopped:
+        raise stopped
     return result
 
 
