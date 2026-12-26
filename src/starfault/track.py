@@ -473,7 +473,7 @@ def apply_epss(
             changed_dailies.append(daily)
 
     crossing = sorted(first_cross)
-    # 先寫入再改其他狀態：中途停止時，下一次照樣處理這些 CVE。
+    # 先於每日紀錄寫入：在每日紀錄寫入之後停止時，下一次照樣處理這些 CVE，分數跌回去的也是。
     state.save_epss_waiting(first_cross.keys())
     for daily in changed_dailies:
         state.save_daily(daily)

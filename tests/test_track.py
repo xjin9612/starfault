@@ -456,6 +456,30 @@ def test_epss_stopped_before_a_write_and_run_again_ends_the_same(
         assert files(state) == files(done), f"在第 {stop} 次寫入之前停止"
 
 
+def test_epss_stopped_after_the_daily_files_still_adds_a_cve_that_falls_back(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """跨過門檻那天，在每日紀錄寫入之後停止；隔天的分數已經跌回門檻以下。"""
+    cve_id = "CVE-2026-94001"
+    record = cve(cve_id, published="2026-11-25T00:00:00Z", score=5.0)
+    state = State(tmp_path)
+    apply_records(state, [parse_record(record)], CFG, TODAY, set(), SINCE)
+    fake = FakeSources(records={cve_id: record})
+
+    def stop(*args: Any, **kwargs: Any) -> None:
+        raise KeyboardInterrupt
+
+    with Http(transport=fake.transport()) as http:
+        data = EpssData("v1", "2026-11-25T12:00:00Z", {cve_id: (0.3, 0.9)})
+        with monkeypatch.context() as patched, pytest.raises(KeyboardInterrupt):
+            patched.setattr("starfault.track.fill_records", stop)
+            apply_epss(state, http, data, CFG, NOW, set())
+        data = EpssData("v1", "2026-11-26T12:00:00Z", {cve_id: (0.01, 0.2)})
+        result = apply_epss(state, http, data, CFG, NOW + timedelta(days=1), set())
+    assert result.crossed == [cve_id]
+    assert state.load_watch()[cve_id].epss_cross == date(2026, 11, 25)
+
+
 def test_days_before_since_are_not_recorded(tmp_path: Path) -> None:
     state = State(tmp_path)
     old = parse_record(cve("CVE-2026-94001", published="2026-10-20T00:00:00Z"))
