@@ -80,8 +80,8 @@ jobs:
         timeout-minutes: 10
         run: uv run --no-sync python -m starfault cve
 
-      # KEV 快照、已通知清單或關注清單有變動才 commit，每日新 CVE 的變動跟著一起保存；
-      # 只有每日紀錄變動時不 commit，下一次執行會從 delta 重新算出。
+      # KEV 快照、已通知清單、向 main 確認的結果或關注清單有變動才 commit，每日新 CVE 的變動
+      # 跟著一起保存；只有每日紀錄變動時不 commit，下一次執行會從 delta 重新算出。
       - name: commit 並 push 狀態
         id: commit
         if: always()
@@ -89,7 +89,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add state
-          if git diff --cached --quiet -- state/kev.json state/notified.json state/watch; then
+          if git diff --cached --quiet -- state/kev.json state/notified.json state/unconfirmed.json state/confirmed.json state/watch; then
             echo "狀態沒有需要保存的變動"
             exit 0
           fi

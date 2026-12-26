@@ -9,17 +9,20 @@ import logging
 import struct
 import zipfile
 from datetime import UTC, date, datetime
+from typing import Any
 
 import httpx
 import pytest
 
 from starfault import cvelist, epss, kev
 from starfault.epss import EpssFormatError
-from starfault.http import FetchError, Http, NotFoundError
+from starfault.http import FetchError, Http, NotFoundError, UnavailableError
 from starfault.kev import KevFormatError
-from starfault.records import RecordError
+from starfault.records import RecordError, parse_record
 from tests.builders import FIXTURES, cve, delta_zip, kev_feed, kev_item
 from tests.fakes import FakeSources
+
+NOW = datetime(2026, 11, 25, 7, 30, tzinfo=UTC)
 
 
 def test_kev_real_feed_fields() -> None:
@@ -206,7 +209,7 @@ def test_fetch_record_with_deeply_nested_json_is_a_record_error() -> None:
         return httpx.Response(200, content=b"[" * 200_000)
 
     with Http(transport=httpx.MockTransport(handler)) as http, pytest.raises(RecordError):
-        cvelist.fetch_record(http, "CVE-2026-90001")
+        cvelist.fetch_record(http, "CVE-2026-90001", NOW)
 
 
 @pytest.mark.parametrize(
@@ -223,6 +226,22 @@ def test_cvelist_not_a_zip_is_a_fetch_error(raw: bytes) -> None:
     with Http(transport=httpx.MockTransport(handler)) as http, pytest.raises(FetchError) as info:
         cvelist.fetch_eod(http, day)
     assert cvelist.eod_url(day) in str(info.value)
+
+
+def test_batch_keeps_the_newest_version_whatever_the_order() -> None:
+    cve_id = "CVE-2026-94001"
+    older = parse_record(cve(cve_id, updated="2026-11-24T05:00:00Z"))
+    newer = parse_record(cve(cve_id, updated="2026-11-24T10:00:00Z"))
+    for first, second in ((older, newer), (newer, older)):
+        batch = cvelist.Batch({cve_id: first})
+        batch.add(cvelist.Batch({cve_id: second}))
+        assert batch.records[cve_id] is newer
+    # 沒有 dateUpdated 的紀錄無法比較，留後加入的。
+    unversioned = parse_record({"cveMetadata": {"cveId": cve_id, "state": "REJECTED"}})
+    for first, second in ((newer, unversioned), (unversioned, newer)):
+        batch = cvelist.Batch({cve_id: first})
+        batch.add(cvelist.Batch({cve_id: second}))
+        assert batch.records[cve_id] is second
 
 
 def test_cvelist_urls() -> None:
@@ -267,15 +286,59 @@ def test_utc_days_use_end_of_day_then_latest_hourly() -> None:
     assert "CVE-2026-90002" in batch.records
 
 
+def _undated(cve_id: str, state: str) -> dict[str, Any]:
+    record = cve(cve_id, published="2026-11-20T03:00:00Z", state=state)
+    del record["cveMetadata"]["dateUpdated"]
+    return record
+
+
+@pytest.mark.parametrize("state", ["PUBLISHED", "REJECTED"])
+def test_delta_record_without_an_update_time_gets_the_time_the_file_covers(state: str) -> None:
+    dated, undated = "CVE-2026-90001", "CVE-2026-90002"
+    records = [cve(dated, updated="2026-11-24T05:00:00Z"), _undated(undated, state)]
+    fake = FakeSources(eod={date(2026, 11, 24): records}, hourly={(NOW.date(), 6): records})
+    with Http(transport=fake.transport()) as http:
+        eod = cvelist.fetch_eod(http, date(2026, 11, 24))
+        hourly = cvelist.fetch_latest_hourly(http, NOW)
+    assert eod is not None and hourly is not None
+    assert eod.records[undated].updated == datetime(2026, 11, 25, tzinfo=UTC)
+    assert hourly.records[undated].updated == datetime(2026, 11, 25, 6, tzinfo=UTC)
+    for batch in (eod, hourly):
+        assert batch.records[dated].updated == datetime(2026, 11, 24, 5, tzinfo=UTC)
+
+
+@pytest.mark.parametrize("state", ["PUBLISHED", "REJECTED"])
+def test_fetched_record_without_an_update_time_gets_the_time_it_was_read(state: str) -> None:
+    dated, undated = "CVE-2026-90001", "CVE-2026-90002"
+    fake = FakeSources(
+        records={
+            dated: cve(dated, updated="2026-11-24T05:00:00Z"),
+            undated: _undated(undated, state),
+        }
+    )
+    with Http(transport=fake.transport()) as http:
+        versions = [cvelist.fetch_record(http, i, NOW) for i in (dated, undated)]
+    assert [r and r.updated for r in versions] == [datetime(2026, 11, 24, 5, tzinfo=UTC), NOW]
+
+
 def test_fetch_record_missing_returns_none() -> None:
     with Http(transport=FakeSources().transport()) as http:
-        assert cvelist.fetch_record(http, "CVE-2026-90001") is None
+        assert cvelist.fetch_record(http, "CVE-2026-90001", NOW) is None
+
+
+def test_fetch_record_rejects_the_record_of_another_cve() -> None:
+    fake = FakeSources(records={"CVE-2026-90001": cve("CVE-2026-90002")})
+    with (
+        Http(transport=fake.transport()) as http,
+        pytest.raises(RecordError, match="CVE-2026-90001：內容是 CVE-2026-90002 的紀錄"),
+    ):
+        cvelist.fetch_record(http, "CVE-2026-90001", NOW)
 
 
 def test_fetch_record_error_names_the_cve_once() -> None:
     fake = FakeSources(records={"CVE-2026-90001": cve("CVE-2026-90001", state="RESERVED")})
     with Http(transport=fake.transport()) as http, pytest.raises(RecordError) as info:
-        cvelist.fetch_record(http, "CVE-2026-90001")
+        cvelist.fetch_record(http, "CVE-2026-90001", NOW)
     assert str(info.value).count("CVE-2026-90001") == 1
 
 
@@ -340,6 +403,29 @@ def test_http_client_errors_are_not_retried(status: int) -> None:
     with Http(transport=transport) as http, pytest.raises(FetchError, match=str(status)):
         http.get("https://example.test/x")
     assert len(calls) == 1
+
+
+@pytest.mark.parametrize(
+    ("response", "unavailable"),
+    [
+        (httpx.ConnectError("refused"), True),
+        (httpx.Response(500), True),
+        (httpx.Response(429), True),
+        (httpx.Response(403), False),
+        (httpx.Response(499), False),
+    ],
+    ids=["connect-error", "500", "429", "403", "499"],
+)
+def test_http_tells_an_unavailable_service_from_other_failures(
+    response: httpx.Response | Exception, unavailable: bool
+) -> None:
+    transport, _ = _counting([response])
+    with (
+        Http(transport=transport, sleep=lambda _: None) as http,
+        pytest.raises(FetchError) as info,
+    ):
+        http.get("https://example.test/x")
+    assert isinstance(info.value, UnavailableError) == unavailable
 
 
 def test_http_other_errors_become_fetch_errors() -> None:

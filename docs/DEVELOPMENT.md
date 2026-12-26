@@ -105,7 +105,7 @@ flowchart TD
   subgraph hourly[hourly：每小時]
     K[kev：讀取 KEV，比對快照] --> P[push：推播 KEV 新增]
     P --> C[cve：讀取 CVE delta]
-    C --> HC{KEV、已通知或關注清單有變動?}
+    C --> HC{KEV、已通知、確認結果或關注清單有變動?}
     HC -- 是 --> HP[commit 並 push state/]
     HC -- 否 --> HS
     HP --> HS[site：產生網站]
@@ -122,7 +122,7 @@ flowchart TD
 ```
 
 - 兩個 workflow 共用 `concurrency` 群組 `state`，同時只有一個在改狀態檔。
-- hourly 只在 KEV 快照、已通知清單或關注清單有變動時 commit。每日新 CVE 紀錄跟著一起保存；沒有 commit 時，下一次執行會從 delta 重新算出今天的紀錄。
+- hourly 只在 KEV 快照、已通知清單、待確認的紀錄（`unconfirmed.json`）、確認到的版本（`confirmed.json`）或關注清單有變動時 commit。每日新 CVE 紀錄跟著一起保存；沒有 commit 時，下一次執行會從 delta 重新算出今天的紀錄。
 - daily 每次都 commit。
 - 手動執行 daily 勾選 `site_only` 時跳過 `daily` job，改由 `site` job 用 repo 裡的狀態檔建置網站，再交給 `deploy`。不讀取資料、不翻譯、不推播、不 push，`backfill_days` 不生效。`site` job 失敗時不發 Telegram 通知；`deploy` 失敗照常通知。
 - 推播在 commit 之前，已通知清單跟狀態一起 commit。
@@ -143,8 +143,8 @@ flowchart TD
 - hourly release 的 tag 是 `cve_<UTC 日>_<HH>00Z`，asset `<UTC 日>_delta_CVEs_at_<HH>00Z.zip` 包含當天 UTC 0 時以來新增或更新的全部紀錄。
 - 每天另有 tag `cve_<UTC 日>_at_end_of_day`，asset `<UTC 日>_delta_CVEs_at_end_of_day.zip` 包含整個 UTC 日的紀錄，隔天 UTC 0 時半左右發布。
 - zip 裡是 `deltaCves/<CVE>.json`，每個 CVE 一個檔。
-- `cve` 指令讀取 `state/cvelist.json` 的 `eod_through` 之後、到昨天為止的 end_of_day delta（最多 7 天），再讀今天最新的 hourly delta。下載網址是固定格式，不呼叫 GitHub API。
-- 同一次讀到同一個 CVE 的多個版本時，只用最後讀到的。
+- `cve` 指令先讀今天最新的 hourly delta，再由新到舊讀取還沒讀過的 end_of_day delta（見「狀態檔」）。下載網址是固定格式，不呼叫 GitHub API。
+- 同一次讀到同一個 CVE 的多個版本時，只用最新的。
 
 ### 解析規則
 
@@ -187,10 +187,13 @@ flowchart TD
 | `kev.json` | KEV 快照：`catalogVersion`、`dateReleased`、`count`、`items`（CVE → 精簡欄位），以及 `pending`（偵測到新增、還沒推播成功的 CVE → 偵測日期） |
 | `notified.json` | `{ "CVE-…": { "kev": "…Z", "epss": "…Z", "critical": "…Z" } }`：同一個 CVE、同一個原因只推播一次。不記錄技術棧原因 |
 | `digest.json` | `{ "last_day": "2026-11-24" }`：每日摘要的技術棧段落處理到哪一天 |
-| `cvelist.json` | `eod_through`：讀過 end_of_day delta 的最後一個 UTC 日；`since`：每日紀錄完整的第一天 |
+| `cvelist.json` | cvelistV5 的讀取進度。`eod_through`：讀過 end_of_day delta 的最後一個 UTC 日；`missing`：更早而還沒讀到 end_of_day 的 UTC 日，沒有時省略；`hours`：還沒讀到 end_of_day 的 UTC 日與今天 → 讀過的 hourly 涵蓋到當天幾時；`start`：開始連續讀取的 UTC 日，它到 `eod_through` 之間，`missing` 以外的日子都讀過 end_of_day；`since`：每日紀錄完整的第一天 |
 | `sources.json` | 各來源最後一次成功的時間 `at` 與這次是否成功 `ok`；`cve` 另有 `data_at`：讀到的 delta 涵蓋到的時間 |
 | `watch/<CVE>.json` | 關注清單每筆 CVE 的解析後紀錄，加上 `epss_cross`（首次跨過門檻的 EPSS 日期）、`critical`（符合 Critical 規則的日期），以及 `cvss_cross`（CVSS 在發布後才達到 `thresholds.cvss` 的日期，沒有時省略） |
-| `daily/<YYYY-MM-DD>.json` | 當天（`site.timezone`）發布的全部新 CVE：`new` 每列 `[id, cvss, sev, cross]`；當天第一次有 CVSS 的 `rescored` 每列 `[id, cvss, sev]`；`baseline` 是還沒和 EPSS 比對過的晚到 CVE；`late` 是這天的技術棧段落處理完之後才寫入的 CVE，沒有時省略。保留 90 天 |
+| `daily/<YYYY-MM-DD>.json` | 當天（`site.timezone`）發布的全部新 CVE：`new` 每列 `[id, cvss, sev, cross, updated]`，版本不明的列沒有 `updated`；當天第一次有 CVSS 的 `rescored` 每列 `[id, cvss, sev]`；`baseline` 是還沒和 EPSS 比對過的晚到 CVE；`late` 是這天的技術棧段落處理完之後才寫入的 CVE，沒有時省略。保留 90 天 |
+| `seen/<YYYY-MM-DD>.json` | 從這個 UTC 日的 delta 讀過的 CVE → 版本。只在有更早的日子還沒讀到 end_of_day 時保留 |
+| `unconfirmed.json` | 可能不是最新版本而還沒套用的紀錄：CVE → `record`（解析後的紀錄）、`day`（讀到它的 delta 所屬的 UTC 日）、`tried`（向 `main` 分支確認而沒有結果的次數）。沒有時刪除；讀不出紀錄的項目略過並記警告，`day` 缺少或不是日期的項目以紀錄版本的 UTC 日計算 |
+| `confirmed.json` | 向 `main` 分支確認到、比讀到的 delta 新的版本：CVE → 版本。delta 讀到同樣新的版本後刪除，超過 90 天的版本也刪除；沒有時刪除檔案 |
 | `epss.json` | 最新 EPSS 檔的 `date`、`model`、`score_date` |
 | `epss/<YYYY-MM-DD>.json` | 當天關注清單與 KEV 的 EPSS 分數 `{ "date": …, "scores": { CVE: [epss, percentile] } }`，詳細頁的走勢圖用。保留 30 天 |
 | `translations.jsonl` | 譯文，格式與 starstrata 相同：每行 `key`、`lang`、`text`；`key` 是原文正規化空白後 SHA-256 的前 16 個十六進位字元 |
@@ -199,23 +202,66 @@ flowchart TD
 - 檔案格式固定：鍵依字母排序；前兩層每個項目一行，更深的層級寫成一行。內容不變時檔案不變。
 - `daily/` 的 `cross` 是各校準門檻（見「門檻校準」）首次達到的 EPSS 日期，例如 `{"0.1": "2026-11-25"}`；都沒達到時為 `null`。日期是空字串表示第一次比對時已經達到，不知道何時跨過。
 - 開始讀 delta 之前發布的 CVE 不寫進 `daily/`：那些日子只讀得到後來有更新的 CVE，數字不完整。`since` 記錄第一個完整的日子。從 UTC 日 D 的 0 時起連續讀取時，任何時區的 D+1 日都完整，所以 `since` 是第一個讀取的 UTC 日加一天。第一次執行時是執行當天的 UTC 日。
-- `--backfill-days` 的範圍不含 `eod_through` 之後還沒補讀的日子時，從還沒補讀的第一天讀起，同樣最多 7 天。
-- `--backfill-days` 從第一天連續讀到 `since` 的前兩天時，已銜接既有紀錄，`since` 往前移到第一天加一天，不會往後移。中途讀不到 end_of_day 而沒有銜接時，`since` 不變並記警告，缺少的日子要重新執行 `--backfill-days` 補讀。第一次執行適用同一條規則。
-- end_of_day 一次最多補讀 7 天。停跑超過 7 天時，中間的日子不完整，要用 `--backfill-days` 補讀。
+- `--backfill-days` 以 `site.timezone` 判斷 `since` 前一天的結束時間。補讀須讀完涵蓋該日的 UTC 每日檔。當天尚未結束的 UTC 日由正常排程補讀。
+- 符合以下兩項時，`since` 提前至補讀起始日的隔天；否則維持原值。首次執行也適用。
+  - 補讀起始日到 `since` 前一天的每日檔都讀到。
+  - 補讀起始日之後先前讀過的檔案，這次都重讀到。`since` 之前發布的 CVE 要重新套用才會補上列。
+- 只缺還沒讀過的 UTC 昨天時，不算缺檔：下次執行會讀。其他情況都記警告，不論 `since` 是否改變。請重新執行 `--backfill-days`，天數須涵蓋警告中的 UTC 起始日。
+- `start` 在補讀起始日到原本的 `start` 之間每一天都讀到時，提前到補讀起始日。第一次執行就補讀時，沒讀到的日子列入 `missing`，`start` 是補讀起始日。沒有 `start` 的狀態檔以 `since` 的前一天計算。
+- 每個 UTC 日各自記錄讀到哪裡，讀不到的日子不影響其他日子。`cve` 每次讀取：
+  - 今天最新的 hourly。
+  - 每個還沒讀到 end_of_day 的日子：先讀 end_of_day；還沒發布時，改讀比 `hours` 記下的新的 hourly。
+- 還沒讀到 end_of_day 的日子每次執行都再試，最多保留 90 天。其中比 `eod_through` 早的列在 `missing`。
+- 過去的日子每次最多下載 7 個檔案，由新到舊；`--backfill-days` 指定的日子另計。停跑很久時，分成幾次補齊。
+- 連續 3 個檔案連線錯誤、5xx 或 429 時，當成服務無法使用，停止讀取，下次再讀。403 或內容不是 zip 是個別檔案的問題，只略過那個檔案。
+- 同一筆 CVE 以 `dateUpdated` 比較先後，`daily/` 與 `watch/` 只會換成更新的版本。`updated` 是列套用的版本。`dateUpdated` 缺少或無效的紀錄，以來源涵蓋到的時間當作版本：delta 是檔案涵蓋到的時間，單筆紀錄是讀取的時間。
+- 同一次讀到的檔案合併，同一筆 CVE 只用 `dateUpdated` 最新的；無法比較時用日子較晚的檔案裡的。
+- 檔案會晚到：較早的日子的檔案，在讀過之後的日子才讀得到。讀過的版本不一定留在 `daily/` 或 `watch/`，例如已撤回，或發布日在 `since` 之前。所以還有日子沒讀到 end_of_day 時，`seen/` 記下它之後每個日子讀過的版本，只會換成更新的。晚到的檔案裡，比 `seen/`、`confirmed.json`、列或關注紀錄舊的紀錄略過。全部讀到之後刪除 `seen/`。
+- 沒有更早的日子待讀時，不記今天的版本：hourly 包含當天稍早的全部紀錄，下次重讀就比對得到。
+- 沒有版本紀錄的日子，要在同一次執行重讀到涵蓋先前讀過範圍的檔案，才比對得到。比對不到時，這天與更早的檔案這次不套用，下次再讀；一直重讀不到時就一直不套用。會遇到的情況：
+  - `--backfill-days` 重讀的日子：它之後的每日檔要全部重讀到。`start` 之前的日子沒有讀過，讀不到時不擋更早的日子。
+  - 換日後的昨天：要讀到 end_of_day，或不早於 `hours` 的 hourly。
+  - 今天：先前讀過 hourly 而這次讀取失敗時，這次讀到的每日檔都不套用。
+  - 沒有 `hours` 的狀態檔：由 `data_at` 推算各日讀到幾時，沒有 `data_at` 時用 `at`。`eod_through` 之後的日子最晚算到 23 時；`missing` 的日子一律算 23 時。
+- 檔案所屬的日子或之後的日子，在 3 小時前的時段還有沒讀到的，裡面的紀錄不一定是最新版本。3 小時內還沒讀到是正常的延遲：hourly 每小時發布，end_of_day 在隔天 0 時半左右發布。
+  - 這種紀錄若會加入關注清單、讓清單裡的項目第一次符合 Critical，或讓符合過 Critical 的項目的分數從門檻以下回到門檻以上，先向 cvelistV5 `main` 分支的單筆紀錄確認。`main` 沒有這筆，或 `main` 的版本比較舊時，套用讀到的；其他情況套用 `main` 的。
+  - 讀取失敗、格式錯誤、內容不是這筆 CVE 時無法確認：整筆先不套用，`daily/` 的列也不寫，存進 `unconfirmed.json`，下次再確認。`cve` 仍算成功。
+  - 缺的時段都讀到之後，`unconfirmed.json` 裡的紀錄不必確認就套用；期間讀到更新的版本時改用新的。
+  - `main` 一直無法確認、缺的時段也一直沒讀到時，這筆不套用，也不會通知。
+  - 每次最多確認 100 筆：查過次數少的優先，再依分數由高到低。連續 3 筆連線錯誤、5xx 或 429 時停止。
+  - `main` 的版本比讀到的新時記進 `confirmed.json`：它還不在讀過的 delta 裡。之後讀到比它舊的版本略過；delta 讀到同樣新的版本後，改由讀取進度與 `seen/` 比對，不再留著。
+  - 其他紀錄照常套用，之後讀到更新的版本時更正。
+
+```mermaid
+flowchart TD
+    F[讀到某一天的 delta] --> B{這天與之後的日子<br>讀過的版本都比對得到？}
+    B -- 否 --> W[這次不套用，下次再讀]
+    B -- 是 --> M[與這次讀到的其他檔案合併<br>同一筆 CVE 取最新的]
+    M --> V{比 seen/、confirmed.json、<br>每日列或關注紀錄的版本舊？}
+    V -- 是 --> S[略過]
+    V -- 否 --> E{這天或之後的日子<br>3 小時前還有時段沒讀到<br>而且會新增關注或 Critical？}
+    E -- 否 --> A[套用到 daily/ 與 watch/]
+    E -- 是 --> C{main 分支的單筆紀錄}
+    C -- 讀得到或沒有這筆 --> N[取較新的版本<br>main 的較新時記進 confirmed.json] --> A
+    C -- 無法確認 --> U[存進 unconfirmed.json<br>下次再確認]
+    A --> R[記下這天讀到幾時<br>還有更早的日子待讀時記下版本]
+```
+
 - `rescored`：前一次執行記下的未評分 CVE，之後的紀錄有了 CVSS，就寫進 `dateUpdated` 那天的 `rescored`。同一個 CVE 只記一次。
 - `cvss_cross`：`new` 裡的列原本未評分或低於 `thresholds.cvss`，之後的紀錄達到門檻時，記錄 `dateUpdated` 那天。只在還沒符合 Critical 時記錄，同一個 CVE 只記第一次。`new` 沒有的 CVE（保留期間外或 `since` 之前發布）看不出之前的分數，不記錄。
+  - 同一筆更新把發布日改到 `since` 之前時，列移除，這次仍然記錄。
+  - 同一次讀到的多個版本只看最新的：停跑期間先發布、後來才升到門檻的 CVE 看不出升過分，不記錄。
 - REJECTED 的 CVE 從 `new` 與 `rescored` 移除。`datePublished` 改到另一天時，列搬到新的日子。
 - 發布日早於昨天才寫入的列（backfill 或停跑後補讀）列入 `baseline`。下一次 EPSS 只記錄這些列已達到的門檻，日期留空：不算首次跨過，不進每日摘要，也不算進門檻校準。跨過 `thresholds.epss` 的照樣加入關注清單，`epss_cross` 是那次的 EPSS 日期。
 - `new` 或 `rescored` 寫入 `digest.last_day` 當天或更早的日子時，CVE 同時列入那天的 `late`，下一次摘要補比對。距今超過 7 天的日子不列入。
 - `data_at` 取自檔名：hourly 是該整點，end_of_day 是隔天 UTC 0 時。讀到涵蓋時間更晚的檔案才前進，內容是零筆也算；沒有任何檔案或重讀舊檔時不變，`cve` 仍算成功。
-- end_of_day 還沒發布時，`cve` 改讀那天最後的 hourly delta；`eod_through` 不前進，下次仍補讀 end_of_day。
 
 ### 關注清單
 
 - 加入條件：列入 KEV、EPSS 首次跨過 `thresholds.epss`（發布 `epss_window_days` 天內）、符合 Critical 規則。
 - 保留到最後一個事件（發布、跨過門檻、符合 Critical）後 90 天；KEV 項目永遠保留。
 - 每次讀到 delta 時更新已在清單裡的紀錄。
-- KEV 項目沒有完整紀錄時，`kev` 每次最多請求 100 筆單筆紀錄，待推播的優先，再依列入日期由新到舊。cvelistV5 沒有或 REJECTED 的也計入 100 筆。連續 3 筆連線或伺服器錯誤時停止；格式錯誤的紀錄只略過該筆。第一次執行約需 18 次 hourly 才能補齊。補齊前，詳細頁改用 KEV 目錄的描述、廠商、產品與 CWE。
+- KEV 項目沒有完整紀錄時，`kev` 每次最多請求 100 筆單筆紀錄，待推播的優先，再依列入日期由新到舊。cvelistV5 沒有或 REJECTED 的也計入 100 筆。連續 3 筆連線錯誤、5xx 或 429 時停止；403、格式錯誤或內容不是該 CVE 的紀錄只略過該筆。第一次執行約需 18 次 hourly 才能補齊。補齊前，詳細頁改用 KEV 目錄的描述、廠商、產品與 CWE。
 - EPSS 跨過門檻、但 cvelistV5 取不到紀錄的 CVE 這次不加入，下次再試。
 
 ## 規則
@@ -256,8 +302,8 @@ note = "前端代理"                  # 選填：顯示在推播
 - `match` 必須以完整詞出現在產品名稱裡：`quillstore` 不會命中 `quillstoreson`。有 `vendors` 時，廠商名稱也要以完整詞包含其中之一，用來排除同名產品。
 - 比對對象：CNA 與 CISA ADP 的 `affected[].vendor`／`product`、`cpes` 的 vendor 與 product、KEV 的 `vendorProject`／`product`。只比對產品，不看版本。
 - 每日摘要的段落處理 `digest.last_day` 之後到昨天的 `daily/` 紀錄（新 CVE 與 `rescored`），最多回溯 7 天；沒有 `last_day` 時只處理昨天。更早的日子只處理 `late` 裡的 CVE，處理後從 `late` 移除。
-- 比對用的完整紀錄從最早要處理的日子到今天的 delta 重新讀取。讀不到紀錄的 CVE 列入 `late`，下次再試。
-- 重新讀取 delta 失敗時，摘要略過技術棧段落，其他段落照常發送；`last_day` 與 `late` 不變，結束碼 `1`。
+- 比對用的完整紀錄從最早要處理的日子到今天的 delta 重新讀取。讀不到紀錄的 CVE 列入 `late`，下次再試。讀到的比每日紀錄舊時，改用關注清單的紀錄；關注清單也沒有時，同樣列入 `late`，不顯示舊的分數與修補版本。
+- 重新讀取今天或昨天的 delta 失敗時，摘要略過技術棧段落，其他段落照常發送；`last_day` 與 `late` 不變，結束碼 `1`。更早的日子讀取失敗時只略過那天。
 - KEV 推播用同一份清單比對 KEV 欄位與 CVE 紀錄，命中時加一行「命中你的技術棧」。
 - EPSS 段落的項目命中時，在該行加註命中的產品。
 - 推播連結：CVE 在網站有收錄就連詳細頁；只因技術棧命中的 CVE 連 CVE.org 與 NVD。
@@ -360,7 +406,7 @@ note = "前端代理"                  # 選填：顯示在推播
 | 結束碼 | 意義 |
 |---|---|
 | `0` | 成功 |
-| `1` | 資料來源讀取失敗或 Telegram 發送失敗；已取得的資料照常寫入。`cve` 套用已讀到的 delta，`eod_through` 只推進到讀成功的日子 |
+| `1` | 資料來源讀取失敗或 Telegram 發送失敗；已取得的資料照常寫入。`cve` 照常套用讀到的 delta，比對不到先前讀過的版本的除外（見「狀態檔」）。`cve` 只在今天、第一次讀取的日子或 `--backfill-days` 指定的日子讀取失敗時算失敗；重試 `missing` 的日子、重讀先前讀過的日子、向 `main` 分支確認失敗只記警告 |
 | `2` | 設定錯誤、技術棧清單格式錯誤、`TELEGRAM_THREAD_ID` 不合法或 `--backfill-days` 不在 1 到 90，沒有執行任何工作 |
 
 `translate` 除了設定錯誤以外一律回傳 `0`，翻譯失敗只記警告。每次最多翻 `translation.max_per_run` 則；連續 3 批失敗時停止，累計失敗 3 次的文字排到最後，次數記在 `translation_failures.json`。提示詞要求模型把輸入當成資料，不照其中的要求做。模型設定在 `[translation]`。

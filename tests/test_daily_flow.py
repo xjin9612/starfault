@@ -550,26 +550,445 @@ def test_interrupted_backfill_keeps_since_until_it_is_contiguous(
     fake.status[blocked] = status
     assert run("cve", "--backfill-days", "5", now=NOW) == code
     assert state.load_cvelist() == (date(2026, 11, 24), date(2026, 11, 25))
-    assert "backfill 只連續讀到 2026-11-21 的 end_of_day" in caplog.text
+    assert "backfill 沒有讀到 2026-11-22 的 end_of_day" in caplog.text
     del fake.status[blocked]
     assert run("cve", "--backfill-days", "5", now=NOW) == 0
     assert state.load_cvelist() == (date(2026, 11, 24), date(2026, 11, 21))
     assert "CVE-2026-91100" in state.load_watch()
 
 
-def test_backfill_up_to_the_first_recorded_day_moves_since(
-    run: Run, fake: FakeSources, workdir: Path
+@pytest.mark.parametrize(("status", "code"), [(404, 0), (403, 1)])
+def test_backfill_requires_the_entire_local_day_before_since(
+    run: Run,
+    fake: FakeSources,
+    workdir: Path,
+    caplog: pytest.LogCaptureFixture,
+    status: int,
+    code: int,
 ) -> None:
     from starfault import cvelist
 
+    day = date(2026, 11, 24)
+    for d in range(20, 26):
+        fake.eod[date(2026, 11, d)] = []
+    # 台灣 11-24 的兩筆 CVE 分屬不同 UTC 日。
+    fake.eod[date(2026, 11, 23)] = [cve("CVE-2026-91101", published="2026-11-23T18:00:00Z")]
+    fake.eod[day] = [cve("CVE-2026-91102", published="2026-11-24T02:00:00Z")]
+    state = State(workdir / "state")
+    assert run("cve", now=NOW) == 0
+    assert not state.load_daily(day).new
+
+    blocked = cvelist.eod_url(day)
+    fake.status[blocked] = status
+    assert run("cve", "--backfill-days", "5", now=NOW) == code
+    assert state.load_cvelist() == (day, date(2026, 11, 25))
+    assert not state.load_daily(day).new
+    assert "請從 2026-11-20 重新補讀" in caplog.text
+
+    del fake.status[blocked]
+    assert run("cve", now=NEXT_DAY) == 0
+    assert state.load_cvelist() == (date(2026, 11, 25), date(2026, 11, 25))
+    assert not state.load_daily(day).new
+    assert run("cve", "--backfill-days", "6", now=NEXT_DAY) == 0
+    assert state.load_cvelist() == (date(2026, 11, 25), date(2026, 11, 21))
+    assert set(state.load_daily(day).new) == {"CVE-2026-91101", "CVE-2026-91102"}
+
+
+@pytest.mark.parametrize(("timezone", "published_day"), [("UTC", 25), ("America/New_York", 24)])
+def test_backfill_uses_site_midnight_to_join_existing_days(
+    run: Run,
+    fake: FakeSources,
+    workdir: Path,
+    timezone: str,
+    published_day: int,
+) -> None:
+    (workdir / "config.toml").write_text(config_text(timezone=timezone), encoding="utf-8")
     for d in range(20, 25):
         fake.eod[date(2026, 11, d)] = []
     state = State(workdir / "state")
     assert run("cve", now=NOW) == 0
-    # 既有紀錄從 11-24 開始，讀到 11-23 就已銜接。
+    # UTC 11-25 的每日檔尚未發布，由下次執行補讀。紐約 11-24 的最後五小時在這個檔案裡。
+    assert run("cve", "--backfill-days", "6", now=NEXT_DAY) == 0
+    assert state.load_cvelist() == (date(2026, 11, 24), date(2026, 11, 21))
+
+    fake.eod[date(2026, 11, 25)] = [cve("CVE-2026-91103", published="2026-11-25T04:00:00Z")]
+    assert run("cve", now=NEXT_DAY) == 0
+    assert state.load_cvelist() == (date(2026, 11, 25), date(2026, 11, 21))
+    assert "CVE-2026-91103" in state.load_daily(date(2026, 11, published_day)).new
+
+
+def test_backfill_in_western_timezone_requires_processed_utc_yesterday(
+    run: Run, fake: FakeSources, workdir: Path
+) -> None:
+    from starfault import cvelist
+
+    (workdir / "config.toml").write_text(config_text(timezone="America/New_York"), encoding="utf-8")
+    for d in range(20, 26):
+        fake.eod[date(2026, 11, d)] = []
+    state = State(workdir / "state")
+    assert run("cve", now=NOW) == 0
+    assert run("cve", now=NEXT_DAY) == 0
+    # eod_through 已到 11-25，下次執行不會再讀。紐約 11-24 的最後五小時在這個檔案裡。
+    fake.status[cvelist.eod_url(date(2026, 11, 25))] = 404
+    assert run("cve", "--backfill-days", "6", now=NEXT_DAY) == 0
+    assert state.load_cvelist() == (date(2026, 11, 25), date(2026, 11, 25))
+
+
+def test_first_backfill_before_yesterdays_file_is_published(
+    run: Run, fake: FakeSources, workdir: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    for d in range(18, 24):
+        fake.eod[date(2026, 11, d)] = []
+    fake.eod[date(2026, 11, 20)] = [cve("CVE-2026-91100", published="2026-11-20T02:00:00Z")]
+    state = State(workdir / "state")
+    assert run("cve", "--backfill-days", "7", now=EARLY) == 0
+    assert state.load_cvelist() == (date(2026, 11, 23), date(2026, 11, 19))
+    assert "CVE-2026-91100" in state.load_daily(date(2026, 11, 20)).new
+    assert "重新補讀" not in caplog.text
+    fake.eod[date(2026, 11, 24)] = [cve("CVE-2026-91101", published="2026-11-24T02:00:00Z")]
+    assert run("cve", now=NOW) == 0
+    assert state.load_cvelist() == (date(2026, 11, 24), date(2026, 11, 19))
+    assert "CVE-2026-91101" in state.load_daily(date(2026, 11, 24)).new
+
+
+def test_backfill_applies_the_hourly_read_in_place_of_yesterday_again(
+    run: Run, fake: FakeSources, workdir: Path
+) -> None:
+    """昨天的 end_of_day 還沒發布：since 往前移時，先前從 hourly 讀到的 CVE 也要補上列。"""
+    from starfault import cvelist
+
+    for d in range(20, 24):
+        fake.eod[date(2026, 11, d)] = []
+    fake.hourly[(date(2026, 11, 24), 23)] = [
+        cve("CVE-2026-91100", published="2026-11-24T10:00:00Z")
+    ]
+    state = State(workdir / "state")
+    assert run("cve", now=EARLY) == 0
+    assert state.load_cvelist() == (date(2026, 11, 23), date(2026, 11, 25))
+    assert not state.load_daily(date(2026, 11, 24)).new
+    fake.requested.clear()
+    assert run("cve", "--backfill-days", "5", now=EARLY) == 0
+    assert cvelist.hourly_url(date(2026, 11, 24), 23) in fake.requested
+    assert state.load_cvelist() == (date(2026, 11, 23), date(2026, 11, 21))
+    assert "CVE-2026-91100" in state.load_daily(date(2026, 11, 24)).new
+
+
+def test_backfill_keeps_since_until_every_day_read_before_is_read_again(
+    run: Run, fake: FakeSources, workdir: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """since 之前發布的 CVE 最新的版本在 22 日的檔案裡，重讀不到時不能只照 19 日的舊版本補列。"""
+    from starfault import cvelist
+
+    cve_id, published = "CVE-2026-91100", "2026-11-19T20:00:00Z"
+    for d in range(18, 23):
+        fake.eod[date(2026, 11, d)] = []
+    fake.eod[date(2026, 11, 19)] = [cve(cve_id, published=published, score=5.0)]
+    fake.eod[date(2026, 11, 22)] = [
+        cve(cve_id, published=published, updated="2026-11-22T05:00:00Z", score=7.0)
+    ]
+    # 21 日還沒讀到，所以留著 22 日讀過的版本。
+    fake.status[cvelist.eod_url(date(2026, 11, 21))] = 404
+    state = State(workdir / "state")
+    state.save_cvelist(date(2026, 11, 20), date(2026, 11, 21))
+    now = datetime(2026, 11, 23, 22, 30, tzinfo=UTC)
+    assert run("cve", now=now) == 0
+    assert state.load_missing_eod() == {date(2026, 11, 21)}
+
+    fake.status[cvelist.eod_url(date(2026, 11, 22))] = 404
+    assert run("cve", "--backfill-days", "5", now=now) == 0
+    assert state.load_cvelist() == (date(2026, 11, 22), date(2026, 11, 21))
+    assert "請從 2026-11-18 重新補讀" in caplog.text
+
+    del fake.status[cvelist.eod_url(date(2026, 11, 22))]
+    assert run("cve", "--backfill-days", "5", now=now) == 0
+    assert state.load_cvelist() == (date(2026, 11, 22), date(2026, 11, 19))
+    assert state.load_daily(date(2026, 11, 20)).new[cve_id].score == 7.0
+
+
+def test_backfill_reads_the_hourly_of_an_old_unread_day_again(
+    run: Run, fake: FakeSources, workdir: Path
+) -> None:
+    """13 日一直沒有 end_of_day，只讀過 22 時的 hourly，裡面有 since 之前發布的 CVE。"""
+    from starfault import cvelist
+
+    cve_id, published = "CVE-2026-91100", "2026-11-09T20:00:00Z"
+    for d in range(8, 25):
+        fake.eod[date(2026, 11, d)] = []
+    fake.eod[date(2026, 11, 9)] = [cve(cve_id, published=published, score=5.0)]
+    fake.hourly[(date(2026, 11, 13), 22)] = [
+        cve(cve_id, published=published, updated="2026-11-13T05:00:00Z", score=7.0)
+    ]
+    fake.status[cvelist.eod_url(date(2026, 11, 13))] = 404
+    state = State(workdir / "state")
+    state.save_cvelist(date(2026, 11, 12), date(2026, 11, 11))
+    assert run("cve", now=datetime(2026, 11, 14, 22, 30, tzinfo=UTC)) == 0
+    assert state.load_hours() == {date(2026, 11, 13): 22}
+    fake.requested.clear()
+    for _ in range(2):
+        assert run("cve", now=NOW) == 0
+    assert state.load_missing_eod() == {date(2026, 11, 13)}
+    # 讀過 22 時的 hourly，只再找 23 時的；第一次執行先讀較新的 7 天。
+    assert [u for u in fake.requested if "11-13_delta_CVEs_at_2" in u] == [
+        cvelist.hourly_url(date(2026, 11, 13), 23)
+    ]
+    assert state.daily_days() == []
+
+    assert run("cve", "--backfill-days", "17", now=NOW) == 0
+    assert state.load_cvelist() == (date(2026, 11, 24), date(2026, 11, 9))
+    assert state.load_daily(date(2026, 11, 10)).new[cve_id].score == 7.0
+
+
+def test_interrupted_backfill_after_since_warns(
+    run: Run, fake: FakeSources, workdir: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    from starfault import cvelist
+
+    for d in range(10, 25):
+        fake.eod[date(2026, 11, d)] = []
+    fake.status[cvelist.eod_url(date(2026, 11, 12))] = 404
+    state = State(workdir / "state")
+    state.save_cvelist(date(2026, 11, 24), date(2026, 11, 1))
+    assert run("cve", "--backfill-days", "15", now=NOW) == 0
+    assert state.load_cvelist() == (date(2026, 11, 24), date(2026, 11, 1))
+    assert "backfill 沒有讀到 2026-11-12 的 end_of_day" in caplog.text
+    assert "請從 2026-11-10 重新補讀" in caplog.text
+
+
+def _versions(cve_id: str, day: str, *updates: tuple[str, float]) -> list[dict[str, Any]]:
+    """同一筆 CVE 的各個版本：(dateUpdated, 分數)。"""
+    return [cve(cve_id, published=f"{day}T02:00:00Z", updated=u, score=s) for u, s in updates]
+
+
+@pytest.mark.parametrize(("status", "code"), [(404, 0), (403, 1)])
+@pytest.mark.parametrize(("old", "new"), [(5.0, 9.8), (9.8, 5.0)])
+def test_interrupted_reread_keeps_newer_scores(
+    run: Run,
+    fake: FakeSources,
+    workdir: Path,
+    telegram: None,
+    old: float,
+    new: float,
+    status: int,
+    code: int,
+) -> None:
+    from starfault import cvelist
+
+    cve_id, day = "CVE-2026-91100", date(2026, 11, 23)
+    v1, v2 = _versions(
+        cve_id, "2026-11-23", ("2026-11-23T02:00:00Z", old), ("2026-11-24T02:00:00Z", new)
+    )
+    for d in range(20, 26):
+        fake.eod[date(2026, 11, d)] = []
+    fake.eod[day] = [v1]
+    fake.eod[date(2026, 11, 24)] = [v2]
+    state = State(workdir / "state")
+    assert run("cve", "--backfill-days", "5", now=NOW) == 0
+    watch = state.load_watch()
+
+    blocked = cvelist.eod_url(date(2026, 11, 24))
+    fake.status[blocked] = status
+    assert run("cve", "--backfill-days", "5", now=NOW) == code
+    assert state.load_daily(day).new[cve_id].score == new
+    assert state.load_watch() == watch
+
+    del fake.status[blocked]
+    assert run("cve", now=NEXT_DAY) == 0
+    assert state.load_daily(day).new[cve_id].score == new
+    assert run("digest", now=NEXT_DAY) == 0
+    assert any(cve_id in m.text for m in fake.sent) == (new >= 9.0)
+
+
+@pytest.mark.parametrize(("status", "code"), [(404, 0), (403, 1)])
+def test_interrupted_reread_keeps_rows_without_a_version(
+    run: Run, fake: FakeSources, workdir: Path, telegram: None, status: int, code: int
+) -> None:
+    from starfault import cvelist
+
+    cve_id, day = "CVE-2026-91100", date(2026, 11, 23)
+    v1, v2 = _versions(
+        cve_id, "2026-11-23", ("2026-11-23T02:00:00Z", 9.8), ("2026-11-24T02:00:00Z", 5.0)
+    )
+    for d in range(20, 26):
+        fake.eod[date(2026, 11, d)] = []
+    fake.eod[day] = [v1]
+    fake.eod[date(2026, 11, 24)] = [v2]
+    state = State(workdir / "state")
+    assert run("cve", "--backfill-days", "5", now=NOW) == 0
+    daily = state.load_daily(day)
+    daily.new[cve_id].updated = None
+    state.save_daily(daily)
+
+    fake.status[cvelist.eod_url(date(2026, 11, 24))] = status
+    assert run("cve", "--backfill-days", "5", now=NOW) == code
+    assert state.load_daily(day).new[cve_id].score == 5.0
+    assert state.load_watch() == {}
+    fake.status.clear()
+    assert run("cve", now=NEXT_DAY) == 0
+    assert run("digest", now=NEXT_DAY) == 0
+    assert not any(cve_id in m.text for m in fake.sent)
+
+
+@pytest.mark.parametrize(("old", "new"), [(5.0, 9.8), (9.8, 5.0)])
+def test_backfill_with_an_older_hourly_does_not_widen_the_range(
+    run: Run,
+    fake: FakeSources,
+    workdir: Path,
+    caplog: pytest.LogCaptureFixture,
+    old: float,
+    new: float,
+) -> None:
+    from starfault import cvelist
+
+    cve_id, day, today = "CVE-2026-91100", date(2026, 11, 24), date(2026, 11, 25)
+    v1, v2 = _versions(
+        cve_id, "2026-11-24", ("2026-11-24T02:00:00Z", old), ("2026-11-25T21:30:00Z", new)
+    )
+    for d in range(20, 24):
+        fake.eod[date(2026, 11, d)] = []
+    fake.eod[day] = [v1]
+    fake.hourly[(today, 21)] = []
+    fake.hourly[(today, 22)] = [v2]
+    state = State(workdir / "state")
+    # 發布日早於 since，每日紀錄沒有這筆。
+    assert run("cve", now=NOW) == 0
+    watch = state.load_watch()
+    assert (cve_id in watch) == (new >= 9.0)
+
+    blocked = cvelist.hourly_url(today, 22)
+    fake.status[blocked] = 404
+    assert run("cve", "--backfill-days", "5", now=NOW) == 0
+    assert state.load_cvelist() == (day, today)
+    assert state.load_watch() == watch
+    assert "請從 2026-11-20 重新補讀" in caplog.text
+
+    del fake.status[blocked]
+    assert run("cve", "--backfill-days", "5", now=NOW) == 0
+    assert state.load_cvelist() == (day, date(2026, 11, 21))
+    assert state.load_daily(day).new[cve_id].score == new
+
+
+def test_interrupted_reread_does_not_restore_a_rejected_cve(
+    run: Run, fake: FakeSources, workdir: Path
+) -> None:
+    from starfault import cvelist
+
+    cve_id = "CVE-2026-91100"
+    for d in range(20, 25):
+        fake.eod[date(2026, 11, d)] = []
+    fake.eod[date(2026, 11, 23)] = [cve(cve_id, published="2026-11-23T02:00:00Z", score=9.8)]
+    fake.eod[date(2026, 11, 24)] = [cve(cve_id, state="REJECTED", updated="2026-11-24T02:00:00Z")]
+    state = State(workdir / "state")
+    assert run("cve", "--backfill-days", "5", now=NOW) == 0
     fake.status[cvelist.eod_url(date(2026, 11, 24))] = 404
     assert run("cve", "--backfill-days", "5", now=NOW) == 0
+    assert not state.load_daily(date(2026, 11, 23)).new
+    assert state.load_watch() == {}
+
+
+@pytest.mark.parametrize(("already_read", "since"), [(False, 21), (True, 25)])
+def test_last_hourly_stands_in_only_for_an_unread_end_of_day(
+    run: Run, fake: FakeSources, workdir: Path, already_read: bool, since: int
+) -> None:
+    from starfault import cvelist
+
+    cve_id, day, today = "CVE-2026-91100", date(2026, 11, 24), date(2026, 11, 25)
+    v1, v2 = _versions(
+        cve_id, "2026-11-24", ("2026-11-24T02:00:00Z", 9.8), ("2026-11-24T23:30:00Z", 5.0)
+    )
+    for d in range(20, 24):
+        fake.eod[date(2026, 11, d)] = []
+    fake.eod[day] = [v2]
+    fake.hourly[(day, 23)] = [v1]
+    fake.hourly[(today, 0)] = []
+    fake.hourly[(today, 1)] = []
+    blocked = cvelist.eod_url(day)
+    if not already_read:
+        fake.status[blocked] = 404
+    state = State(workdir / "state")
+    assert run("cve", now=EARLY) == 0
+    fake.status[blocked] = 404
+    fake.requested.clear()
+    assert run("cve", "--backfill-days", "5", now=EARLY) == 0
+    assert state.load_cvelist()[1] == date(2026, 11, since)
+    assert (cvelist.hourly_url(day, 23) in fake.requested) != already_read
+    if already_read:
+        assert state.load_watch() == {}
+    fake.status.clear()
+    assert run("cve", now=NOW) == 0
+    if not already_read:
+        assert state.load_daily(day).new[cve_id].score == 5.0
+
+
+def test_recovered_end_of_day_is_applied_while_the_next_is_missing(
+    run: Run, fake: FakeSources, workdir: Path, telegram: None
+) -> None:
+    cve_id, day = "CVE-2026-91100", date(2026, 11, 18)
+    state = State(workdir / "state")
+
+    def at(d: int) -> datetime:
+        return datetime(2026, 11, d, 22, 30, tzinfo=UTC)
+
+    fake.eod[date(2026, 11, 16)] = []
+    for d in range(17, 26):
+        fake.hourly[(date(2026, 11, d), 22)] = []
+    for d in (17, 18, 19):
+        assert run("cve", now=at(d)) == 0
+    assert run("digest", now=at(19)) == 0
+    # 17 日最後的 hourly 沒有這筆，只有 end_of_day 有。18 日的 end_of_day 仍缺。
+    fake.eod[date(2026, 11, 17)] = [cve(cve_id, published="2026-11-17T23:30:00Z", score=9.8)]
+    assert run("cve", now=at(20)) == 0
+    assert cve_id in state.load_daily(day).new
+    assert run("digest", now=at(20)) == 0
+    assert cve_id in fake.sent[-1].text
+    for d in range(18, 25):
+        fake.eod[date(2026, 11, d)] = []
+    assert run("cve", now=at(25)) == 0
+    assert state.load_cvelist()[0] == date(2026, 11, 24)
+    assert cve_id in state.load_daily(day).new
+
+
+@pytest.mark.parametrize("today", [None, [], [cve("CVE-2026-91101", score=7.0)]])
+@pytest.mark.parametrize(("old", "new"), [(5.0, 9.8), (9.8, 5.0)])
+def test_older_fallback_hourly_keeps_newer_scores(
+    run: Run,
+    fake: FakeSources,
+    workdir: Path,
+    old: float,
+    new: float,
+    today: list[dict[str, Any]] | None,
+) -> None:
+    from starfault import cvelist
+
+    cve_id, day = "CVE-2026-91100", date(2026, 11, 24)
+    v1, v2 = _versions(
+        cve_id, "2026-11-24", ("2026-11-24T20:30:00Z", old), ("2026-11-24T21:30:00Z", new)
+    )
+    fake.eod[date(2026, 11, 23)] = []
+    fake.hourly[(day, 21)] = [v1]
+    fake.hourly[(day, 22)] = [v2]
+    state = State(workdir / "state")
+    assert run("cve", now=datetime(2026, 11, 24, 22, 30, tzinfo=UTC)) == 0
+    fake.status[cvelist.hourly_url(day, 22)] = 404
+    if today is not None:
+        fake.hourly[(date(2026, 11, 25), 3)] = today
+    assert run("cve", now=datetime(2026, 11, 25, 3, 30, tzinfo=UTC)) == 0
+    assert state.load_daily(day).new[cve_id].score == new
+    assert (cve_id in state.load_watch()) == (new >= 9.0)
+    assert ("CVE-2026-91101" in state.load_daily(day).new) == bool(today)
+
+
+def test_first_backfill_in_western_timezone_leaves_utc_today_for_next_run(
+    run: Run, fake: FakeSources, workdir: Path
+) -> None:
+    (workdir / "config.toml").write_text(config_text(timezone="America/New_York"), encoding="utf-8")
+    for d in range(20, 25):
+        fake.eod[date(2026, 11, d)] = []
+    state = State(workdir / "state")
+    assert run("cve", "--backfill-days", "5", now=NOW) == 0
     assert state.load_cvelist() == (date(2026, 11, 24), date(2026, 11, 21))
+    fake.eod[date(2026, 11, 25)] = [cve("CVE-2026-91103", published="2026-11-25T04:00:00Z")]
+    assert run("cve", now=NEXT_DAY) == 0
+    assert "CVE-2026-91103" in state.load_daily(date(2026, 11, 24)).new
 
 
 def test_interrupted_backfill_on_the_first_run_does_not_claim_the_gap(
@@ -583,11 +1002,12 @@ def test_interrupted_backfill_on_the_first_run_does_not_claim_the_gap(
     fake.status[blocked] = 404
     state = State(workdir / "state")
     assert run("cve", "--backfill-days", "20", now=NOW) == 0
-    assert state.load_cvelist() == (date(2026, 11, 7), date(2026, 11, 25))
+    assert state.load_cvelist() == (date(2026, 11, 24), date(2026, 11, 25))
+    assert state.load_missing_eod() == {date(2026, 11, 8)}
     del fake.status[blocked]
-    # 照常執行最多往回讀 7 天，11-08 到 11-17 沒有讀到。
     assert run("cve", now=NOW) == 0
     assert state.load_cvelist() == (date(2026, 11, 24), date(2026, 11, 25))
+    assert state.load_missing_eod() == set()
 
 
 def test_unpublished_end_of_day_is_read_next_time(
@@ -602,14 +1022,101 @@ def test_unpublished_end_of_day_is_read_next_time(
     assert "CVE-2026-91100" in state.load_daily(date(2026, 11, 25)).new
 
 
-def test_end_of_day_catch_up_is_capped(run: Run, fake: FakeSources, workdir: Path) -> None:
+def test_long_outage_catches_up_over_several_runs(
+    run: Run, fake: FakeSources, workdir: Path
+) -> None:
+    from starfault import cvelist
+
+    for d in range(1, 25):
+        fake.eod[date(2026, 11, d)] = []
+    old = cve("CVE-2026-91100", published="2026-11-05T02:00:00Z", score=8.0)
+    fake.eod[date(2026, 11, 5)] = [old]
+    state = State(workdir / "state")
+    state.save_cvelist(date(2026, 11, 1), date(2026, 11, 2))
+    read = []
+    for _ in range(4):
+        fake.requested.clear()
+        assert run("cve", now=NOW) == 0
+        read.append([u for u in fake.requested if "end_of_day" in u])
+    assert read[0] == [cvelist.eod_url(date(2026, 11, d)) for d in range(24, 17, -1)]
+    assert [len(r) for r in read] == [7, 7, 7, 2]
+    assert state.load_missing_eod() == set()
+    assert "CVE-2026-91100" in state.load_daily(date(2026, 11, 5)).new
+
+
+def test_backfill_days_do_not_count_toward_the_catch_up_limit(
+    run: Run, fake: FakeSources, workdir: Path
+) -> None:
+    for d in range(11, 25):
+        fake.eod[date(2026, 11, d)] = []
+    state = State(workdir / "state")
+    state.save_cvelist(date(2026, 11, 10), date(2026, 11, 1))
+    assert run("cve", "--backfill-days", "8", now=NOW) == 0
+    assert state.load_cvelist()[0] == date(2026, 11, 24)
+    assert state.load_missing_eod() == set()
+
+
+def test_unpublished_days_do_not_count_toward_the_catch_up_limit(
+    run: Run, fake: FakeSources, workdir: Path
+) -> None:
+    """最近 7 天都沒有檔案時，更早的日子照樣讀取。"""
+    for d in range(11, 18):
+        fake.eod[date(2026, 11, d)] = []
+    state = State(workdir / "state")
+    state.save_cvelist(date(2026, 11, 10), date(2026, 11, 1))
+    assert run("cve", now=NOW) == 0
+    assert state.load_cvelist()[0] == date(2026, 11, 17)
+
+
+def test_retry_of_an_old_day_does_not_fail_the_run(
+    run: Run, fake: FakeSources, workdir: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """第一次讀取失敗時結束碼 1；之後重試失敗只記警告，不擋每日摘要。"""
+    from starfault import cvelist
+
+    for d in range(22, 26):
+        fake.eod[date(2026, 11, d)] = []
+    state = State(workdir / "state")
+    state.save_cvelist(date(2026, 11, 22), date(2026, 11, 1))
+    fake.status[cvelist.eod_url(date(2026, 11, 23))] = 403
+    assert run("cve", now=NOW) == 1
+    assert state.load_cvelist()[0] == date(2026, 11, 24)
+    assert state.load_missing_eod() == {date(2026, 11, 23)}
+    assert run("cve", now=NEXT_DAY) == 0
+    assert "2026-11-23" in caplog.text
+    assert state.load_missing_eod() == {date(2026, 11, 23)}
+
+
+@pytest.mark.parametrize(("status", "requests"), [(429, 3), (403, 23)])
+def test_reading_stops_when_the_service_is_down(
+    run: Run, fake: FakeSources, workdir: Path, status: int, requests: int
+) -> None:
+    """429 代表服務無法使用，連續 3 次就停；403 是個別檔案的問題，其餘的照常讀。"""
     from starfault import cvelist
 
     state = State(workdir / "state")
     state.save_cvelist(date(2026, 11, 1), date(2026, 11, 2))
-    run("cve", now=NOW)
-    eod = [u for u in fake.requested if "end_of_day" in u]
-    assert eod[0] == cvelist.eod_url(date(2026, 11, 18))
+    for d in range(2, 25):
+        fake.status[cvelist.eod_url(date(2026, 11, d))] = status
+    assert run("cve", now=NOW) == 1
+    assert len([u for u in fake.requested if "end_of_day" in u]) == requests
+    assert state.load_cvelist()[0] == date(2026, 11, 1)
+
+
+def test_reading_goes_on_after_failures_that_are_not_consecutive(
+    run: Run, fake: FakeSources, workdir: Path
+) -> None:
+    from starfault import cvelist
+
+    state = State(workdir / "state")
+    state.save_cvelist(date(2026, 11, 1), date(2026, 11, 2))
+    for d in range(2, 25):
+        fake.eod[date(2026, 11, d)] = []
+    for d in (24, 23, 21, 20):
+        fake.status[cvelist.eod_url(date(2026, 11, d))] = 429
+    assert run("cve", now=NOW) == 1
+    # 4 個失敗，加上每次最多下載的 7 個檔案。
+    assert len([u for u in fake.requested if "end_of_day" in u]) == 4 + cvelist.MAX_EOD_DAYS
 
 
 def test_cve_failure_keeps_what_was_read(run: Run, fake: FakeSources, workdir: Path) -> None:
@@ -697,7 +1204,7 @@ def test_epss_reads_each_daily_file_once(
     state = State(workdir / "state")
     data = EpssData("v", "2026-11-25", {"CVE-2026-91001": (0.001, 0.1)})
     with Http(transport=fake.transport()) as http:
-        apply_epss(state, http, data, make_config(), date(2026, 11, 26), set())
+        apply_epss(state, http, data, make_config(), NOW, set())
     assert len(reads) == len(set(reads)) > 0
 
 

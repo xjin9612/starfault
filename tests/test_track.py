@@ -2,18 +2,22 @@
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+import pytest
+
+from starfault import cvelist
 from starfault.epss import EpssData
 from starfault.http import Http
 from starfault.kev import parse_catalog
 from starfault.records import parse_record
-from starfault.state import Row, State, Watch
+from starfault.state import Daily, Row, State, Unconfirmed, Watch
 from starfault.track import (
     apply_epss,
     apply_records,
+    confirm,
     fill_records,
     prune,
     qualifies_critical,
@@ -25,6 +29,7 @@ from tests.fakes import FakeSources
 
 CFG = make_config()
 TODAY = date(2026, 11, 26)
+NOW = datetime(2026, 11, 26, 4, tzinfo=UTC)
 SINCE = date(2026, 11, 1)
 
 
@@ -54,11 +59,130 @@ def test_rejected_record_is_removed(tmp_path: Path) -> None:
         set(),
         SINCE,
     )
-    rejected = parse_record(cve("CVE-2026-94001", state="REJECTED"))
+    rejected = parse_record(cve("CVE-2026-94001", state="REJECTED", updated="2026-11-25T01:00:00Z"))
     result = apply_records(state, [rejected], CFG, TODAY, set(), SINCE)
     assert result.rejected == 1
     assert state.load_watch() == {}
     assert state.load_daily(date(2026, 11, 25)).new == {}
+
+
+def test_older_version_does_not_restore_a_rejected_cve(tmp_path: Path) -> None:
+    state = State(tmp_path)
+    cve_id, day = "CVE-2026-94001", date(2026, 11, 25)
+    published = parse_record(cve(cve_id, published="2026-11-25T00:00:00Z", score=9.8))
+    rejected = parse_record(cve(cve_id, state="REJECTED", updated="2026-11-25T01:00:00Z"))
+    restored = parse_record(
+        cve(
+            cve_id,
+            published="2026-11-25T00:00:00Z",
+            updated="2026-11-25T02:00:00Z",
+            score=9.1,
+        )
+    )
+    # 撤回之前沒有讀到發布的版本：狀態檔沒有列也沒有關注紀錄，只有讀過的版本可比。
+    apply_records(state, [rejected], CFG, TODAY, set(), SINCE)
+    seen = {cve_id: datetime(2026, 11, 25, 1, tzinfo=UTC)}
+    result = apply_records(state, [published], CFG, TODAY, set(), SINCE, seen)
+    assert result.outdated == 1
+    assert state.load_watch() == {}
+    assert state.daily_days() == []
+
+    apply_records(state, [restored], CFG, TODAY, set(), SINCE, seen)
+    assert state.load_daily(day).new[cve_id].score == 9.1
+    # 列記下的版本比撤回的新。
+    result = apply_records(state, [rejected], CFG, TODAY, set(), SINCE)
+    assert result.outdated == 1
+    assert cve_id in state.load_watch()
+
+
+@pytest.mark.parametrize("newer", ["REJECTED", "PUBLISHED"])
+def test_versions_within_the_same_second_are_ordered(tmp_path: Path, newer: str) -> None:
+    state = State(tmp_path)
+    published = "2026-11-25T00:00:00Z"
+    first = parse_record(
+        cve(
+            "CVE-2026-94001",
+            published=published,
+            updated="2026-11-25T12:00:00.900Z",
+            score=5.0,
+            state=newer,
+        )
+    )
+    late = parse_record(
+        cve("CVE-2026-94001", published=published, updated="2026-11-25T12:00:00.100Z", score=9.8)
+    )
+    apply_records(state, [first], CFG, TODAY, set(), SINCE)
+    # 發布中的版本記在列上；撤回的沒有列，由讀過的版本比對。
+    seen = {first.id: first.updated} if first.rejected and first.updated else {}
+    assert apply_records(state, [late], CFG, TODAY, set(), SINCE, seen).outdated == 1
+    assert state.load_watch() == {}
+    scores = [r.score for r in state.load_daily(date(2026, 11, 25)).new.values()]
+    assert scores == ([] if newer == "REJECTED" else [5.0])
+
+
+def test_older_version_is_skipped_when_the_newer_one_left_no_trace(tmp_path: Path) -> None:
+    """讀過的新版本把發布日改到 since 之前：沒有列，也不在關注清單。"""
+    state = State(tmp_path)
+    since = date(2026, 11, 25)
+    older = parse_record(cve("CVE-2026-94001", published="2026-11-25T00:00:00Z", score=9.8))
+    newer = parse_record(
+        cve(
+            "CVE-2026-94001",
+            published="2026-11-23T00:00:00Z",
+            updated="2026-11-25T02:00:00Z",
+            score=5.0,
+        )
+    )
+    apply_records(state, [newer], CFG, TODAY, set(), since)
+    assert state.daily_days() == [] and state.load_watch() == {}
+    seen = {"CVE-2026-94001": datetime(2026, 11, 25, 2, tzinfo=UTC)}
+    assert apply_records(state, [older], CFG, TODAY, set(), since, seen).outdated == 1
+    assert state.daily_days() == [] and state.load_watch() == {}
+
+
+def test_version_already_read_is_applied_again(tmp_path: Path) -> None:
+    """since 往前移之後，讀過的同一個版本要補上列。"""
+    state = State(tmp_path)
+    r = parse_record(cve("CVE-2026-94001", published="2026-11-23T00:00:00Z", score=7.0))
+    seen = {r.id: datetime(2026, 11, 23, tzinfo=UTC)}
+    apply_records(state, [r], CFG, TODAY, set(), date(2026, 11, 25), seen)
+    assert state.daily_days() == []
+    result = apply_records(state, [r], CFG, TODAY, set(), date(2026, 11, 20), seen)
+    assert (result.new, result.outdated) == (1, 0)
+    assert r.id in state.load_daily(date(2026, 11, 23)).new
+
+
+def test_newer_watch_record_fills_the_missing_row(tmp_path: Path) -> None:
+    state = State(tmp_path)
+    published = "2026-11-25T00:00:00Z"
+    newer = parse_record(
+        cve("CVE-2026-94001", published=published, updated="2026-11-25T02:00:00Z", score=9.8)
+    )
+    older = parse_record(cve("CVE-2026-94001", published=published, score=5.0))
+    state.save_watch(Watch(newer, critical=TODAY))
+    apply_records(state, [older], CFG, TODAY, set(), SINCE)
+    assert state.load_watch()["CVE-2026-94001"].record == newer
+    row = state.load_daily(date(2026, 11, 25)).new["CVE-2026-94001"]
+    assert (row.score, row.updated) == (9.8, newer.updated)
+
+
+def test_rows_without_a_version_are_updated(tmp_path: Path) -> None:
+    state = State(tmp_path)
+    day = date(2026, 11, 25)
+    old_format = {
+        "baseline": [],
+        "date": "2026-11-25",
+        "new": [["CVE-2026-94001", 5.0, "medium", None], ["CVE-2026-94002", 6.0, "medium", None]],
+        "rescored": [],
+    }
+    state.save_daily(Daily.from_json(old_format))
+    assert state.load_daily(day).new["CVE-2026-94001"].updated is None
+    record = parse_record(cve("CVE-2026-94001", published="2026-11-25T00:00:00Z", score=8.0))
+    apply_records(state, [record], CFG, TODAY, set(), SINCE)
+    row = state.load_daily(day).new["CVE-2026-94001"]
+    assert (row.score, row.updated) == (8.0, datetime(2026, 11, 25, tzinfo=UTC))
+    # 沒有更新的列維持原本的格式。
+    assert state.load_daily(day).to_json()["new"][1] == old_format["new"][1]
 
 
 def test_rejected_record_is_removed_from_rescored(tmp_path: Path) -> None:
@@ -82,9 +206,13 @@ def test_changed_publish_date_moves_the_row(tmp_path: Path) -> None:
     result = apply_records(state, [moved], CFG, TODAY, set(), SINCE)
     assert result.new == 0
     assert state.load_daily(date(2026, 11, 23)).new == {}
-    assert state.load_daily(date(2026, 11, 25)).new == {"CVE-2026-94001": Row(8.0, "high")}
+    assert state.load_daily(date(2026, 11, 25)).new == {
+        "CVE-2026-94001": Row(8.0, "high", updated=datetime(2026, 11, 25, tzinfo=UTC))
+    }
     # 搬到 since 之前的日子時只移除。
-    early = parse_record(cve("CVE-2026-94001", published="2026-10-01T00:00:00Z"))
+    early = parse_record(
+        cve("CVE-2026-94001", published="2026-10-01T00:00:00Z", updated="2026-11-25T01:00:00Z")
+    )
     apply_records(state, [early], CFG, TODAY, set(), SINCE)
     assert state.load_daily(date(2026, 11, 25)).new == {}
 
@@ -102,7 +230,7 @@ def test_late_rows_are_an_epss_baseline(tmp_path: Path) -> None:
     )
     fake = FakeSources(records={"CVE-2026-94001": late, "CVE-2026-94002": fresh})
     with Http(transport=fake.transport()) as http:
-        apply_epss(state, http, data, CFG, TODAY, set())
+        apply_epss(state, http, data, CFG, NOW, set())
     # 兩筆都進關注清單；舊的那筆記為已通知，不進每日摘要，也不算進門檻校準。
     watch = state.load_watch()
     assert watch["CVE-2026-94001"].epss_cross == watch["CVE-2026-94002"].epss_cross
@@ -149,7 +277,7 @@ def test_rescored_is_recorded_once(tmp_path: Path) -> None:
     apply_records(state, [changed], CFG, TODAY, set(), SINCE)
     assert state.load_daily(date(2026, 11, 25)).rescored == {"CVE-2026-94001": (7.1, "high")}
     assert state.load_daily(date(2026, 11, 26)).rescored == {}
-    assert state.load_daily(date(2026, 11, 24)).new["CVE-2026-94001"] == Row(8.0, "high")
+    assert state.load_daily(date(2026, 11, 24)).new["CVE-2026-94001"].score == 8.0
 
 
 def test_prune_keeps_kev_and_recent_events(tmp_path: Path) -> None:
@@ -198,24 +326,25 @@ def test_fill_records_respects_budget_and_stops_on_failures(tmp_path: Path) -> N
     state = State(tmp_path)
     fake = FakeSources(records={f"CVE-2026-9400{i}": cve(f"CVE-2026-9400{i}") for i in range(5)})
     with Http(transport=fake.transport()) as http:
-        assert fill_records(
-            state, http, [f"CVE-2026-9400{i}" for i in range(5)], CFG, TODAY, 3
-        ) == (3, 0)
+        assert fill_records(state, http, [f"CVE-2026-9400{i}" for i in range(5)], CFG, NOW, 3) == (
+            3,
+            0,
+        )
     ids = ["CVE-2026-94100", "CVE-2026-94101", "CVE-2026-94102", "CVE-2026-94103"]
-    from starfault import cvelist
-
     fake.status = {cvelist.record_url(i): 500 for i in ids}
     with Http(transport=fake.transport(), sleep=lambda _: None) as http:
-        assert fill_records(state, http, ids, CFG, TODAY, 10) == (0, 3)
+        assert fill_records(state, http, ids, CFG, NOW, 10) == (0, 3)
+    # 403 是個別紀錄的問題，不代表服務無法使用。
+    fake.status = {cvelist.record_url(i): 403 for i in ids}
+    with Http(transport=fake.transport()) as http:
+        assert fill_records(state, http, ids, CFG, NOW, 10) == (0, 4)
 
 
 def test_fill_records_counts_missing_records_and_skips_bad_ones(tmp_path: Path) -> None:
     state = State(tmp_path)
     fake = FakeSources()
     with Http(transport=fake.transport()) as http:
-        assert fill_records(
-            state, http, [f"CVE-2026-9410{i}" for i in range(5)], CFG, TODAY, 2
-        ) == (
+        assert fill_records(state, http, [f"CVE-2026-9410{i}" for i in range(5)], CFG, NOW, 2) == (
             0,
             0,
         )
@@ -224,7 +353,144 @@ def test_fill_records_counts_missing_records_and_skips_bad_ones(tmp_path: Path) 
     bad = {f"CVE-2026-9420{i}": cve(f"CVE-2026-9420{i}", state="RESERVED") for i in range(4)}
     fake = FakeSources(records=bad | {"CVE-2026-94210": cve("CVE-2026-94210")})
     with Http(transport=fake.transport()) as http:
-        assert fill_records(state, http, [*bad, "CVE-2026-94210"], CFG, TODAY, 10) == (1, 4)
+        assert fill_records(state, http, [*bad, "CVE-2026-94210"], CFG, NOW, 10) == (1, 4)
+
+
+def test_fill_records_gives_a_record_without_an_update_time_the_time_it_was_read(
+    tmp_path: Path,
+) -> None:
+    state = State(tmp_path)
+    record = cve("CVE-2026-94401")
+    del record["cveMetadata"]["dateUpdated"]
+    fake = FakeSources(records={"CVE-2026-94401": record})
+    with Http(transport=fake.transport()) as http:
+        assert fill_records(state, http, ["CVE-2026-94401"], CFG, NOW, 10) == (1, 0)
+    assert state.load_watch()["CVE-2026-94401"].record.updated == NOW
+
+
+def test_fill_records_does_not_keep_the_record_of_another_cve(tmp_path: Path) -> None:
+    state = State(tmp_path)
+    fake = FakeSources(
+        records={
+            "CVE-2026-94301": cve("CVE-2026-94302", score=9.8),
+            "CVE-2026-94303": cve("CVE-2026-94303"),
+        }
+    )
+    with Http(transport=fake.transport()) as http:
+        found = fill_records(state, http, ["CVE-2026-94301", "CVE-2026-94303"], CFG, NOW, 10)
+    assert found == (1, 1)
+    assert set(state.load_watch()) == {"CVE-2026-94303"}
+
+
+def test_exposed_record_is_held_before_it_alerts(tmp_path: Path) -> None:
+    """可能不是最新版本的紀錄：會加入關注清單或標記 Critical 的不套用，其他照常。"""
+    state = State(tmp_path)
+    published = "2026-11-25T00:00:00Z"
+    critical = parse_record(cve("CVE-2026-94001", published=published, score=9.8))
+    in_kev = parse_record(cve("CVE-2026-94002", published=published, score=5.0))
+    plain = parse_record(cve("CVE-2026-94003", published=published, score=5.0))
+    records = [critical, in_kev, plain]
+    exposed = {r.id for r in records}
+    result = apply_records(state, records, CFG, TODAY, {in_kev.id}, SINCE, exposed=exposed)
+    assert result.held == [critical, in_kev]
+    assert state.load_watch() == {}
+    assert set(state.load_daily(date(2026, 11, 25)).new) == {plain.id}
+    again = apply_records(state, result.held, CFG, TODAY, {in_kev.id}, SINCE)
+    assert again.held == [] and set(state.load_watch()) == {critical.id, in_kev.id}
+    assert set(state.load_daily(date(2026, 11, 25)).new) == exposed
+
+
+@pytest.mark.parametrize("score", [9.8, 9.0])
+def test_exposed_record_updates_a_cve_that_already_alerted(tmp_path: Path, score: float) -> None:
+    """已經算進 Critical（分數在門檻以上，含剛好在門檻）的項目，更新時不必再確認。"""
+    state = State(tmp_path)
+    published = "2026-11-25T00:00:00Z"
+    _apply(state, TODAY, published=published, score=score)
+    newer = parse_record(
+        cve("CVE-2026-94001", published=published, updated="2026-11-25T05:00:00Z", score=9.9)
+    )
+    result = apply_records(state, [newer], CFG, TODAY, set(), SINCE, exposed={newer.id})
+    assert result.held == [] and state.load_watch()[newer.id].record == newer
+
+
+def _unconfirmed(cve_id: str, *, score: float = 9.8, tried: int = 0) -> Unconfirmed:
+    record = cve(
+        cve_id, published="2026-11-24T00:00:00Z", updated="2026-11-25T00:00:00Z", score=score
+    )
+    return Unconfirmed(parse_record(record), date(2026, 11, 24), tried)
+
+
+def test_confirm_applies_the_record_only_when_main_is_missing_or_older() -> None:
+    newer, older, missing, unversioned, same = (f"CVE-2026-9440{i}" for i in range(5))
+    fake = FakeSources(
+        records={
+            newer: cve(newer, updated="2026-11-26T00:00:00Z", score=5.0),
+            older: cve(older, updated="2026-11-23T00:00:00Z", score=5.0),
+            # main 的紀錄沒有 dateUpdated：它是目前的內容，以讀取的時間當作版本。
+            unversioned: {"cveMetadata": {"cveId": unversioned, "state": "REJECTED"}},
+            # 版本相同而內容不同時，以 main 的為準。
+            same: cve(same, updated="2026-11-25T00:00:00Z", score=5.0),
+        }
+    )
+    held = [_unconfirmed(i) for i in (newer, older, missing, unversioned, same)]
+    with Http(transport=fake.transport()) as http:
+        ready, waiting, ahead = confirm(http, held, 10, NOW)
+    found = [(r.id, r.cvss.score if r.cvss else r.state) for r in ready]
+    assert found == [
+        (newer, 5.0),
+        (older, 9.8),
+        (missing, 9.8),
+        (unversioned, "REJECTED"),
+        (same, 5.0),
+    ]
+    assert waiting == []
+    # 改用 main 的紀錄時記下它的版本。
+    assert ahead == {
+        newer: datetime(2026, 11, 26, tzinfo=UTC),
+        unversioned: NOW,
+        same: datetime(2026, 11, 25, tzinfo=UTC),
+    }
+    assert ready[3].updated == NOW
+
+
+def test_confirm_keeps_what_main_cannot_answer() -> None:
+    ids = [f"CVE-2026-9450{i}" for i in range(7)]
+    # 內容是別筆 CVE、403 都是個別紀錄的問題，不算進服務連續無法使用的次數。
+    fake = FakeSources(records={ids[0]: cve(ids[1])})
+    fake.status = {cvelist.record_url(ids[1]): 403}
+    fake.status |= {cvelist.record_url(i): 500 for i in ids[2:5]}
+    with Http(transport=fake.transport(), sleep=lambda _: None) as http:
+        ready, waiting, _ = confirm(http, [_unconfirmed(i) for i in ids], 10, NOW)
+    assert ready == []
+    assert [(u.record.id, u.tried) for u in waiting] == [(i, 1) for i in ids[:5]] + [
+        (i, 0) for i in ids[5:]
+    ]
+    assert not {cvelist.record_url(i) for i in ids[5:]} & set(fake.requested)
+
+
+def test_confirm_stops_only_after_consecutive_connection_failures() -> None:
+    ids = [f"CVE-2026-9470{i}" for i in range(6)]
+    failing = [ids[0], ids[1], ids[3], ids[4]]
+    fake = FakeSources(status={cvelist.record_url(i): 500 for i in failing})
+    with Http(transport=fake.transport(), sleep=lambda _: None) as http:
+        ready, waiting, _ = confirm(http, [_unconfirmed(i) for i in ids], 10, NOW)
+    assert [r.id for r in ready] == [ids[2], ids[5]]
+    assert [(u.record.id, u.tried) for u in waiting] == [(i, 1) for i in failing]
+
+
+def test_confirm_tries_fresh_and_higher_scored_records_first() -> None:
+    a, b, c, d = (f"CVE-2026-9460{i}" for i in range(4))
+    held = [
+        _unconfirmed(a, tried=2),
+        _unconfirmed(b, score=9.0),
+        _unconfirmed(c, score=9.9),
+        _unconfirmed(d, tried=1),
+    ]
+    fake = FakeSources()
+    with Http(transport=fake.transport()) as http:
+        ready, waiting, _ = confirm(http, held, 3, NOW)
+    assert [r.id for r in ready] == [c, b, d]
+    assert [(u.record.id, u.tried) for u in waiting] == [(a, 2)]
 
 
 def test_epss_cross_is_deferred_when_record_is_missing(tmp_path: Path) -> None:
@@ -240,13 +506,13 @@ def test_epss_cross_is_deferred_when_record_is_missing(tmp_path: Path) -> None:
     data = EpssData("v1", "2026-11-25T12:00:00Z", {"CVE-2026-94001": (0.3, 0.99)})
     fake = FakeSources()
     with Http(transport=fake.transport()) as http:
-        result = apply_epss(state, http, data, CFG, TODAY, set())
+        result = apply_epss(state, http, data, CFG, NOW, set())
     assert result.crossed == [] and result.deferred == 1
     fake.records["CVE-2026-94001"] = cve(
         "CVE-2026-94001", published="2026-11-25T00:00:00Z", score=5.0
     )
     with Http(transport=fake.transport()) as http:
-        result = apply_epss(state, http, data, CFG, TODAY, set())
+        result = apply_epss(state, http, data, CFG, NOW, set())
     assert result.crossed == ["CVE-2026-94001"]
 
 
@@ -269,7 +535,7 @@ def test_epss_window_boundary(tmp_path: Path) -> None:
         }
     )
     with Http(transport=fake.transport()) as http:
-        result = apply_epss(state, http, data, CFG, TODAY, set())
+        result = apply_epss(state, http, data, CFG, NOW, set())
     # 門檻含等號；發布超過 epss_window_days 天的不看。
     assert result.crossed == ["CVE-2026-94001"]
 
@@ -329,6 +595,33 @@ def test_cvss_cross_is_not_recorded_once_critical(tmp_path: Path) -> None:
     w = state.load_watch()["CVE-2026-94001"]
     assert (w.cvss_cross, w.critical) == (None, date(2026, 11, 10))
     assert "cvss_cross" not in w.to_json()
+
+
+def test_cvss_cross_needs_a_row_that_rises_to_the_threshold(tmp_path: Path) -> None:
+    cve_id = "CVE-2026-94001"
+    # 發布 10 天後才讀到，已是 9.1：之後改成 9.8 不算跨過。
+    state = State(tmp_path / "above")
+    _apply(state, date(2026, 11, 20), score=9.1)
+    _apply(state, TODAY, updated="2026-11-26T02:00:00Z", score=9.8)
+    assert state.load_watch() == {}
+    # 5.0 改成 6.0 沒有達到門檻。
+    state = State(tmp_path / "below")
+    old = parse_record(cve(cve_id, published="2026-11-10T00:00:00Z", score=5.0))
+    new = parse_record(
+        cve(cve_id, published="2026-11-10T00:00:00Z", updated="2026-11-26T02:00:00Z", score=6.0)
+    )
+    apply_records(state, [old], CFG, date(2026, 11, 20), {cve_id}, SINCE)
+    apply_records(state, [new], CFG, TODAY, {cve_id}, SINCE)
+    assert state.load_watch()[cve_id].cvss_cross is None
+    # 同一筆更新把發布日改到 since 之前：列移除，但先前的分數看得到，照樣記錄。
+    state = State(tmp_path / "moved")
+    _apply(state, date(2026, 11, 20), score=5.0)
+    _apply(
+        state, TODAY, published="2026-10-20T00:00:00Z", updated="2026-11-26T02:00:00Z", score=9.8
+    )
+    w = state.load_watch()[cve_id]
+    assert (w.cvss_cross, w.critical) == (TODAY, TODAY)
+    assert state.load_daily(date(2026, 11, 10)).new == {}
 
 
 def test_critical_since_follows_a_later_publish_date(tmp_path: Path) -> None:

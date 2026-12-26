@@ -10,7 +10,7 @@ import logging
 import os
 import re
 import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
@@ -26,7 +26,7 @@ from starfault.records import CveRecord
 from starfault.site import build_site
 from starfault.site_dir import SiteDirError, replacing
 from starfault.site_page import detect_repo
-from starfault.state import State
+from starfault.state import State, Unconfirmed
 from starfault.telegram import TelegramError, TelegramSender
 from starfault.view import build_view, pct_text
 
@@ -36,10 +36,8 @@ log = logging.getLogger("starfault")
 EXIT_FAILED = 1
 # 設定或技術棧清單格式錯誤、TELEGRAM_THREAD_ID 不合法、--backfill-days 超出範圍；沒有執行任何工作。
 EXIT_USAGE = 2
-# 每次執行最多為 KEV 與關注清單抓取幾筆單筆紀錄。
+# kev 與 cve 指令每次執行各自最多抓取幾筆單筆紀錄。
 RECORD_BUDGET = 100
-# cve 指令最多補讀幾個 UTC 日的 end_of_day delta。
-MAX_EOD_DAYS = 7
 # --backfill-days 的上限，與每日紀錄的保留天數相同。
 MAX_BACKFILL_DAYS = 90
 
@@ -142,7 +140,7 @@ def cmd_kev(args: argparse.Namespace, cfg: Config, env: _Env) -> int:
             for e in sorted(catalog.entries.values(), key=lambda e: (e.added, e.id), reverse=True)
         ]
         fetched, failed = track.fill_records(
-            state, http, dict.fromkeys(order), cfg, today, RECORD_BUDGET
+            state, http, dict.fromkeys(order), cfg, now, RECORD_BUDGET
         )
     missing = len(set(catalog.entries) - set(state.load_watch()))
     log.info("KEV 紀錄：取得 %d 筆、失敗 %d 筆，還有 %d 筆沒有完整紀錄", fetched, failed, missing)
@@ -176,85 +174,186 @@ def cmd_push(args: argparse.Namespace, cfg: Config, env: _Env) -> int:
     return 0
 
 
-def _eod_days(state: State, utc_today: date, backfill_days: int | None) -> list[date]:
-    yesterday = utc_today - timedelta(days=1)
-    through, _ = state.load_cvelist()
-    first = through + timedelta(days=1) if through else yesterday
-    first = max(first, utc_today - timedelta(days=MAX_EOD_DAYS))
-    if backfill_days:
-        # 還沒補讀的日子一併讀取：eod_through 會前進到昨天，之後不再補讀。
-        first = min(first, utc_today - timedelta(days=backfill_days))
-    return [first + timedelta(days=i) for i in range((yesterday - first).days + 1)]
+def _moved_since(
+    first: date,
+    since: date,
+    cfg: Config,
+    reading: cvelist.Reading,
+    progress: cvelist.Progress,
+) -> date:
+    """從 first 起 backfill 之後的 since；沒有完成時記警告。"""
+    today = reading.today
+    days = notify.date_range(first, today - timedelta(days=1))
+    absent = [d for d in days if reading.hour(d) < cvelist.EOD_HOUR]
+    if absent == days[-1:] and days[-1] in progress.pending(today):
+        # 昨天的 end_of_day 通常只是還沒發布，下次執行會讀。
+        absent = []
+    # 既有 daily 不含 since 之前發布的 CVE，須重讀涵蓋前一個當地日的每日檔。
+    # UTC 今天尚未結束，留給正常排程補讀。
+    last_required = notify.utc_days([since - timedelta(days=1)], cfg)[-1]
+    # since 之前發布而先前讀過的 CVE，要重讀到才補得上列。
+    stale = [d for d in (*days, today) if reading.hour(d) < progress.extent(d)]
+    if absent:
+        log.warning("CVE：backfill 沒有讀到 %s 的 end_of_day", absent[0])
+    if absent or stale:
+        log.warning("CVE：backfill 沒有完成，請從 %s 重新補讀", first)
+    if stale or any(d <= last_required for d in absent):
+        return since
+    return min(since, first + timedelta(days=1))
 
 
 def cmd_cve(args: argparse.Namespace, cfg: Config, env: _Env) -> int:
-    """讀取還沒處理的 end_of_day delta 與今天最新的 hourly delta。"""
+    """讀取還沒處理的 end_of_day delta 與今天最新的 hourly delta。規則見「狀態檔」。"""
     if args.backfill_days is not None and not 1 <= args.backfill_days <= MAX_BACKFILL_DAYS:
         raise UsageError(f"--backfill-days 必須是 1 到 {MAX_BACKFILL_DAYS}")
     state = State(args.state)
     now = env.now()
     utc_now = now.astimezone(UTC)
+    utc_today = utc_now.date()
     today = _today(cfg, now)
-    days = _eod_days(state, utc_now.date(), args.backfill_days)
-    batch = cvelist.Batch()
-    processed: date | None = None
-    error: Exception | None = None
-    with env.http() as http:
-        try:
-            for day in days:
-                part = cvelist.fetch_eod(http, day)
-                if part is None:
-                    log.info("CVE：%s 的 end_of_day 還沒發布，改讀當天最後的 hourly", day)
-                    last = cvelist.fetch_last_hourly(http, day)
-                    if last is not None:
-                        batch.add(last)
-                    break
-                batch.add(part)
-                processed = day
-            hourly = cvelist.fetch_latest_hourly(http, utc_now)
-            if hourly is not None:
-                batch.add(hourly)
-        except (FetchError, ValueError) as e:
-            error = e
-    kev_ids = _kev_ids(state)
+    yesterday = utc_today - timedelta(days=1)
+    oldest = utc_today - timedelta(days=MAX_BACKFILL_DAYS)
+    first = utc_today - timedelta(days=args.backfill_days) if args.backfill_days else None
+    requested = set(notify.date_range(first, yesterday)) if first else set()
     through, since = state.load_cvelist()
-    # 從 UTC 日 D 的 0 時起連續讀取時，任何時區的 D+1 日都完整，所以既有紀錄從 since 的
-    # 前一個 UTC 日開始。第一次執行時從昨天開始，沒讀到也會由 eod_through 在下次補讀。
-    if since is None:
-        since = utc_now.date()
-    if args.backfill_days:
-        if processed is None:
-            log.warning("CVE：backfill 沒有讀到 %s 的 end_of_day，since 不變", days[0])
-        elif processed + timedelta(days=2) < since:
+    since = since or utc_today
+    # 沒有記錄時，since 是開始連續讀取的 UTC 日加一天。
+    start = state.load_start() or since - timedelta(days=1)
+    unread = frozenset(d for d in state.load_missing_eod() if d >= oldest)
+    hours = state.load_hours()
+    if hours is None:
+        hours = cvelist.hours_before(through, unread, state.cve_read_until(), utc_today)
+    progress = cvelist.Progress(
+        # 更早的日子已超出保留期間。
+        max(through, oldest - timedelta(days=1)) if through else None,
+        unread,
+        hours,
+        start,
+    )
+    pending = progress.pending(utc_today)
+    stored = state.load_seen()
+    seen = {d: v for d, v in stored.items() if min(pending, default=utc_today) <= d <= utc_today}
+    kev_ids = _kev_ids(state)
+    floors = progress.floors(utc_today, seen)
+    for day in requested & pending:
+        # since 往前移之後，讀過的 hourly 要重新套用才會補上列。
+        floors[day] = max(progress.extent(day), 1)
+    held = state.load_unconfirmed()
+    ahead = state.load_confirmed()
+    with env.http() as http:
+        reading = cvelist.read_deltas(http, utc_now, floors, requested)
+        blocked = reading.blocked(progress, seen)
+        applied = {d: reading.files[d] for d in sorted(reading.files) if not blocked or d > blocked}
+        if len(applied) < len(reading.files):
             log.warning(
-                "CVE：backfill 只連續讀到 %s 的 end_of_day，沒有銜接既有紀錄，since 不變", processed
+                "CVE：沒有重新讀到 %s 先前讀過的 delta，這天與更早的檔案這次不套用", blocked
             )
-        else:
-            since = min(since, days[0] + timedelta(days=1))
-    result = track.apply_records(state, batch.records.values(), cfg, today, kev_ids, since)
+        if first:
+            since = _moved_since(first, since, cfg, reading, progress)
+        eod = {d for d in applied if reading.hour(d) == cvelist.EOD_HOUR}
+        # 先前還沒確認的紀錄當成它那天的檔案的一部分，和這次讀到的合併。
+        batch = cvelist.Batch({i: u.record for i, u in held.items()})
+        source = {i: u.day for i, u in held.items()}
+        for day, part in applied.items():
+            batch.add(part)
+            source |= {i: day for i, r in part.records.items() if batch.records[i] is r}
+        earliest = min(source.values(), default=utc_today)
+        gap = reading.gap(progress, applied, earliest, utc_now - cvelist.MAX_LAG)
+        exposed = {i for i, day in source.items() if gap and day <= gap}
+        known = _newest([*seen.values(), ahead])
+        records = batch.records.values()
+        result = track.apply_records(state, records, cfg, today, kev_ids, since, known, exposed)
+        unsure = [
+            Unconfirmed(r, source[r.id], held[r.id].tried if r.id in held else 0)
+            for r in result.held
+        ]
+        ready, unconfirmed, newer = track.confirm(http, unsure, RECORD_BUDGET, utc_now)
+        if newer:
+            # 先於套用寫入：中途停止時，之後讀到的舊檔也不會蓋過確認到的版本。
+            ahead = ahead | newer
+            state.save_confirmed(ahead)
+        if ready:
+            result.add(track.apply_records(state, ready, cfg, today, kev_ids, since, known))
+    # 先於讀取進度寫入：中途停止時，下次重讀同樣的檔案，不會遺漏。
+    state.save_unconfirmed({u.record.id: u for u in unconfirmed})
+    if unconfirmed:
+        log.warning("CVE：%d 筆紀錄還沒確認是不是最新版本，先不套用，下次再確認", len(unconfirmed))
+    # delta 讀到同樣新的版本之後，由讀取進度與版本紀錄比對，不必再留著。
+    caught_up = {
+        i for i, r in batch.records.items() if i in ahead and r.updated and r.updated >= ahead[i]
+    }
+    state.save_confirmed(
+        {
+            i: version
+            for i, version in ahead.items()
+            if i not in caught_up and version.astimezone(UTC).date() >= oldest
+        }
+    )
     removed = track.prune(state, cfg, today, kev_ids)
-    read_through = max((d for d in (processed, through) if d), default=None)
-    first_day = days[0] if days else utc_now.date()
-    state.save_cvelist(read_through or first_day - timedelta(days=1), since)
-    state.mark_cve(error is None, now, batch.covered)
-    if error is None and batch.covered is None:
+
+    left = (pending | (requested if through is None else set())) - eod
+    before = progress.through or (first or yesterday) - timedelta(days=1)
+    read_through = max(eod | {before})
+    missing = {d for d in left if d < read_through}
+    if missing:
+        text = "、".join(d.isoformat() for d in sorted(missing))
+        log.warning("CVE：還沒讀到這些日子的 end_of_day，下次再試：%s", text)
+    waiting = missing | set(notify.date_range(read_through + timedelta(days=1), yesterday))
+    # 還有更早的日子沒讀完時，留下它之後讀過的版本：更早的檔案晚到時用來比對新舊。
+    keep_from = min(waiting, default=utc_today)
+    for day in sorted({*stored, *applied}):
+        if not keep_from <= day <= utc_today or keep_from == utc_today:
+            state.delete_seen(day)
+        elif day in applied:
+            read = {i: r.updated for i, r in applied[day].records.items()}
+            state.save_seen(day, _newest([stored.get(day, {}), read]))
+    read_hours = {
+        d: max(progress.hours.get(d, 0), reading.hour(d) if d in applied else 0)
+        for d in waiting | {utc_today}
+    }
+    read_hours = {d: h for d, h in read_hours.items() if h}
+    if first and all(d in eod | left for d in notify.date_range(first, start - timedelta(days=1))):
+        # 補讀起始日以後的日子都讀到了，或列入待讀。
+        start = min(start, first)
+    state.save_cvelist(read_through, since, missing, read_hours, start)
+
+    errors = []
+    for day, e in reading.failed.items():
+        # 先前就讀不到的日子重試失敗，不影響這次的結果。
+        first_try = day == utc_today or day in pending - progress.missing
+        if first_try or day in requested:
+            errors.append(e)
+        else:
+            log.warning("CVE：重試 %s 失敗：%s", day, e)
+    state.mark_cve(not errors, now, batch.covered)
+    if not errors and batch.covered is None:
         log.warning("CVE：沒有讀到任何 delta，資料時間不變")
     log.info(
-        "CVE：%d 筆紀錄（略過格式錯誤 %d、REJECTED %d），新 CVE %d、補上分數 %d、"
+        "CVE：%d 筆紀錄（略過格式錯誤 %d、REJECTED %d、比既有舊 %d），新 CVE %d、補上分數 %d、"
         "關注清單新增 %d、更新 %d、移除 %d",
         result.records,
         batch.invalid,
         result.rejected,
+        result.outdated,
         result.new,
         result.rescored,
         result.watch_added,
         result.watch_updated,
         removed,
     )
-    if error is not None:
-        log.error("CVE delta 讀取失敗：%s", error)
-        return EXIT_FAILED
-    return 0
+    for e in errors:
+        log.error("CVE delta 讀取失敗：%s", e)
+    return EXIT_FAILED if errors else 0
+
+
+def _newest(days: Iterable[Mapping[str, datetime | None]]) -> dict[str, datetime]:
+    """各日的版本紀錄裡，每筆 CVE 最新的版本。"""
+    out: dict[str, datetime] = {}
+    for versions in days:
+        for cve_id, version in versions.items():
+            if version and (cve_id not in out or version > out[cve_id]):
+                out[cve_id] = version
+    return out
 
 
 def cmd_epss(args: argparse.Namespace, cfg: Config, env: _Env) -> int:
@@ -270,7 +369,7 @@ def cmd_epss(args: argparse.Namespace, cfg: Config, env: _Env) -> int:
             log.error("EPSS 讀取失敗：%s", e)
             state.mark_source("epss", False, now)
             return EXIT_FAILED
-        result = track.apply_epss(state, http, data, cfg, today, kev_ids)
+        result = track.apply_epss(state, http, data, cfg, now, kev_ids)
     state.mark_source("epss", True, now)
     log.info(
         "EPSS %s（模型 %s）：首次跨過 %s 的 CVE %d 筆%s",

@@ -3,15 +3,17 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterable
-from dataclasses import dataclass, field
+from collections.abc import Container, Iterable, Mapping
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
+from types import MappingProxyType
 from zoneinfo import ZoneInfo
 
 from starfault import cvelist
 from starfault.config import Config
+from starfault.cvelist import MAX_CONSECUTIVE_FAILURES
 from starfault.epss import EpssData
-from starfault.http import FetchError, Http
+from starfault.http import FetchError, Http, UnavailableError
 from starfault.kev import Catalog
 from starfault.records import CveRecord, RecordError, severity
 from starfault.state import (
@@ -23,6 +25,7 @@ from starfault.state import (
     KevState,
     Row,
     State,
+    Unconfirmed,
     Watch,
     level_key,
 )
@@ -35,8 +38,6 @@ CRITICAL_DAYS = 7
 KEV_PENDING_DAYS = 7
 # 門檻校準表列出的 EPSS 門檻；設定的門檻不在其中時另外加入。
 EPSS_LEVELS = (0.01, 0.05, 0.10, 0.20, 0.50)
-# 單筆紀錄連續失敗這麼多次時停止抓取，通常代表服務暫時無法使用。
-MAX_CONSECUTIVE_FAILURES = 3
 
 
 def local_date(value: datetime, tz: ZoneInfo) -> date:
@@ -58,14 +59,27 @@ def qualifies_critical(
     return record.cvss.score >= cfg.thresholds.cvss and 0 <= age < CRITICAL_DAYS
 
 
+def _newer(version: datetime | None, than: datetime | None) -> bool:
+    return version is not None and than is not None and version > than
+
+
 @dataclass
 class CveResult:
     records: int = 0
     new: int = 0
     rescored: int = 0
     rejected: int = 0
+    # 比讀過的版本舊而略過的紀錄數。
+    outdated: int = 0
+    # 可能不是最新版本而沒有套用的紀錄。
+    held: list[CveRecord] = field(default_factory=list)
     watch_added: int = 0
     watch_updated: int = 0
+
+    def add(self, other: CveResult) -> None:
+        """加上其中幾筆確認後再套用的結果；records 與 held 不變。"""
+        for name in ("new", "rescored", "rejected", "outdated", "watch_added", "watch_updated"):
+            setattr(self, name, getattr(self, name) + getattr(other, name))
 
 
 class _Dailies:
@@ -86,6 +100,10 @@ class _Dailies:
         if day not in self.days:
             self.days[day] = Daily(day)
         return self.days[day]
+
+    def row(self, cve_id: str) -> Row | None:
+        day = self.where.get(cve_id)
+        return self.days[day].new[cve_id] if day else None
 
     def mark_late(self, cve_id: str, day: date) -> None:
         """day 的技術棧段落已處理過時，把 cve_id 留給下一次摘要。"""
@@ -141,11 +159,18 @@ def apply_records(
     today: date,
     kev_ids: set[str],
     since: date,
+    seen: Mapping[str, datetime] = MappingProxyType({}),
+    exposed: Container[str] = frozenset(),
 ) -> CveResult:
-    """更新每日新 CVE 紀錄與關注清單。規則見 docs/DEVELOPMENT.md「狀態檔」。
+    """更新每日新 CVE 紀錄與關注清單，略過比讀過的版本舊的紀錄。
+
+    規則見 docs/DEVELOPMENT.md「狀態檔」。
 
     since 是開始讀 delta 後第一個完整的日子，更早的日子不寫入 new。同一次讀到的多個版本
     只看最後一個，所以只有前一次執行記下的未評分紀錄才會成為 rescored。
+    seen 是 CVE → 先前讀過的版本，沒有留下每日列或關注紀錄的也在內。
+    exposed 是可能還有更新版本沒讀到的 CVE：會加入關注清單或標記 Critical 的不套用，
+    列入 held。
     """
     tz = cfg.site.timezone
     dailies = _Dailies(state, today)
@@ -153,6 +178,15 @@ def apply_records(
     result = CveResult()
     for r in records:
         result.records += 1
+        w = watch.get(r.id)
+        known = dailies.row(r.id)
+        older = w is not None and _newer(w.record.updated, r.updated)
+        if w and older:
+            r = w.record
+        if _newer(seen.get(r.id), r.updated) or (known and _newer(known.updated, r.updated)):
+            result.outdated += 1
+            continue
+        result.outdated += older
         if r.rejected:
             result.rejected += 1
             dailies.remove(r.id)
@@ -166,14 +200,34 @@ def apply_records(
         sev = severity(score)
         in_range = max(dailies.first, since) <= pub <= today
         updated = min(max(local_date(r.updated or r.published, tz), pub), today)
+        th = cfg.thresholds.cvss
         crossed: date | None = None
+        if w is not None and w.critical is not None:
+            crossed = None
+        elif w is not None and w.cvss_cross is not None:
+            crossed = w.cvss_cross
+        elif known and score is not None:
+            below = known.score is None or known.score < th
+            crossed = updated if score >= th and below else None
+        critical = qualifies_critical(r, cfg, today, crossed)
+        # 會加入關注清單，或讓清單裡的項目算進 Critical：第一次符合，或分數從門檻以下回到門檻以上。
+        if w is None:
+            alerts = critical or r.id in kev_ids
+        elif w.critical is None:
+            alerts = critical
+        else:
+            was = w.record.cvss.score if w.record.cvss else None
+            alerts = score is not None and score >= th and (was is None or was < th)
+        if alerts and r.id in exposed:
+            result.held.append(r)
+            continue
         old = dailies.where.get(r.id)
         if old is not None and old != pub:
             dailies.move(r.id, old, pub if in_range else None)
         if in_range:
             row = dailies.get(pub).new.get(r.id)
             if row is None:
-                dailies.days[pub].new[r.id] = Row(score, sev)
+                row = dailies.days[pub].new[r.id] = Row(score, sev)
                 # 晚於隔天才寫入的列（backfill 或停跑後補讀）沒有之前的 EPSS 可比。
                 if pub < today - timedelta(days=1):
                     dailies.days[pub].baseline.add(r.id)
@@ -188,17 +242,11 @@ def apply_records(
                     dailies.rescored.add(r.id)
                     dailies.changed.add(updated)
                     result.rescored += 1
-                th = cfg.thresholds.cvss
-                if score is not None and score >= th and (row.score is None or row.score < th):
-                    crossed = updated
                 row.score, row.sev = score, sev
                 dailies.changed.add(pub)
-        w = watch.get(r.id)
-        if w is not None and w.critical is not None:
-            crossed = None
-        elif w is not None and w.cvss_cross is not None:
-            crossed = w.cvss_cross
-        critical = qualifies_critical(r, cfg, today, crossed)
+            if row.updated != r.updated:
+                row.updated = r.updated
+                dailies.changed.add(pub)
         if w is not None:
             w.record = r
             if crossed is not None:
@@ -214,6 +262,45 @@ def apply_records(
             result.watch_added += 1
     dailies.save()
     return result
+
+
+def confirm(
+    http: Http, held: Iterable[Unconfirmed], budget: int, at: datetime
+) -> tuple[list[CveRecord], list[Unconfirmed], dict[str, datetime]]:
+    """向 cvelistV5 的 main 分支確認 held 是不是最新版本，最多請求 budget 筆。at 是讀取的時間。
+
+    回傳 (可以套用的紀錄, 還沒確認的項目, CVE → 改用 main 的紀錄時它的版本)。main 沒有這筆，
+    或 main 的版本比較舊時，套用原本的；其他情況套用 main 的。讀取失敗、格式錯誤、內容不是
+    這筆 CVE 時還沒確認，tried 加一；沒有輪到的 tried 不變。服務連續無法使用時停止。
+    """
+
+    def order(u: Unconfirmed) -> tuple[int, float, str]:
+        # 查過而沒有結果的排在後面，才輪得到其他筆；次數相同時分數高的優先。
+        return u.tried, -(u.record.cvss.score if u.record.cvss else 0), u.record.id
+
+    ready: list[CveRecord] = []
+    waiting: list[Unconfirmed] = []
+    ahead: dict[str, datetime] = {}
+    consecutive = 0
+    for n, u in enumerate(sorted(held, key=order)):
+        if n >= budget or consecutive >= MAX_CONSECUTIVE_FAILURES:
+            waiting.append(u)
+            continue
+        try:
+            current = cvelist.fetch_record(http, u.record.id, at)
+        except (FetchError, RecordError) as e:
+            log.warning("無法確認 %s：%s", u.record.id, e)
+            consecutive = consecutive + 1 if isinstance(e, UnavailableError) else 0
+            waiting.append(replace(u, tried=u.tried + 1))
+            continue
+        consecutive = 0
+        if current is None or _newer(u.record.updated, current.updated):
+            ready.append(u.record)
+            continue
+        ready.append(current)
+        if current.updated:
+            ahead[current.id] = current.updated
+    return ready, waiting, ahead
 
 
 def last_event(w: Watch, tz: ZoneInfo) -> date:
@@ -271,12 +358,13 @@ def update_kev(state: State, catalog: Catalog, today: date) -> KevUpdate:
 
 
 def fill_records(
-    state: State, http: Http, ids: Iterable[str], cfg: Config, today: date, budget: int
+    state: State, http: Http, ids: Iterable[str], cfg: Config, now: datetime, budget: int
 ) -> tuple[int, int]:
     """為還沒有完整紀錄的 KEV 或關注 CVE 抓取單筆紀錄，最多請求 budget 筆。
 
     回傳 (取得筆數, 失敗筆數)。cvelistV5 沒有或 REJECTED 的 CVE 不算失敗，但計入 budget。
     """
+    today = local_date(now, cfg.site.timezone)
     watch = state.load_watch()
     requested = fetched = failed = consecutive = 0
     for cve_id in ids:
@@ -286,10 +374,10 @@ def fill_records(
             continue
         requested += 1
         try:
-            record = cvelist.fetch_record(http, cve_id)
+            record = cvelist.fetch_record(http, cve_id, now)
         except FetchError as e:
             failed += 1
-            consecutive += 1
+            consecutive = consecutive + 1 if isinstance(e, UnavailableError) else 0
             log.warning("無法取得 %s：%s", cve_id, e)
             continue
         except RecordError as e:
@@ -323,7 +411,7 @@ def epss_dailies(state: State, cfg: Config, epss_date: date, *, extra_days: int 
 
 
 def apply_epss(
-    state: State, http: Http, data: EpssData, cfg: Config, today: date, kev_ids: set[str]
+    state: State, http: Http, data: EpssData, cfg: Config, now: datetime, kev_ids: set[str]
 ) -> EpssResult:
     """記錄當天分數、各校準門檻的首次跨過日，並把首次跨過 thresholds.epss 的 CVE 加入關注清單。"""
     epss_date = data.date
@@ -360,7 +448,7 @@ def apply_epss(
         and (i not in watch or watch[i].epss_cross is None)
     )
     missing = [i for i in crossing if i not in watch]
-    fill_records(state, http, missing, cfg, today, budget=len(missing))
+    fill_records(state, http, missing, cfg, now, budget=len(missing))
     watch = state.load_watch()
     crossed: list[str] = []
     notified = state.load_notified()

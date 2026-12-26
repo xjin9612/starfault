@@ -9,6 +9,7 @@ import gzip
 import io
 import json
 import re
+import shutil
 import zipfile
 from collections.abc import Sequence
 from pathlib import Path
@@ -161,6 +162,31 @@ def delta_zip(records: Sequence[dict[str, Any]]) -> bytes:
     return buf.getvalue()
 
 
+def hourly_commit_paths() -> list[str]:
+    """hourly workflow 裡有變動才 commit 的狀態檔路徑，其他變動不保存。"""
+    text = (REPO_ROOT / ".github" / "workflows" / "hourly.yml").read_text(encoding="utf-8")
+    checks = [line for line in text.splitlines() if "git diff --cached --quiet" in line]
+    assert len(checks) == 1
+    return checks[0].split(" -- ")[1].removesuffix("; then").split()
+
+
 def fixture_record(cve_id: str) -> dict[str, Any]:
     data: dict[str, Any] = json.loads((FIXTURES / "cvelist" / f"{cve_id}.json").read_text())
     return data
+
+
+def drop_versions(root: Path) -> None:
+    """把 root 的狀態檔改成沒有記錄版本與各日讀取進度的格式。
+
+    每日列只有四欄，cvelist.json 沒有 hours 與 start，沒有 seen/。
+    """
+    for path in (root / "daily").glob("*.json"):
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data["new"] = [row[:4] for row in data["new"]]
+        path.write_text(json.dumps(data), encoding="utf-8")
+    path = root / "cvelist.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    del data["hours"]
+    data.pop("start", None)
+    path.write_text(json.dumps(data), encoding="utf-8")
+    shutil.rmtree(root / "seen", ignore_errors=True)

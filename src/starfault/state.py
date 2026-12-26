@@ -5,14 +5,25 @@
 
 from __future__ import annotations
 
+import logging
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any
 
 from starfault.jsonio import read_json, write_json
 from starfault.kev import KevEntry
-from starfault.records import CveRecord, record_from_json, record_to_json
+from starfault.records import (
+    CveRecord,
+    iso_utc,
+    parse_time,
+    record_from_json,
+    record_to_json,
+)
+
+log = logging.getLogger(__name__)
 
 # 每日新 CVE 紀錄保留天數。
 DAILY_KEEP_DAYS = 90
@@ -33,6 +44,8 @@ class Row:
     sev: str
     # 校準門檻（見 level_key）→ EPSS 首次達到該門檻的日期。
     cross: dict[str, str] = field(default_factory=dict)
+    # 套用的版本的 dateUpdated；版本不明時為 None。
+    updated: datetime | None = None
 
 
 @dataclass
@@ -51,7 +64,10 @@ class Daily:
     def to_json(self) -> dict[str, Any]:
         out: dict[str, Any] = {
             "date": self.day.isoformat(),
-            "new": [[i, r.score, r.sev, r.cross or None] for i, r in sorted(self.new.items())],
+            "new": [
+                [i, r.score, r.sev, r.cross or None, *([iso_utc(r.updated)] if r.updated else [])]
+                for i, r in sorted(self.new.items())
+            ],
             "rescored": [[i, s, sev] for i, (s, sev) in sorted(self.rescored.items())],
             "baseline": sorted(self.baseline),
         }
@@ -63,7 +79,10 @@ class Daily:
     def from_json(cls, d: dict[str, Any]) -> Daily:
         return cls(
             day=date.fromisoformat(d["date"]),
-            new={i: Row(s, sev, dict(x or {})) for i, s, sev, x in d["new"]},
+            new={
+                i: Row(s, sev, dict(x or {}), parse_time(u[0]) if u else None)
+                for i, s, sev, x, *u in d["new"]
+            },
             rescored={i: (s, sev) for i, s, sev in d["rescored"]},
             baseline=set(d["baseline"]),
             late=set(d.get("late", [])),
@@ -104,6 +123,37 @@ class Watch:
             cvss_cross=date.fromisoformat(d["cvss_cross"]) if d.get("cvss_cross") else None,
             critical=date.fromisoformat(d["critical"]) if d["critical"] else None,
         )
+
+
+@dataclass(frozen=True)
+class Unconfirmed:
+    """可能不是最新版本、還沒套用的紀錄。"""
+
+    record: CveRecord
+    # 讀到這筆紀錄的 delta 所屬的 UTC 日。
+    day: date
+    # 向 main 分支確認而沒有結果的次數。
+    tried: int = 0
+
+    def to_json(self) -> dict[str, Any]:
+        return {
+            "day": self.day.isoformat(),
+            "tried": self.tried,
+            "record": record_to_json(self.record),
+        }
+
+    @classmethod
+    def from_json(cls, d: dict[str, Any]) -> Unconfirmed:
+        """day 缺少或不是日期時，以紀錄版本的 UTC 日計算：不晚於讀到它的檔案那一天。"""
+        record = record_from_json(d["record"])
+        try:
+            day = date.fromisoformat(d["day"])
+        except KeyError, TypeError, ValueError:
+            version = record.updated or record.published
+            if version is None:
+                raise ValueError("沒有 day，紀錄也沒有版本") from None
+            day = version.astimezone(UTC).date()
+        return cls(record, day, int(d.get("tried", 0)))
 
 
 @dataclass
@@ -210,11 +260,106 @@ class State:
         d = read_json(path)
         return date.fromisoformat(d["eod_through"]), date.fromisoformat(d["since"])
 
-    def save_cvelist(self, eod_through: date, since: date) -> None:
-        write_json(
-            self.root / "cvelist.json",
-            {"eod_through": eod_through.isoformat(), "since": since.isoformat()},
-        )
+    def load_missing_eod(self) -> set[date]:
+        """eod_through 之前還沒讀到 end_of_day 的 UTC 日。"""
+        path = self.root / "cvelist.json"
+        days = read_json(path).get("missing", []) if path.is_file() else []
+        return {date.fromisoformat(d) for d in days}
+
+    def load_hours(self) -> dict[date, int] | None:
+        """還沒讀到 end_of_day 的 UTC 日與今天 → 讀過的 hourly 涵蓋到幾時；沒有記錄時為 None。"""
+        path = self.root / "cvelist.json"
+        hours = read_json(path).get("hours") if path.is_file() else None
+        return None if hours is None else {date.fromisoformat(d): h for d, h in hours.items()}
+
+    def load_start(self) -> date | None:
+        """開始連續讀取的 UTC 日；沒有記錄時為 None。"""
+        path = self.root / "cvelist.json"
+        start = read_json(path).get("start") if path.is_file() else None
+        return date.fromisoformat(start) if start else None
+
+    def save_cvelist(
+        self,
+        eod_through: date,
+        since: date,
+        missing: Iterable[date] = (),
+        hours: Mapping[date, int] = MappingProxyType({}),
+        start: date | None = None,
+    ) -> None:
+        out: dict[str, Any] = {
+            "eod_through": eod_through.isoformat(),
+            "since": since.isoformat(),
+            "hours": {d.isoformat(): h for d, h in hours.items()},
+        }
+        if days := [d.isoformat() for d in sorted(missing)]:
+            out["missing"] = days
+        if start:
+            out["start"] = start.isoformat()
+        write_json(self.root / "cvelist.json", out)
+
+    def cve_read_until(self) -> datetime | None:
+        """讀過的 delta 最晚涵蓋到的 UTC 時間；沒有讀過時為 None。"""
+        through, _ = self.load_cvelist()
+        cve = self.load_sources()["cve"]
+        # 沒有 data_at 的狀態檔用上次成功的時間代替，同 mark_cve。
+        data_at = cve.get("data_at", cve["at"])
+        ends = [datetime.fromisoformat(data_at)] if data_at else []
+        if through:
+            ends.append(datetime.combine(through + timedelta(days=1), time(), UTC))
+        return max(ends, default=None)
+
+    def load_unconfirmed(self) -> dict[str, Unconfirmed]:
+        """CVE → 還沒套用的紀錄。讀不出紀錄的項目略過。"""
+        path = self.root / "unconfirmed.json"
+        loaded: dict[str, Any] = read_json(path) if path.is_file() else {}
+        out: dict[str, Unconfirmed] = {}
+        for cve_id, item in loaded.items():
+            try:
+                out[cve_id] = Unconfirmed.from_json(item)
+            except KeyError, TypeError, ValueError:
+                log.warning("unconfirmed.json：略過格式不符的 %s", cve_id)
+        return out
+
+    def save_unconfirmed(self, items: Mapping[str, Unconfirmed]) -> None:
+        path = self.root / "unconfirmed.json"
+        if items:
+            write_json(path, {i: u.to_json() for i, u in items.items()})
+        else:
+            path.unlink(missing_ok=True)
+
+    def load_confirmed(self) -> dict[str, datetime]:
+        """CVE → 向 main 分支確認到、還沒從 delta 讀到的版本。無法解析的項目略過。"""
+        path = self.root / "confirmed.json"
+        loaded: dict[str, Any] = read_json(path) if path.is_file() else {}
+        versions = {i: parse_time(v) for i, v in loaded.items()}
+        return {i: v for i, v in versions.items() if v}
+
+    def save_confirmed(self, versions: Mapping[str, datetime]) -> None:
+        path = self.root / "confirmed.json"
+        if versions:
+            write_json(path, {i: iso_utc(v) for i, v in sorted(versions.items())})
+        else:
+            path.unlink(missing_ok=True)
+
+    @property
+    def _seen_dir(self) -> Path:
+        return self.root / "seen"
+
+    def load_seen(self) -> dict[date, dict[str, datetime | None]]:
+        """UTC 日 → 讀過的 CVE → 版本（dateUpdated）；無法解析的版本為 None。"""
+        if not self._seen_dir.is_dir():
+            return {}
+        return {
+            date.fromisoformat(path.stem): {i: parse_time(v) for i, v in read_json(path).items()}
+            for path in sorted(self._seen_dir.glob("*.json"))
+        }
+
+    def save_seen(self, day: date, versions: Mapping[str, datetime]) -> None:
+        path = self._seen_dir / f"{day.isoformat()}.json"
+        write_json(path, {i: iso_utc(v) for i, v in versions.items()})
+
+    def delete_seen(self, day: date) -> None:
+        (self._seen_dir / f"{day.isoformat()}.json").unlink(missing_ok=True)
 
     @property
     def _watch_dir(self) -> Path:

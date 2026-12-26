@@ -22,7 +22,7 @@ from starfault.http import FetchError
 from starfault.kev import CATALOG_URL, KevEntry
 from starfault.messages import Messages
 from starfault.records import CveRecord
-from starfault.state import DIGEST_MAX_DAYS, State, iso_now
+from starfault.state import DIGEST_MAX_DAYS, Row, State, iso_now
 from starfault.telegram import Button
 from starfault.track import CRITICAL_DAYS, local_date
 from starfault.translate import lookup
@@ -30,6 +30,8 @@ from starfault.view import Entry, SiteView, build_view, pct_text
 from starfault.watchlist import Product, Watchlist, kev_pairs, record_pairs
 
 log = logging.getLogger(__name__)
+
+_OLDEST = datetime.min.replace(tzinfo=UTC)
 
 
 @dataclass(frozen=True)
@@ -192,7 +194,7 @@ def utc_days(days: Sequence[date], cfg: Config) -> list[date]:
     return sorted(out)
 
 
-def _date_range(first: date, last: date) -> list[date]:
+def date_range(first: date, last: date) -> list[date]:
     return [first + timedelta(days=i) for i in range((last - first).days + 1)]
 
 
@@ -220,6 +222,15 @@ def late_days(state: State, today: date) -> list[date]:
     return [d for d in state.daily_days() if first <= d < today and state.load_daily(d).late]
 
 
+def _older(record: CveRecord, row: Row | None) -> bool:
+    """record 是否比每日紀錄舊。版本不明的列以分數判斷。"""
+    if row is None or record.updated is None:
+        return False
+    if row.updated is None:
+        return record.rejected or row.score != (record.cvss.score if record.cvss else None)
+    return record.updated < row.updated
+
+
 def _stack_section(
     ctx: Context,
     state: State,
@@ -243,18 +254,24 @@ def _stack_section(
                 candidates[cve_id] = (rescore, day)
     remaining: dict[date, set[str]] = {day: set() for day in (*days, *late)}
     # 晚到的 CVE 出現在寫入那天的 delta，不在發布日的。
-    records = dict(load_records(utc_days(_date_range(min(remaining), today), cfg)))
+    records = dict(load_records(utc_days(date_range(min(remaining), today), cfg)))
+    rows = {
+        i: row
+        for day in state.daily_days()
+        for i, row in state.load_daily(day).new.items()
+        if i in candidates
+    }
     kev = ctx.view.kev_state.entries if ctx.view.kev_state else {}
     lines: list[tuple[float, str, str]] = []
     for cve_id in sorted(candidates):
         score, day = candidates[cve_id]
         if score is not None and score < cfg.watchlist.cvss:
             continue
-        record = records.get(cve_id)
-        if record is None:
-            entry = ctx.view.get(cve_id)
-            record = entry.record if entry else None
-        if record is None:
+        entry = ctx.view.get(cve_id)
+        # delta 只讀得到較舊的備援檔時，改用關注清單的紀錄。
+        found = [r for r in (records.get(cve_id), entry.record if entry else None) if r]
+        record = max(found, key=lambda r: r.updated or _OLDEST, default=None)
+        if record is None or _older(record, rows.get(cve_id)):
             remaining[day].add(cve_id)
             continue
         if record.rejected:
@@ -380,7 +397,7 @@ def build_digest(
     yesterday = today - timedelta(days=1)
     last = state.load_digest_day() or yesterday - timedelta(days=1)
     first = max(last + timedelta(days=1), yesterday - timedelta(days=DIGEST_MAX_DAYS - 1))
-    days = _date_range(first, yesterday)
+    days = date_range(first, yesterday)
     late = [d for d in late_days(state, today) if d not in days]
     view = build_view(state, cfg, today)
     ctx = Context(cfg, messages, view, translations, watchlist)

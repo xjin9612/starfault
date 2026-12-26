@@ -21,6 +21,10 @@ class NotFoundError(FetchError):
     """伺服器回應 404。"""
 
 
+class UnavailableError(FetchError):
+    """服務暫時無法使用：連線失敗、5xx 或 429。"""
+
+
 class Http:
     def __init__(
         self,
@@ -56,7 +60,7 @@ class Http:
                 response = self._client.get(url)
             except httpx.TransportError as e:
                 if last:
-                    raise FetchError(f"{url}：連線失敗（{type(e).__name__}）") from None
+                    raise UnavailableError(f"{url}：連線失敗（{type(e).__name__}）") from None
                 self._sleep(2 ** (attempt + 1))
                 continue
             except httpx.HTTPError as e:
@@ -67,6 +71,8 @@ class Http:
             if status >= 500 and not last:
                 self._sleep(2 ** (attempt + 1))
                 continue
+            if status >= 500 or status == 429:
+                raise UnavailableError(f"{url}：回應 {status}")
             if status != 200:
                 raise FetchError(f"{url}：回應 {status}")
             return response.content

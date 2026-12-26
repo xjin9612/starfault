@@ -6,6 +6,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.builders import hourly_commit_paths
+
 WORKFLOWS = Path(__file__).parent.parent / ".github" / "workflows"
 
 
@@ -27,3 +29,17 @@ def test_site_is_marked_uploaded_only_after_the_upload_succeeds(workflow: str) -
     assert len(uploads) == len(marks) == 1
     assert uploads[0].startswith("id: upload_site\n")
     assert "steps.upload_site.outcome == 'success'" in marks[0]
+
+
+def test_hourly_commits_what_the_next_run_cannot_read_again() -> None:
+    """待確認的紀錄沒有 commit 時，下一次從頭確認同一批，輪不到排在後面的。
+
+    向 main 確認到的版本沒有 commit 時，之後讀到的舊檔會蓋過它。
+    """
+    assert hourly_commit_paths() == [
+        "state/kev.json",
+        "state/notified.json",
+        "state/unconfirmed.json",
+        "state/confirmed.json",
+        "state/watch",
+    ]

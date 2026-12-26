@@ -6,6 +6,7 @@ import json
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date
+from functools import partial
 from typing import Any
 
 import httpx
@@ -38,18 +39,19 @@ class FakeSources:
     sent: list[Sent] = field(default_factory=list)
     requested: list[str] = field(default_factory=list)
 
-    def _routes(self) -> dict[str, bytes]:
-        routes: dict[str, bytes] = {}
+    def _routes(self) -> dict[str, Callable[[], bytes]]:
+        """網址 → 產生內容的函式。"""
+        routes: dict[str, Callable[[], bytes]] = {}
         if self.kev is not None:
-            routes[kev.FEED_URL] = self.kev
+            routes[kev.FEED_URL] = partial(bytes, self.kev)
         if self.epss is not None:
-            routes[epss.CSV_URL] = self.epss
+            routes[epss.CSV_URL] = partial(bytes, self.epss)
         for day, recs in self.eod.items():
-            routes[cvelist.eod_url(day)] = delta_zip(recs)
+            routes[cvelist.eod_url(day)] = partial(delta_zip, recs)
         for (day, hour), recs in self.hourly.items():
-            routes[cvelist.hourly_url(day, hour)] = delta_zip(recs)
+            routes[cvelist.hourly_url(day, hour)] = partial(delta_zip, recs)
         for cve_id, rec in self.records.items():
-            routes[cvelist.record_url(cve_id)] = json.dumps(rec).encode()
+            routes[cvelist.record_url(cve_id)] = json.dumps(rec).encode
         return routes
 
     def handler(self, request: httpx.Request) -> httpx.Response:
@@ -76,7 +78,7 @@ class FakeSources:
         body_bytes = self._routes().get(url)
         if body_bytes is None:
             return httpx.Response(404)
-        return httpx.Response(200, content=body_bytes)
+        return httpx.Response(200, content=body_bytes())
 
     def transport(self) -> httpx.MockTransport:
         return httpx.MockTransport(self.handler)

@@ -316,6 +316,7 @@ def parse_record(data: object) -> CveRecord:
     """解析一筆 CVE JSON 5 紀錄。
 
     cveId 或 state 不合法，或 PUBLISHED 紀錄缺少 containers.cna、datePublished 時丟出 RecordError。
+    dateUpdated 缺少或無效時 updated 為 None，由讀取的一方補上版本。
     """
     root = _dict(data)
     meta = _dict(root.get("cveMetadata"))
@@ -342,7 +343,7 @@ def parse_record(data: object) -> CveRecord:
         id=cve_id,
         state=state,
         published=published,
-        updated=updated or published,
+        updated=updated,
         title=_str(cna.get("title")) or None,
         desc=_description(cna),
         cvss=_cvss(cna, cisa),
@@ -367,8 +368,13 @@ def _affected_from(d: dict[str, Any]) -> Affected:
     )
 
 
+def iso_utc(value: datetime) -> str:
+    """不捨去秒以下的位數，可以用來比較版本的先後。"""
+    return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
+
+
 def _iso(value: datetime | None) -> str | None:
-    return value.astimezone(UTC).isoformat().replace("+00:00", "Z") if value else None
+    return iso_utc(value) if value else None
 
 
 def record_to_json(r: CveRecord) -> dict[str, Any]:

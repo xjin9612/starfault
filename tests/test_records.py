@@ -191,6 +191,20 @@ def test_cve_id_takes_ascii_digits_only(cve_id: str) -> None:
         parse_record(cve(cve_id))
 
 
+@pytest.mark.parametrize("stamp", [None, "", "yesterday", 20261124, "3000-01-01T00:00:00Z"])
+@pytest.mark.parametrize("state", ["PUBLISHED", "REJECTED"])
+def test_record_without_a_valid_update_time_has_no_version(stamp: object, state: str) -> None:
+    """不以發布時間代替：更新後的紀錄會被當成比先前讀到的舊。"""
+    data = cve("CVE-2026-90001", published="2026-11-24T03:00:00Z", state=state)
+    if stamp is None:
+        del data["cveMetadata"]["dateUpdated"]
+    else:
+        data["cveMetadata"]["dateUpdated"] = stamp
+    assert parse_record(data).updated is None
+    data["cveMetadata"]["dateUpdated"] = "2026-11-25T03:00:00Z"
+    assert parse_record(data).updated == datetime(2026, 11, 25, 3, tzinfo=UTC)
+
+
 @pytest.mark.parametrize(
     ("stamp", "valid"),
     [
@@ -205,7 +219,7 @@ def test_cve_id_takes_ascii_digits_only(cve_id: str) -> None:
 def test_times_outside_the_schema_years_are_treated_as_missing(stamp: str, valid: bool) -> None:
     """超出範圍的時間換算時區時會超出 datetime 的上下限。"""
     r = parse_record(cve("CVE-2026-90001", updated=stamp))
-    assert (r.updated != r.published) == valid
+    assert (r.updated is not None) == valid
     if valid:
         assert parse_record(cve("CVE-2026-90001", published=stamp)).published == r.updated
     else:
