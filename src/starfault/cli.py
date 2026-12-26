@@ -287,6 +287,8 @@ def cmd_cve(args: argparse.Namespace, cfg: Config, env: _Env) -> int:
         exposed = {i for i, day in source.items() if gap and day <= gap}
         known = _newest([*seen.values(), ahead])
         records = batch.records.values()
+        # 下載途中停止時還沒有任何變動，epss 照常比對。
+        state.begin_cve()
         result = track.apply_records(state, records, cfg, today, kev_ids, since, known, exposed)
         # 上一次確認到較新的版本、還沒套用完就停止的項目，這次讀到的仍然比它舊：再確認一次。
         stopped = [
@@ -363,6 +365,7 @@ def cmd_cve(args: argparse.Namespace, cfg: Config, env: _Env) -> int:
         else:
             log.warning("CVE：讀不到 %s 的 end_of_day，下次再試：%s", day, e)
     state.mark_cve(not errors, now, batch.covered)
+    state.end_cve()
     if not errors and batch.covered is None:
         log.warning("CVE：沒有讀到任何 delta，資料時間不變")
     log.info(
@@ -393,10 +396,22 @@ def _newest(days: Iterable[Mapping[str, datetime | None]]) -> dict[str, datetime
     return out
 
 
+def _epss_failed(state: State, cfg: Config, now: datetime) -> int:
+    """這次沒有比對：摘要要推播的 Critical 照樣記下，摘要沒有發成功時下一次才不會漏掉。"""
+    meta = state.load_epss_meta()
+    notify.hold_critical(state, cfg, meta.date if meta else _today(cfg, now), now=now)
+    state.mark_source("epss", False, now)
+    return EXIT_FAILED
+
+
 def cmd_epss(args: argparse.Namespace, cfg: Config, env: _Env) -> int:
     state = State(args.state)
-    state.upgrade_daily()
     now = env.now()
+    if state.cve_unfinished():
+        # 列的發布日還沒更新完，會把不該算的列記成首次跨過。
+        log.error("EPSS：上一次 cve 沒有執行完，這次不比對；先重新執行 cve")
+        return _epss_failed(state, cfg, now)
+    state.upgrade_daily()
     today = _today(cfg, now)
     kev_ids = _kev_ids(state)
     wanted = track.wanted_for_epss(state, cfg, today, kev_ids)
@@ -405,8 +420,7 @@ def cmd_epss(args: argparse.Namespace, cfg: Config, env: _Env) -> int:
             data = epss.fetch(http, wanted.__contains__)
         except (FetchError, EpssFormatError) as e:
             log.error("EPSS 讀取失敗：%s", e)
-            state.mark_source("epss", False, now)
-            return EXIT_FAILED
+            return _epss_failed(state, cfg, now)
         result = track.apply_epss(state, http, data, cfg, now, kev_ids)
     notify.hold_critical(state, cfg, data.date, now=now)
     state.mark_source("epss", True, now)

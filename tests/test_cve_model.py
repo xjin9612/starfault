@@ -433,6 +433,7 @@ _WRITES = (
     "delete_seen",
     "save_cvelist",
     "mark_source",
+    "end_cve",
     "prune_daily",
 )
 

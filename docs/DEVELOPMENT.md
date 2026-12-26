@@ -187,6 +187,7 @@ flowchart TD
 | `kev.json` | KEV 快照：`catalogVersion`、`dateReleased`、`count`、`items`（CVE → 精簡欄位），`pending`（偵測到新增、還沒推播成功的 CVE → 偵測日期），以及 `epss_due`（偵測到新增、還沒成功讀過 EPSS 的 CVE，沒有時省略） |
 | `notified.json` | `{ "CVE-…": { "kev": "…Z", "epss": "…Z", "critical": "…Z" } }`：同一個 CVE、同一個原因只推播一次。不記錄技術棧原因 |
 | `digest.json` | `last_day`：每日摘要處理到哪一天，技術棧段落讀取 delta 失敗時不前進；`kev_counted`：摘要的公開規則筆數算過到什麼時間為止推播的 KEV 新增；`daily_format`：`daily/` 的格式，`2` 是每列有 `matched` 欄位 |
+| `cve_running.json` | `cve` 開始套用讀到的紀錄時寫入，執行完刪除。上一次 `cve` 中途停止時會留著，這時 `epss` 不比對 |
 | `cvelist.json` | cvelistV5 的讀取進度。`eod_through`：讀過 end_of_day delta 的最後一個 UTC 日；`missing`：更早而還沒讀到 end_of_day 的 UTC 日，沒有時省略；`hours`：還沒讀到 end_of_day 的 UTC 日與今天 → 讀過的 hourly 涵蓋到當天幾時；`start`：開始連續讀取的 UTC 日，它到 `eod_through` 之間，`missing` 以外的日子都讀過 end_of_day；`since`：每日紀錄完整的第一天 |
 | `sources.json` | 各來源最後一次成功的時間 `at` 與這次是否成功 `ok`；`cve` 另有 `data_at`：讀到的 delta 涵蓋到的時間 |
 | `watch/<CVE>.json` | 關注清單每筆 CVE 的解析後紀錄，加上 `epss_cross`（首次跨過門檻的 EPSS 日期）、`critical`（符合 Critical 規則的日期），以及 `cvss_cross`（CVSS 在發布後才達到 `thresholds.cvss` 的日期）與 `no_epss`（摘要要推播這筆 Critical 而它還沒有 EPSS 時的 EPSS 日期），後兩者沒有時省略 |
@@ -195,6 +196,7 @@ flowchart TD
 | `unconfirmed.json` | 可能不是最新版本而還沒套用的紀錄：CVE → `record`（解析後的紀錄）、`day`（讀到它的 delta 所屬的 UTC 日）、`tried`（向 `main` 分支確認而沒有結果的次數）。沒有時刪除；讀不出紀錄的項目略過並記警告，`day` 缺少或不是日期的項目以紀錄版本的 UTC 日計算 |
 | `confirmed.json` | 向 `main` 分支確認到、比讀到的 delta 新的版本：CVE → 版本。delta 讀到同樣新的版本後刪除，超過 90 天的版本也刪除；沒有時刪除檔案 |
 | `epss.json` | 最新 EPSS 檔的 `date`、`model`、`score_date` |
+| `epss_waiting.json` | EPSS 首次跨過 `thresholds.epss`、還沒取到紀錄的 CVE 清單。沒有時刪除 |
 | `epss/<YYYY-MM-DD>.json` | 當天關注清單與 KEV 的 EPSS 分數 `{ "date": …, "scores": { CVE: [epss, percentile] } }`，詳細頁的走勢圖用。`epss.json` 的日期之後的檔案只有 `kev` 為新列入的 CVE 補上的分數。保留 30 天 |
 | `translations.jsonl` | 譯文，格式與 starstrata 相同：每行 `key`、`lang`、`text`；`key` 是原文正規化空白後 SHA-256 的前 16 個十六進位字元 |
 | `translation_failures.json` | 各 `key` 翻譯失敗的累計次數；沒有失敗紀錄時刪除 |
@@ -230,7 +232,8 @@ flowchart TD
   - 缺的時段都讀到之後，`unconfirmed.json` 裡的紀錄不必確認就套用；期間讀到更新的版本時改用新的。
   - `main` 一直無法確認、缺的時段也一直沒讀到時，這筆不套用，也不會通知。
   - 步驟在寫入狀態檔的途中被中斷（逾時）時，下一次執行接著做完：待確認的紀錄先寫進 `unconfirmed.json`，確認到的版本先記進 `confirmed.json` 再套用。`unconfirmed.json` 裡的紀錄比 `confirmed.json` 記的版本舊，表示確認之後還沒套用完，下一次再向 `main` 確認一次。
-  - `daily/` 由晚到早寫入：`rescored` 所在的日子不早於列的日子，先寫入，重做時不會因為列已經有分數而漏記。`datePublished` 改變而搬走的列，全部寫完才從原來的日子刪除；同一筆 CVE 因此在兩天都有列時，`cve`、`epss`、摘要與網站都只取版本較新的那一列，下一次 `cve` 刪掉另一列。
+  - `daily/` 由晚到早寫入：`rescored` 所在的日子不早於列的日子，先寫入，重做時不會因為列已經有分數而漏記。`datePublished` 改變而搬走的列，全部寫完才從原來的日子刪除；同一筆 CVE 因此在兩天都有列時，`cve`、摘要與網站都只取版本較新的那一列，下一次 `cve` 刪掉另一列。
+  - 套用途中停止的 `cve` 重新執行完之前，`epss` 不比對，結束碼 `1`：列的發布日還沒更新完，會把不該算的列記成首次跨過。下載途中停止的還沒有任何變動，`epss` 照常比對。
   - 在任何一次寫入之前中斷，下一次讀到同樣的 delta 並套用之後，`daily/` 與摘要列出的都和沒有被中斷時相同。讀取進度不一定：刪除 `seen/` 的途中被中斷時，沒有版本紀錄的日子要重讀，`cvelist.json` 與 `seen/` 要多執行一兩次才一致。`tests/test_digest_stack.py` 逐一在每次寫入之前中斷；`tests/test_cve_model.py` 的 stopped 情境在隨機一次寫入之前中斷，其中一組只停在每日檔之間。
   - 每次最多確認 100 筆：查過次數少的優先，再依分數由高到低。連續 3 筆連線錯誤、5xx 或 429 時停止。
   - `main` 的版本比讀到的新時記進 `confirmed.json`：它還不在讀過的 delta 裡。之後讀到比它舊的版本略過；delta 讀到同樣新的版本後，改由讀取進度與 `seen/` 比對，不再留著。
@@ -283,7 +286,8 @@ flowchart TD
 - 保留到最後一個事件（發布、跨過門檻、符合 Critical）後 90 天；KEV 項目永遠保留。
 - 每次讀到 delta 時更新已在清單裡的紀錄。
 - KEV 項目沒有完整紀錄時，`kev` 每次最多請求 100 筆單筆紀錄，待推播的優先，再依列入日期由新到舊。cvelistV5 沒有或 REJECTED 的也計入 100 筆；REJECTED 的留下撤回的紀錄，之後不再請求。連續 3 筆連線錯誤、5xx 或 429 時停止；403、格式錯誤或內容不是該 CVE 的紀錄只略過該筆。第一次執行約需 18 次 hourly 才能補齊。補齊前，詳細頁改用 KEV 目錄的描述、廠商、產品與 CWE。
-- EPSS 跨過門檻、但 cvelistV5 取不到紀錄的 CVE 這次不加入，之後每次再試，分數跌回門檻以下也一樣；`epss_cross` 是首次跨過的日期。發布超過 `epss_window_days` 天後不再試。
+- EPSS 跨過門檻、但 cvelistV5 取不到紀錄的 CVE 這次不加入，之後每次再試，分數跌回門檻以下也一樣；`epss_cross` 是首次跨過的日期。發布超過 `epss_window_days` 天後不再試。還沒取到紀錄的 CVE 記在 `epss_waiting.json`。
+- 調低 `thresholds.epss` 後，只加入目前分數達到新門檻的 CVE。先前達到過、現在低於它的不加入。
 
 ## 規則
 
@@ -300,7 +304,7 @@ flowchart TD
 - Critical 的起算日是發布日；有 `cvss_cross` 時取兩者較晚的一天。`datePublished` 之後改到 `cvss_cross` 之後時，起算日是新的發布日。
 - EPSS 跨過後又跌回、再跨過，不算新的跨過。
 - Critical 規則在有 EPSS 分數後不再推播。例外：`cvss_cross` 比發布日晚 7 天以上的 CVE 不看 EPSS，已因 EPSS 推播過的除外。
-- `epss` 比對完分數後，這次執行的摘要要推播的 Critical 裡還沒有 EPSS 的記下 `no_epss`，到推播成功為止都算還沒有 EPSS：摘要沒有發成功時，下一次不因為這時有了分數而略過。
+- `epss` 比對完分數後，或讀取失敗、沒有比對時，這次執行的摘要要推播的 Critical 裡還沒有 EPSS 的記下 `no_epss`，到推播成功為止都算還沒有 EPSS：摘要沒有發成功時，下一次不因為這時有了分數而略過。
   - 今天的摘要已經發過公開規則時不記（備援排程）：之後才輪到的 CVE，推播時再看有沒有 EPSS。
   - daily 整天沒有執行的日子沒有比對，隔天已經有分數的 CVE 不推播。向 `main` 確認而晚一兩天才套用的 Critical 也一樣。
 - KEV 第一次執行只建立快照，不推播。
@@ -444,7 +448,7 @@ note = "前端代理"                  # 選填：顯示在推播
 | 結束碼 | 意義 |
 |---|---|
 | `0` | 成功 |
-| `1` | 資料來源讀取失敗或 Telegram 發送失敗；已取得的資料照常寫入。`cve` 照常套用讀到的 delta，比對不到先前讀過的版本的除外（見「狀態檔」）。`cve` 只在今天、第一次讀取的日子或 `--backfill-days` 指定的日子讀取失敗時算失敗，例外見「狀態檔」；重試 `missing` 的日子、重讀先前讀過的日子、向 `main` 分支確認失敗只記警告 |
+| `1` | 資料來源讀取失敗、Telegram 發送失敗，或上一次 `cve` 在套用途中停止時執行 `epss`；已取得的資料照常寫入。`cve` 照常套用讀到的 delta，比對不到先前讀過的版本的除外（見「狀態檔」）。`cve` 只在今天、第一次讀取的日子或 `--backfill-days` 指定的日子讀取失敗時算失敗，例外見「狀態檔」；重試 `missing` 的日子、重讀先前讀過的日子、向 `main` 分支確認失敗只記警告 |
 | `2` | 設定錯誤、技術棧清單格式錯誤、`TELEGRAM_THREAD_ID` 不合法或 `--backfill-days` 不在 1 到 90，沒有執行任何工作 |
 | `130` | 收到 SIGINT（步驟逾時或 workflow 被取消）。log 只記一行，不印呼叫堆疊：log 是公開的，停在哪一行會透露有沒有命中 |
 
@@ -470,7 +474,7 @@ log 會出現在公開 repo 的 Actions 頁面：不印技術棧名稱、命中�
 - 步驟逾時時，runner 只對步驟的 shell 送訊號（[ProcessInvoker.cs](https://github.com/actions/runner/blob/main/src/Runner.Sdk/ProcessInvoker.cs)）。有逾時的步驟用 `exec uv run …` 執行，訊號才會送到程式；否則程式留在背景，和後面的步驟同時改狀態檔。
 - 程式來不及結束而在 commit 之後才寫完檔案時，commit 步驟的 `git pull --rebase --autostash` 讓這些變動不進這次的 commit，也不擋住 push。
 - `backfill_days` 不是 `0` 時一律交給 `starfault cve --backfill-days` 檢查，不合法的值讓步驟失敗。
-- 資料來源或推播失敗時，後續步驟照常執行，job 最後標為失敗並發送 Telegram 失敗通知。例外：`kev` 失敗時略過 KEV 推播；`cve` 失敗時略過每日摘要，因為技術棧段落要用完整的每日紀錄，摘要隔天補發。通知依 `site.locale` 選用繁中或英文；讀不到設定時用繁中。失敗通知用與 `cli.thread_id` 相同的規則決定是否帶 `message_thread_id`，不合法的值照帶，由 Telegram 拒絕。
+- 資料來源或推播失敗時，後續步驟照常執行，job 最後標為失敗並發送 Telegram 失敗通知。例外：`kev` 失敗時略過 KEV 推播；`cve` 在套用途中停止時 `epss` 不比對；`cve` 失敗時略過每日摘要，因為技術棧段落要用完整的每日紀錄，摘要隔天補發。通知依 `site.locale` 選用繁中或英文；讀不到設定時用繁中。失敗通知用與 `cli.thread_id` 相同的規則決定是否帶 `message_thread_id`，不合法的值照帶，由 Telegram 拒絕。
 - `deploy` job 在網站產生並上傳後執行；資料來源失敗時網站照常部署，停更提醒顯示在網站上。
 - GitHub Actions 的排程在負載高時會延後，負載夠高時會丟棄部分執行（[官方文件](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)）。實際執行間隔常達數小時，KEV 推播會跟著延後，網站的停更門檻也因此設為 12 小時；daily 被丟棄時，每日摘要延到隔天。需要更即時時，改用外部 cron 觸發 `workflow_dispatch`。
 - 第三方 action 一律固定到 commit SHA；runner 固定為 `ubuntu-26.04`。

@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Set
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
@@ -333,6 +333,16 @@ class State:
         sources[name] = {"at": iso_now(now) if ok else previous["at"], "ok": ok, **extra}
         write_json(self.root / "sources.json", sources)
 
+    def begin_cve(self) -> None:
+        """在 cve 開始套用紀錄之前呼叫；之後停止時，標記留到下一次 cve 執行完。"""
+        write_json(self.root / "cve_running.json", {})
+
+    def end_cve(self) -> None:
+        (self.root / "cve_running.json").unlink(missing_ok=True)
+
+    def cve_unfinished(self) -> bool:
+        return (self.root / "cve_running.json").is_file()
+
     def mark_cve(self, ok: bool, now: datetime, covered: datetime | None) -> None:
         """同 mark_source，另外記錄資料涵蓋到的時間 data_at。
 
@@ -548,6 +558,18 @@ class State:
             self.root / "epss.json",
             {"date": meta.date.isoformat(), "model": meta.model, "score_date": meta.score_date},
         )
+
+    def load_epss_waiting(self) -> set[str]:
+        """EPSS 首次跨過門檻、還沒取到紀錄的 CVE。"""
+        path = self.root / "epss_waiting.json"
+        return set(read_json(path)) if path.is_file() else set()
+
+    def save_epss_waiting(self, ids: Set[str]) -> None:
+        path = self.root / "epss_waiting.json"
+        if ids:
+            write_json(path, sorted(ids))
+        else:
+            path.unlink(missing_ok=True)
 
     @property
     def _epss_dir(self) -> Path:

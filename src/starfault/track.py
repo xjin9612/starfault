@@ -441,10 +441,14 @@ def apply_epss(
     day_key = epss_date.isoformat()
     levels = epss_levels(cfg)
     alert_key = level_key(cfg.thresholds.epss)
-    # CVE → 首次跨過 thresholds.epss 的 EPSS 日期；第一次比對時已達門檻的不知道，用這次的日期。
+    watch = state.load_watch()
+    waiting = state.load_epss_waiting()
+    # 要加入關注清單的 CVE → 首次跨過 thresholds.epss 的 EPSS 日期；第一次比對時已達門檻的不知道，
+    # 用這次的日期。cross 也有門檻調低之前的日期，所以分數低於門檻的只收 waiting 裡的。
     first_cross: dict[str, date] = {}
     # 第一次比對時已達 thresholds.epss 的 CVE，不推播。
     already_over: set[str] = set()
+    changed_dailies: list[Daily] = []
     for daily in epss_dailies(state, cfg, epss_date):
         baseline = daily.baseline
         daily.baseline = set()
@@ -458,15 +462,20 @@ def apply_epss(
                     row.cross[key] = "" if cve_id in baseline else day_key
                     changed = True
             when = row.cross.get(alert_key)
-            if when is not None:
+            added = cve_id in watch and watch[cve_id].epss_cross is not None
+            over = score >= cfg.thresholds.epss or cve_id in waiting
+            if when is not None and over and not added:
                 first_cross[cve_id] = date.fromisoformat(when) if when else epss_date
             if when == "":
                 already_over.add(cve_id)
         if changed:
-            state.save_daily(daily)
+            changed_dailies.append(daily)
 
-    watch = state.load_watch()
-    crossing = sorted(i for i in first_cross if i not in watch or watch[i].epss_cross is None)
+    crossing = sorted(first_cross)
+    # 先寫入再改其他狀態：中途停止時，下一次照樣處理這些 CVE。
+    state.save_epss_waiting(first_cross.keys())
+    for daily in changed_dailies:
+        state.save_daily(daily)
     missing = [i for i in crossing if i not in watch]
     fill_records(state, http, missing, cfg, now, budget=len(missing))
     watch = state.load_watch()
@@ -476,13 +485,13 @@ def apply_epss(
         w = watch.get(cve_id)
         if w is None:
             continue
+        if cve_id in already_over:
+            notified.setdefault(cve_id, {})["epss"] = f"{day_key}T00:00:00Z"
+            state.save_notified(notified)
         w.epss_cross = first_cross[cve_id]
         state.save_watch(w)
         crossed.append(cve_id)
-        if cve_id in already_over:
-            notified.setdefault(cve_id, {})["epss"] = f"{day_key}T00:00:00Z"
-    if already_over & set(crossed):
-        state.save_notified(notified)
+    state.save_epss_waiting(first_cross.keys() - set(crossed))
     keep = set(watch) | kev_ids
     state.save_epss_day(epss_date, {i: v for i, v in data.scores.items() if i in keep})
     state.prune_epss(epss_date)

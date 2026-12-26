@@ -7,7 +7,6 @@
 from __future__ import annotations
 
 import logging
-import shutil
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
@@ -15,7 +14,6 @@ from typing import Any
 import pytest
 
 from starfault import cvelist
-from starfault.cli import EXIT_INTERRUPTED, main
 from starfault.epss import EpssData
 from starfault.http import Http
 from starfault.notify import _critical_pending, hold_critical
@@ -36,7 +34,6 @@ from tests.builders import (
 )
 from tests.conftest import Run
 from tests.fakes import FakeSources
-from tests.test_cve_model import Stop
 
 # 前一次 hourly：只讀到 R1 還沒有分數的版本。
 EARLY = datetime(2026, 11, 25, 1, 0, tzinfo=UTC)
@@ -468,7 +465,7 @@ def test_critical_rule_stops_once_epss_exists(run: Run, fake: FakeSources, teleg
     assert "CVE-2026-91001" not in fake.sent[0].text
 
 
-@pytest.mark.parametrize("reason", ["send fails", "cve fails"])
+@pytest.mark.parametrize("reason", ["send fails", "cve fails", "epss fails", "cve stopped"])
 def test_critical_cve_is_sent_by_a_late_digest_after_it_gets_epss(
     run: Run, fake: FakeSources, workdir: Path, telegram: None, reason: str
 ) -> None:
@@ -483,11 +480,22 @@ def test_critical_cve_is_sent_by_a_late_digest_after_it_gets_epss(
         # workflow 在 cve 失敗時略過 digest。
         fake.status[cvelist.eod_url(date(2026, 11, 24))] = 403
         assert [run(step, now=NOW) for step in ("cve", "epss")] == [1, 0]
+    elif reason == "epss fails":
+        fake.telegram_fail = True
+        fake.epss = None
+        assert [run(step, now=NOW) for step in ("cve", "epss", "digest")] == [0, 1, 1]
+    elif reason == "cve stopped":
+        # 先前的 hourly 讀到這筆之後，daily 的 cve 中途停止：epss 不比對，workflow 略過 digest。
+        assert run("cve", now=NOW) == 0
+        State(workdir / "state").begin_cve()
+        assert run("epss", now=NOW) == 1
     else:
         fake.telegram_fail = True
         assert [run(step, now=NOW) for step in ("cve", "epss", "digest")] == [0, 0, 1]
     state = State(workdir / "state")
-    assert state.load_watch()[cve_id].no_epss == date(2026, 11, 25)
+    # 還沒有比對過 EPSS 時記當天的日期。
+    held = date(2026, 11, 26 if reason in ("epss fails", "cve stopped") else 25)
+    assert state.load_watch()[cve_id].no_epss == held
     assert state.load_notified() == {}
     fake.status.clear()
     fake.telegram_fail = False
@@ -495,7 +503,7 @@ def test_critical_cve_is_sent_by_a_late_digest_after_it_gets_epss(
     fake.epss = epss_csv({cve_id: (0.002, 0.4)}, "2026-11-26")
     assert [run(step, now=NEXT_DAY) for step in ("cve", "epss", "digest")] == [0, 0, 0]
     assert [cve_id in m.text for m in fake.sent] == [True]
-    assert state.load_watch()[cve_id].no_epss == date(2026, 11, 25)
+    assert state.load_watch()[cve_id].no_epss == held
     later = datetime(2026, 11, 27, 22, 30, tzinfo=UTC)
     fake.hourly[(date(2026, 11, 27), 22)] = []
     assert [run(step, now=later) for step in ("cve", "epss", "digest")] == [0, 0, 0]
@@ -1486,6 +1494,32 @@ def test_epss_crossing_is_alerted_once_the_record_arrives(
     assert len(fake.sent) == 1
 
 
+@pytest.mark.parametrize(("threshold", "listed"), [(0.05, ["CVE-2026-91101"]), (0.07, [])])
+def test_lowering_the_epss_threshold_adds_only_what_is_over_it_now(
+    run: Run,
+    fake: FakeSources,
+    workdir: Path,
+    telegram: None,
+    threshold: float,
+    listed: list[str],
+) -> None:
+    """門檻 10% 時兩筆都到過 8%，每日紀錄記下跨過 5%；調低時 91100 已跌到 0.1%，91101 是 6%。"""
+    ids = ("CVE-2026-91100", "CVE-2026-91101")
+    records = [cve(i, published="2026-11-25T03:00:00Z", score=6.0) for i in ids]
+    fake.eod[date(2026, 11, 24)] = []
+    fake.hourly[(date(2026, 11, 25), 22)] = records
+    fake.records = dict(zip(ids, records, strict=True))
+    fake.epss = epss_csv(dict.fromkeys(ids, (0.08, 0.9)), "2026-11-25")
+    assert [run(step, now=NOW) for step in ("cve", "epss", "digest")] == [0, 0, 0]
+    config = config_text(thresholds__epss=threshold)
+    (workdir / "config.toml").write_text(config, encoding="utf-8")
+    fake.hourly[(date(2026, 11, 26), 22)] = []
+    fake.epss = epss_csv({ids[0]: (0.001, 0.1), ids[1]: (0.06, 0.9)}, "2026-11-26")
+    assert [run(step, now=NEXT_DAY) for step in ("cve", "epss", "digest")] == [0, 0, 0]
+    assert sorted(State(workdir / "state").load_watch()) == listed
+    assert [[i for i in ids if i in m.text] for m in fake.sent] == ([listed] if listed else [])
+
+
 def test_epss_reads_each_daily_file_once(
     run: Run, fake: FakeSources, workdir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1570,58 +1604,6 @@ def test_backup_run_with_nothing_left_to_match_is_skipped(
         assert run("digest", now=BACKUP, watchlist=WATCHLIST) == 0
     assert "今天的每日摘要已處理，略過" in caplog.text and fake.requested == []
     assert {p: p.read_bytes() for p in (workdir / "state").rglob("*.json")} == files
-
-
-def test_epss_ignores_the_row_a_stopped_cve_left_on_its_old_day(
-    tmp_path: Path, telegram: None
-) -> None:
-    """cve 把列搬到另一天，從原來的日子刪掉之前被中斷，workflow 接著執行 epss。
-
-    新的發布日在 EPSS 的範圍之外：留在原來日子的舊列不算，EPSS 達到門檻也不加入關注清單。
-    """
-    cve_id = "CVE-2026-91401"
-    base = tmp_path / "base"
-    base.mkdir()
-    (base / "config.toml").write_text(config_text(subscribe=False), encoding="utf-8")
-    fake = FakeSources()
-
-    def call(root: Path, command: str, now: datetime) -> int:
-        argv = ["--config", str(root / "config.toml"), "--state", str(root / "state")]
-        argv += ["--watchlist", str(root / "none.toml"), command]
-        return main(argv, transport=fake.transport(), now=now)
-
-    start = State(base / "state")
-    start.save_cvelist(date(2026, 11, 22), date(2026, 10, 15), start=date(2026, 10, 14))
-    start.mark_cve(
-        True, datetime(2026, 11, 22, 22, 30, tzinfo=UTC), datetime(2026, 11, 23, tzinfo=UTC)
-    )
-    fake.eod[date(2026, 11, 23)] = []
-    first = cve(cve_id, published="2026-11-24T03:00:00Z", score=5.0)
-    fake.hourly[(date(2026, 11, 24), 22)] = fake.eod[date(2026, 11, 24)] = [first]
-    fake.epss = epss_csv({cve_id: (0.01, 0.2)}, "2026-11-24")
-    earlier = datetime(2026, 11, 24, 22, 30, tzinfo=UTC)
-    assert [call(base, step, earlier) for step in ("cve", "epss", "digest")] == [0, 0, 0]
-    moved = cve(cve_id, published="2026-10-18T03:00:00Z", updated="2026-11-25T05:00:00Z", score=5.0)
-    fake.hourly[(date(2026, 11, 25), 22)] = [moved]
-    fake.records[cve_id] = moved
-    fake.epss = epss_csv({cve_id: (0.5, 0.99)}, "2026-11-25")
-    plain = tmp_path / "plain"
-    shutil.copytree(base, plain)
-    with pytest.MonkeyPatch.context() as patched:
-        writes = Stop(patched).writes
-        assert call(plain, "cve", NOW) == 0
-    last = max(n for n, name in enumerate(writes, 1) if name == "save_daily")
-    root = tmp_path / "stopped"
-    shutil.copytree(base, root)
-    with pytest.MonkeyPatch.context() as patched:
-        Stop(patched, last)
-        assert call(root, "cve", NOW) == EXIT_INTERRUPTED
-    state = State(root / "state")
-    days = [d for d in state.daily_days() if cve_id in state.load_daily(d).new]
-    assert days == [date(2026, 10, 18), date(2026, 11, 24)]
-    assert call(root, "epss", NOW) == 0
-    assert [call(root, step, NOW) for step in ("cve", "epss", "digest")] == [0, 0, 0]
-    assert state.load_watch() == {} and fake.sent == []
 
 
 def test_late_rescored_cve_is_matched_again(

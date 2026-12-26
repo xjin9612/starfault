@@ -530,8 +530,9 @@ def _critical_items(
 
 
 def hold_critical(state: State, cfg: Config, epss_date: date, *, now: datetime) -> None:
-    """這次執行的摘要要推播的 Critical 裡還沒有 EPSS 的，記下 no_epss。epss 比對完分數後呼叫。
+    """這次執行的摘要要推播的 Critical 裡還沒有 EPSS 的，記下 no_epss。
 
+    epss 比對完分數後，或這次沒有比對時呼叫。
     摘要沒有發成功時，下一次照樣推播。這次的摘要不發公開規則時不記：之後才輪到的 CVE，
     推播時再看有沒有 EPSS。
     """

@@ -9,15 +9,26 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Any
 
+import httpx
 import pytest
 
 from starfault import cvelist, track
-from starfault.cli import EXIT_INTERRUPTED, RECORD_BUDGET
+from starfault.cli import EXIT_INTERRUPTED, RECORD_BUDGET, main
 from starfault.records import parse_record, record_to_json
 from starfault.state import State
-from tests.builders import FIXTURES, cve, drop_versions, kev_feed, kev_item, waiting
+from tests.builders import (
+    FIXTURES,
+    config_text,
+    cve,
+    drop_versions,
+    epss_csv,
+    kev_feed,
+    kev_item,
+    waiting,
+)
 from tests.conftest import Run
 from tests.fakes import FakeSources
+from tests.test_cve_model import Stop
 
 CID, OTHER = "CVE-2026-93101", "CVE-2026-93102"
 PUBLISHED = "2026-11-19T02:00:00Z"
@@ -1289,6 +1300,53 @@ def test_unreadable_end_of_day_fails_only_while_its_hourlies_are_incomplete(
     assert CID in state.load_daily(day(21)).new
 
 
+def test_epss_waits_until_a_stopped_cve_is_run_again(fake: FakeSources, tmp_path: Path) -> None:
+    """新版本把發布日改到 EPSS 視窗之外，同一天 EPSS 升到 50%。
+
+    cve 在任何一次寫入之前被中斷，epss 都不能拿還沒更新的列記下首次跨過。
+    """
+    base = tmp_path / "base"
+    base.mkdir()
+    (base / "config.toml").write_text(config_text(), encoding="utf-8")
+
+    def call(root: Path, command: str, d: int) -> int:
+        argv = ["--config", str(root / "config.toml"), "--state", str(root / "state"), command]
+        return main(argv, transport=fake.transport(), now=at(d))
+
+    state = State(base / "state")
+    state.save_cvelist(day(22), date(2026, 10, 15), start=date(2026, 10, 14))
+    fake.eod[day(23)] = []
+    published = "2026-11-24T03:00:00Z"
+    fake.hourly[day(24), 22] = fake.eod[day(24)] = [cve(CID, published=published, score=5.0)]
+    fake.epss = epss_csv({CID: (0.01, 0.2)}, "2026-11-24")
+    assert [call(base, step, 24) for step in ("cve", "epss")] == [0, 0]
+    moved = "2026-10-18T03:00:00Z"
+    newer = cve(CID, published=moved, updated="2026-11-25T05:00:00Z", score=5.0)
+    fake.records[CID] = newer
+    fake.hourly[day(25), 22] = [newer]
+    fake.epss = epss_csv({CID: (0.5, 0.99)}, "2026-11-25")
+
+    def finish(root: Path, stop: int) -> tuple[dict[str, str], list[str]]:
+        shutil.copytree(base, root)
+        with pytest.MonkeyPatch.context() as patched:
+            writes = Stop(patched, stop).writes
+            assert call(root, "cve", 25) == (EXIT_INTERRUPTED if stop else 0)
+        if stop:
+            assert call(root, "epss", 25) == 1
+            assert not State(root / "state").load_sources()["epss"]["ok"]
+            assert not State(root / "state").load_watch()
+            assert call(root, "cve", 25) == 0
+        assert call(root, "epss", 25) == 0
+        files = {str(p.relative_to(root)): p.read_text() for p in sorted(root.rglob("*.json"))}
+        return files, writes
+
+    files, writes = finish(tmp_path / "plain", 0)
+    assert not State(tmp_path / "plain/state").load_watch()
+    for n, write in enumerate(writes, 1):
+        got, _ = finish(tmp_path / f"stop{n}", n)
+        assert got == files, f"在第 {n} 次寫入（{write}）之前停止"
+
+
 def test_unreadable_hourly_of_today_fails_even_after_the_last_one_was_read(
     run: Run, fake: FakeSources, workdir: Path
 ) -> None:
@@ -1298,3 +1356,24 @@ def test_unreadable_hourly_of_today_fails_even_after_the_last_one_was_read(
     assert run("cve", now=at(20, 23)) == 0
     fake.status[cvelist.hourly_url(day(20), 23)] = 403
     assert run("cve", now=at(20, 23)) == 1
+
+
+def test_epss_runs_when_cve_stops_while_downloading(
+    run: Run, fake: FakeSources, workdir: Path
+) -> None:
+    """還沒開始套用紀錄，狀態檔沒有變動：epss 照常比對。"""
+    published = "2026-11-24T03:00:00Z"
+    fake.records[CID] = cve(CID, published=published, score=5.0)
+    fake.eod[day(23)] = []
+    fake.hourly[day(24), 22] = [fake.records[CID]]
+    fake.epss = epss_csv({CID: (0.01, 0.2)}, "2026-11-24")
+    assert [run("cve", now=at(24)), run("epss", now=at(24))] == [0, 0]
+
+    def stop(request: httpx.Request) -> httpx.Response:
+        raise KeyboardInterrupt
+
+    argv = ["--config", str(workdir / "config.toml"), "--state", str(workdir / "state"), "cve"]
+    assert main(argv, transport=httpx.MockTransport(stop), now=at(25)) == EXIT_INTERRUPTED
+    fake.epss = epss_csv({CID: (0.5, 0.99)}, "2026-11-25")
+    assert run("epss", now=at(25)) == 0
+    assert State(workdir / "state").load_watch()[CID].epss_cross == day(25)

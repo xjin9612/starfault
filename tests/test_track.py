@@ -408,6 +408,54 @@ def test_late_rows_are_an_epss_baseline(tmp_path: Path) -> None:
     }
 
 
+def test_epss_stopped_before_a_write_and_run_again_ends_the_same(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """第一次比對時已達門檻的、這次跨過的、跨過而取不到紀錄的各一筆。"""
+    late = cve("CVE-2026-94001", published="2026-11-20T00:00:00Z", score=5.0)
+    fresh = cve("CVE-2026-94002", published="2026-11-25T00:00:00Z", score=5.0)
+    lost = cve("CVE-2026-94003", published="2026-11-24T00:00:00Z", score=5.0)
+    records = [parse_record(r) for r in (late, fresh, lost)]
+    data = EpssData("v1", "2026-11-25T12:00:00Z", {r.id: (0.3, 0.9) for r in records})
+    fake = FakeSources(records={"CVE-2026-94001": late, "CVE-2026-94002": fresh})
+
+    def compare(state: State, stop: int = 0) -> int:
+        """第 stop 次寫入之前停止，回傳寫入的次數。"""
+        writes = 0
+
+        def stopping(path: Path, obj: Any) -> None:
+            nonlocal writes
+            writes += 1
+            if writes == stop:
+                raise KeyboardInterrupt
+            write_json(path, obj)
+
+        with monkeypatch.context() as patched, Http(transport=fake.transport()) as http:
+            patched.setattr("starfault.state.write_json", stopping)
+            apply_epss(state, http, data, CFG, NOW, set())
+        return writes
+
+    def files(state: State) -> dict[str, str]:
+        return {str(p.relative_to(state.root)): p.read_text() for p in state.root.rglob("*.json")}
+
+    done = State(tmp_path / "done")
+    apply_records(done, records, CFG, TODAY, set(), SINCE)
+    writes = compare(done)
+    assert done.load_epss_waiting() == {"CVE-2026-94003"}
+    assert writes > 8
+    for stop in range(1, writes + 1):
+        state = State(tmp_path / f"stop{stop}")
+        apply_records(state, records, CFG, TODAY, set(), SINCE)
+        with pytest.raises(KeyboardInterrupt):
+            compare(state, stop)
+        # 停止之後不能有第一次比對時已達門檻、卻還沒記為已通知的。
+        added = state.load_watch().get("CVE-2026-94001")
+        if added and added.epss_cross:
+            assert "epss" in state.load_notified()["CVE-2026-94001"], stop
+        compare(state)
+        assert files(state) == files(done), f"在第 {stop} 次寫入之前停止"
+
+
 def test_days_before_since_are_not_recorded(tmp_path: Path) -> None:
     state = State(tmp_path)
     old = parse_record(cve("CVE-2026-94001", published="2026-10-20T00:00:00Z"))
