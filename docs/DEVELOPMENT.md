@@ -483,6 +483,7 @@ log 會出現在公開 repo 的 Actions 頁面：不印技術棧名稱、命中�
 ## 測試規則
 
 - 測試不連網路。HTTP 一律用 `httpx.MockTransport` 模擬；`tests/fakes.py` 的 `FakeSources` 模擬三個資料來源與 Telegram。
+- 測試的設定用 `tests/fixtures/config.toml`，不依賴 repo 的 `config.toml` 的值：fork 改了設定，測試照樣通過。`tests/test_config.py` 檢查 repo 的設定讀得進來，兩份的鍵相同。
 - 解析測試用 `tests/fixtures/` 的真實資料節錄：KEV 6 筆、EPSS 17 筆、cvelistV5 紀錄 13 筆（v4.0 與 v3.1 並存、只有 CISA ADP 分數、v3.0、沒有分數、REJECTED、git 版本、CPE 2.2 與 2.3）。
 - 技術棧測試只用虛構的清單與產品（`tests/fixtures/watchlist.toml`），涵蓋四個產品的命中、同名排除、多種寫法與完整詞比對。
 - 每個門檻判斷都要有邊界值測試。

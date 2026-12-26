@@ -1,26 +1,26 @@
 from __future__ import annotations
 
+import tomllib
 from datetime import date
 from pathlib import Path
 
 import pytest
 
 from starfault.config import ConfigError, load_config, parse_config
-from tests.builders import REPO_ROOT, config_text
+from tests.builders import REPO_ROOT, TEST_CONFIG, config_text
+
+
+def _keys(path: Path) -> set[tuple[str, str]]:
+    data = tomllib.loads(path.read_text(encoding="utf-8"))
+    return {(section, key) for section, values in data.items() for key in values}
 
 
 def test_repo_config_loads() -> None:
-    cfg = load_config(REPO_ROOT / "config.toml")
-    assert cfg.thresholds.epss == 0.10
-    assert cfg.thresholds.cvss == 9.0
-    assert cfg.thresholds.epss_window_days == 30
-    assert cfg.thresholds.calibrating_until is None
-    assert cfg.translation.target == "zh-TW"
-    assert cfg.translation.models == ("gemini-3.5-flash-lite", "gemini-3.5-flash")
-    assert cfg.watchlist.cvss == 7.0
-    assert cfg.site.timezone.key == "Asia/Taipei"
-    assert cfg.family.starstrata == "https://xjin9612.github.io/starstrata/"
-    assert cfg.family.starcore == "https://xjin9612.github.io/starcore/"
+    """repo 的設定值可以自由修改，測試只確認讀得進來。"""
+    load_config(REPO_ROOT / "config.toml")
+    # calibrating_until 是選填，校準期間才寫。
+    repo = _keys(REPO_ROOT / "config.toml") - {("thresholds", "calibrating_until")}
+    assert repo == _keys(TEST_CONFIG)
 
 
 def test_site_url_gets_trailing_slash() -> None:
@@ -35,7 +35,7 @@ def test_family_urls_get_trailing_slash_or_stay_empty() -> None:
 
 
 def calibrating_config(value: str) -> str:
-    """repo 的 config.toml 在 [thresholds] 末尾加上 calibrating_until。"""
+    """測試用的設定在 [thresholds] 末尾加上 calibrating_until。"""
     line = f'calibrating_until = "{value}"\n'
     return config_text().replace("\n[translation]", f"{line}\n[translation]", 1)
 

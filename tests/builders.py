@@ -22,16 +22,17 @@ from starfault.state import State
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
+TEST_CONFIG = FIXTURES / "config.toml"
 SITE_URL = "https://example.test/starfault/"
 BOT_TOKEN = "123456:TEST-TOKEN"
 
 
 def config_text(**values: Any) -> str:
-    """repo 的 config.toml 換上指定的值，網址固定為 SITE_URL。
+    """tests/fixtures/config.toml 換上指定的值，網址固定為 SITE_URL。
 
     鍵名在檔案裡重複時，寫成「區段__鍵」，例如 watchlist__cvss。
     """
-    text = (REPO_ROOT / "config.toml").read_text(encoding="utf-8")
+    text = TEST_CONFIG.read_text(encoding="utf-8")
     values = {"url": SITE_URL} | values
     for name, value in values.items():
         section, _, key = name.rpartition("__")

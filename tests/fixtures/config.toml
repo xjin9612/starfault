@@ -1,0 +1,30 @@
+# 測試用的設定：值固定，不隨 repo 的 config.toml 改變。新增設定時兩邊一起加。
+
+[thresholds]
+epss = 0.10
+cvss = 9.0
+epss_window_days = 30
+
+[translation]
+target = "zh-TW"
+provider = "gemini"
+model = "gemini-3.5-flash-lite"
+fallback_models = ["gemini-3.5-flash"]
+batch_size = 1
+max_per_run = 200
+request_interval_seconds = 4
+
+[watchlist]
+cvss = 7.0
+subscribe = true
+
+[site]
+locale = "zh-TW"
+timezone = "Asia/Taipei"
+url = "https://example.test/starfault/"
+
+[starstrata]
+url = "https://example.test/starstrata/"
+
+[starcore]
+url = "https://example.test/starcore/"
