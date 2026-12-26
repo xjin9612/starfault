@@ -4,12 +4,16 @@
 - 新加入關注清單或新標記 Critical 的紀錄，不比 3 小時前的版本舊。
 - 讀得到的檔案都會讀，讀過的都有記錄。
 - 來源恢復後，沒有缺漏。
+- 在任何一次狀態檔寫入之前被中斷，重做之後和沒有被中斷一樣。
 
 每個情境隨機產生 CVE 的發布、改分、改發布日與撤回，並隨機缺檔、晚發布、下架、讀取失敗、
 停跑、執行 backfill、main 分支讀不到或回傳別筆紀錄，以及換成沒有記錄版本的狀態檔。
 
 hourly 的情境每半小時執行一次，CVE 在幾小時內多次更新，main 分支常比讀得到的 delta 新；
 狀態檔依 hourly workflow 的條件保存，沒有保存時下一次從先前的狀態開始。
+
+stops 的情境裡，一部分的執行會在某一次狀態檔寫入之前收到中斷（步驟逾時），留下寫到一半的
+狀態，再以同樣的來源重做一次。stops 是 "daily" 時，寫入兩個以上每日檔的執行都停在每日檔之間。
 """
 
 from __future__ import annotations
@@ -26,6 +30,7 @@ from typing import Any
 import pytest
 
 from starfault import cvelist
+from starfault.cli import EXIT_INTERRUPTED
 from starfault.config import Config
 from starfault.records import CveRecord, parse_record
 from starfault.state import State, Watch
@@ -180,8 +185,9 @@ def _url(day: date, hour: int) -> str:
 class Expected:
     """套用過的最新版本，以及狀態檔應有的內容。"""
 
-    def __init__(self, cfg: Config) -> None:
+    def __init__(self, cfg: Config, kev: Container[str]) -> None:
         self.cfg = cfg
+        self.kev = kev
         self.seen: dict[str, CveRecord] = {}
         # 讀到而還沒套用的版本：可能不是最新的，等向 main 分支確認。
         self.held: dict[str, CveRecord] = {}
@@ -237,6 +243,11 @@ class Expected:
         }
         watch = state.load_watch()
         assert state.load_confirmed() == self.ahead
+        for cve_id, version in self.ahead.items():
+            # 向 main 確認到的版本套用之後，之後讀到的舊檔不會把它改回去。
+            row, w = rows.get(cve_id), watch.get(cve_id)
+            assert not w or _version(w.record) >= version
+            assert not row or not row[1].updated or row[1].updated >= version
         assert set(rows) <= set(self.seen)
         assert set(watch) <= set(self.seen) | set(self.main)
         for cve_id, r in self.seen.items():
@@ -247,8 +258,11 @@ class Expected:
                 assert not row or not row[1].updated or row[1].updated >= _version(r)
                 assert not w or _version(w.record) >= _version(r)
                 continue
-            if w and (not main or not r.rejected):
+            if w:
                 assert w.record == r
+            if r.rejected and cve_id in self.kev:
+                # 已撤回的 KEV 項目留下撤回的紀錄。
+                assert w is not None
             if r.published is None:
                 assert row is None
                 continue
@@ -398,11 +412,68 @@ def _check_alerts(
             continue
         if old and not old.critical and not w.critical:
             continue
+        if w.record.rejected:
+            # 已撤回的 KEV 項目只留下撤回的紀錄，不是通知。
+            continue
         version = _version(w.record)
         if any(version < t < due for t, _ in world.versions[cve_id]):
             url = cvelist.record_url(cve_id)
             assert url in urls
             assert fake.status.get(url) == 404 or cve_id not in fake.records
+
+
+# cve 指令寫入狀態檔的函式。
+_WRITES = (
+    "save_watch",
+    "delete_watch",
+    "save_daily",
+    "save_unconfirmed",
+    "save_confirmed",
+    "save_seen",
+    "delete_seen",
+    "save_cvelist",
+    "mark_source",
+    "prune_daily",
+)
+
+
+class Stop:
+    """第 at 次狀態檔寫入之前丟出 KeyboardInterrupt；at 為 0 時只記下每次寫入的函式。"""
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch, at: int = 0) -> None:
+        self.at = at
+        self.writes: list[str] = []
+        for name in _WRITES:
+            monkeypatch.setattr(State, name, self._wrap(name, getattr(State, name)))
+
+    def _wrap(self, name: str, write: Any) -> Any:
+        def inner(*args: Any, **kwargs: Any) -> Any:
+            self.writes.append(name)
+            if len(self.writes) == self.at:
+                raise KeyboardInterrupt
+            return write(*args, **kwargs)
+
+        return inner
+
+    def after_confirming(self) -> range:
+        """確認到的版本寫入之後、unconfirmed.json 寫完之前的各次寫入。"""
+        confirmed = [n for n, name in enumerate(self.writes, 1) if name == "save_confirmed"]
+        if len(confirmed) < 2:
+            return range(0)
+        later = [
+            n
+            for n, name in enumerate(self.writes, 1)
+            if name == "save_unconfirmed" and n > confirmed[0]
+        ]
+        return range(confirmed[0] + 1, later[0] + 1) if later else range(0)
+
+    def between_dailies(self) -> list[int]:
+        """第二個以後的每日檔寫入：停在這之前，每日紀錄只寫了一部分。"""
+        return [n for n, name in enumerate(self.writes, 1) if name == "save_daily"][1:]
+
+
+def _dailies(root: Path) -> dict[str, str]:
+    return {p.name: p.read_text(encoding="utf-8") for p in sorted((root / "daily").glob("*"))}
 
 
 def _kept(root: Path) -> dict[str, bytes]:
@@ -417,10 +488,20 @@ def _kept(root: Path) -> dict[str, bytes]:
 
 
 CASES = [(False, seed) for seed in range(40)] + [(True, seed) for seed in range(20)]
+STOPPED = [(False, seed) for seed in range(6)] + [(True, seed) for seed in (*range(6), 16, 27)]
+BETWEEN_DAILIES = [(False, seed) for seed in (0, 1, 10, 14, 23, 25)] + [
+    (True, seed) for seed in (0, 1, 3, 11, 21, 26)
+]
 
 
 @pytest.mark.parametrize(
-    ("hourly", "seed"), CASES, ids=[f"{'hourly' if h else 'mixed'}-{s}" for h, s in CASES]
+    ("hourly", "seed", "stops"),
+    [(*case, "") for case in CASES]
+    + [(*case, "any") for case in STOPPED]
+    + [(*case, "daily") for case in BETWEEN_DAILIES],
+    ids=[f"{'hourly' if h else 'mixed'}-{s}" for h, s in CASES]
+    + [f"stopped-{'hourly' if h else 'mixed'}-{s}" for h, s in STOPPED]
+    + [f"stopped-daily-{'hourly' if h else 'mixed'}-{s}" for h, s in BETWEEN_DAILIES],
 )
 def test_state_is_the_newest_version_read(
     run: Run,
@@ -430,18 +511,24 @@ def test_state_is_the_newest_version_read(
     caplog: pytest.LogCaptureFixture,
     hourly: bool,
     seed: int,
+    stops: str,
 ) -> None:
     rnd = random.Random(seed)
+    # 中斷的位置另外抽，來源與排程和沒有中斷的情境相同。
+    stop_rnd = random.Random(seed * 7919 + 13)
+    # 中斷在刪除 seen/ 的途中：沒有版本紀錄的日子要重讀，重讀失敗時那次不套用。
+    lost_seen = False
     zone = rnd.choice(["Asia/Taipei", "UTC", "America/New_York", "Pacific/Kiritimati"])
     (workdir / "config.toml").write_text(config_text(timezone=zone), encoding="utf-8")
     cfg = make_config(timezone=zone)
     world = World(rnd, hourly)
     state = State(workdir / "state")
-    expected = Expected(cfg)
+    expected = Expected(cfg, world.kev)
     now = START + timedelta(minutes=rnd.randrange(1440))
     days = 3 if hourly else 10
     upgrade_at = START + timedelta(days=rnd.uniform(1, days - 2)) if rnd.random() < 0.6 else None
     saved = tmp_path_factory.mktemp("saved") / "state"
+    trial = tmp_path_factory.mktemp("trial") / "state"
 
     def today() -> date:
         return now.astimezone(cfg.site.timezone).date()
@@ -449,50 +536,114 @@ def test_state_is_the_newest_version_read(
     def step(*args: str, failure: float, commit: bool = True) -> None:
         """commit 為 False 時照 hourly workflow 的條件保存：沒有保存就回到執行前的狀態。"""
         nonlocal expected
+        stop = bool(stops) and stop_rnd.random() < 0.5
         before_run = copy.deepcopy(expected)
         shutil.rmtree(saved, ignore_errors=True)
         if state.root.is_dir():
             shutil.copytree(state.root, saved)
         kept = _kept(state.root)
-        check(*args, failure=failure)
-        if not commit and _kept(state.root) == kept:
+        check(*args, failure=failure, stop=stop)
+        # 被中斷的步驟由 workflow 最後的 commit 保存。
+        if not commit and not stop and _kept(state.root) == kept:
             shutil.rmtree(state.root, ignore_errors=True)
             if saved.is_dir():
                 shutil.copytree(saved, state.root)
             expected = before_run
 
-    def check(*args: str, failure: float) -> None:
+    def read(*args: str) -> tuple[int, set[str], date | None]:
+        """執行 cve；回傳 (結束碼, 請求的網址, 這天與更早的檔案這次不套用)。"""
+        fake.requested.clear()
+        caplog.clear()
+        code = run("cve", *args, now=now)
+        return code, set(fake.requested), _blocked(caplog.text)
+
+    def stopped(*args: str) -> tuple[set[str], date | None, dict[str, str]] | None:
+        """先執行一次數出寫入的次數，還原後重新執行，在其中一次寫入之前中斷。
+
+        回傳被中斷那次請求的網址與不套用的日子，以及沒有中斷的那一次寫出的每日紀錄；
+        沒有任何寫入時回傳 None。
+        """
+        nonlocal lost_seen
+        shutil.rmtree(trial, ignore_errors=True)
+        if state.root.is_dir():
+            shutil.copytree(state.root, trial)
+        with pytest.MonkeyPatch.context() as patched:
+            counted = Stop(patched)
+            read(*args)
+        plain = _dailies(state.root)
+        shutil.rmtree(state.root, ignore_errors=True)
+        if trial.is_dir():
+            shutil.copytree(trial, state.root)
+        if not counted.writes:
+            return None
+        # 確認到的版本寫入之後有最多連動的寫入，有這一段時一半的機會選在裡面。
+        risky = counted.after_confirming()
+        if stops == "daily" and counted.between_dailies():
+            at = stop_rnd.choice(counted.between_dailies())
+        else:
+            at = stop_rnd.choice(
+                risky if risky and stop_rnd.random() < 0.5 else range(1, len(counted.writes) + 1)
+            )
+        with pytest.MonkeyPatch.context() as patched:
+            Stop(patched, at)
+            code, urls, blocked = read(*args)
+        assert code == EXIT_INTERRUPTED
+        lost_seen = lost_seen or "delete_seen" in counted.writes[:at]
+        return urls, blocked, plain
+
+    def check(*args: str, failure: float, stop: bool) -> None:
         available = world.serve(fake, now, failure)
+
+        def files(urls: set[str], blocked: date | None) -> Files:
+            return {
+                (day, hour): records
+                for (day, hour), records in available.items()
+                if _url(day, hour) in urls and not (blocked and day <= blocked)
+            }
+
+        applied: Files = {}
+        answers: dict[str, CveRecord | None] = {}
+        failed: set[str] = set()
+        cut = None
+        if stop:
+            run("kev", now=now)
+            watch = state.load_watch()
+            expected.main |= {i: w.record for i, w in watch.items() if i in world.kev}
+            cut = stopped(*args)
+        if cut:
+            applied = files(*cut[:2])
+            answers, failed = _answers(fake, cut[0])
+            _check_alerts(world, fake, watch, state.load_watch(), cut[0], now)
         run("kev", now=now)
         watch = state.load_watch()
         expected.main |= {i: w.record for i, w in watch.items() if i in world.kev}
         before = Progress(state, now.date())
         recorded = set(state.load_seen())
-        fake.requested.clear()
-        caplog.clear()
-        run("cve", *args, now=now)
-        blocked = _blocked(caplog.text)
+        _, urls, blocked = read(*args)
         # 讀到的檔案只在 backfill 沒有重讀完，或先前讀取時沒有記錄版本時才不套用。
-        assert blocked is None or args or expected.upgraded
-        urls = set(fake.requested)
-        applied = {
-            (day, hour): records
-            for (day, hour), records in available.items()
-            if _url(day, hour) in urls and not (blocked and day <= blocked)
-        }
+        assert blocked is None or args or expected.upgraded or lost_seen
+        this_run = files(urls, blocked)
+        applied |= this_run
         unconfirmed = state.load_unconfirmed()
-        answers, failed = _answers(fake, urls)
+        found, bad = _answers(fake, urls)
+        # 被中斷那次確認到的也算；重做時確認不了的以重做為準。
+        answers = {i: a for i, a in (answers | found).items() if i not in bad}
+        failed = (failed | bad) - set(found)
         # 只有向 main 確認不了的紀錄才留著不套用；服務連續無法使用時，後面的不再確認。
         busy = sum(fake.status.get(cvelist.record_url(i)) == 429 for i in failed)
-        assert failed <= set(unconfirmed) and not set(answers) & set(unconfirmed)
+        assert bad <= set(unconfirmed) and not set(answers) & set(unconfirmed)
         assert set(unconfirmed) <= failed or busy >= cvelist.MAX_CONSECUTIVE_FAILURES
         expected.read((r for records in applied.values() for r in records), unconfirmed, answers)
         for cve_id, u in unconfirmed.items():
             assert _version(u.record) >= _version(expected.held[cve_id])
         expected.check(state, today())
         _check_alerts(world, fake, watch, state.load_watch(), urls, now)
+        if cut:
+            # 重做之後，每日紀錄和沒有中斷的那一次相同。讀取進度分兩次寫入，不和單次執行比。
+            assert blocked or _dailies(state.root) == cut[2]
+            return
         complete = not any(fake.status.get(u) in (403, 429) for u in urls if "/releases/" in u)
-        _check_progress(state, expected, before, recorded, available, applied, blocked, complete)
+        _check_progress(state, expected, before, recorded, available, this_run, blocked, complete)
 
     while now < START + timedelta(days=days):
         if upgrade_at and now >= upgrade_at:
@@ -516,10 +667,12 @@ def test_state_is_the_newest_version_read(
         if rnd.random() < 0.05:
             now += timedelta(days=rnd.randrange(2, 10))
 
-    # 來源全部恢復：照常執行就補齊，完整的 backfill 把 since 往前移。
+    # 來源全部恢復：照常執行就補齊，完整的 backfill 把 since 往前移。之後不再中斷。
     now = max(now, START + timedelta(days=days + 1, hours=5))
     world.recover(now)
-    for _ in range(4):
+    stops = ""
+    # 中斷在刪除 seen/ 的途中之後，沒有版本紀錄的日子要重讀，每次最多 MAX_EOD_DAYS 個檔案。
+    for _ in range(10 if lost_seen else 4):
         step(failure=0)
     # 下一個 hourly 發布後，先前向 main 確認到的版本都讀得到。
     now += timedelta(hours=2)

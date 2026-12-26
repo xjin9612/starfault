@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
@@ -14,7 +15,8 @@ from typing import Any
 import pytest
 
 from starfault import cvelist
-from starfault.state import UNSCORED, State
+from starfault.cli import EXIT_INTERRUPTED, main
+from starfault.state import UNSCORED, Daily, Row, State
 from tests.builders import (
     FIXTURES,
     config_text,
@@ -27,6 +29,7 @@ from tests.builders import (
 )
 from tests.conftest import Run
 from tests.fakes import FakeSources
+from tests.test_cve_model import Stop
 
 WATCHLIST = FIXTURES / "watchlist.toml"
 CID = "CVE-2026-94001"
@@ -1312,3 +1315,154 @@ def test_digest_goes_back_seven_days(daily: Any, fake: FakeSources, workdir: Pat
     assert _hit_ids(fake) == [CID]
     skipped = State(workdir / "state").load_daily(day(15)).new["CVE-2026-94002"]
     assert skipped.matched == 8.0 and _waiting(workdir, 24) == set()
+
+
+# 名稱 → (先前各日的紀錄, 最後一天的紀錄, 各則摘要依序列出的 CVE, 最後各筆的列在 11 月幾日)。
+# 最後一天的 cve 被停止。
+STOPPED: dict[str, tuple[dict[int, list[Any]], tuple[int, list[Any]], list[str], dict[str, int]]]
+STOPPED = {
+    # 24 日的列補上分數：rescored 寫在 26 日的檔案。
+    "scored-on-a-later-day": (
+        {24: [_hit("2026-11-24T15:00:00Z", score=None)], 25: []},
+        (26, [_hit("2026-11-24T15:00:00Z", "26T03", score=8.0)]),
+        [CID, CID],
+        {CID: 24},
+    ),
+    "moved-later": (
+        {24: [_hit("2026-11-24T15:00:00Z", score=8.0)]},
+        (25, [_hit("2026-11-25T10:00:00Z", "25T10", score=8.0)]),
+        [CID],
+        {CID: 25},
+    ),
+    "moved-earlier": (
+        {23: [], 24: [], 25: [_hit("2026-11-25T03:00:00Z", score=8.0)]},
+        (26, [_hit("2026-11-24T03:00:00Z", "26T03", score=8.0)]),
+        [CID],
+        {CID: 24},
+    ),
+    "moved-later-and-scored": (
+        {24: [_hit("2026-11-24T03:00:00Z", score=None)]},
+        (25, [_hit("2026-11-25T03:00:00Z", "25T05", score=8.0)]),
+        [CID, CID],
+        {CID: 25},
+    ),
+    "moved-earlier-and-scored": (
+        {23: [], 24: [], 25: [_hit("2026-11-25T03:00:00Z", score=None)]},
+        (26, [_hit("2026-11-24T03:00:00Z", "26T03", score=8.0)]),
+        [CID, CID],
+        {CID: 24},
+    ),
+    # 原來的版本 dateUpdated 比 datePublished 早：rescored 寫在原來的日子與新的日子之間。
+    "moved-earlier-and-scored-in-between": (
+        {23: [], 24: [], 25: [], 26: [_hit("2026-11-26T03:00:00Z", "24T20", score=None)]},
+        (27, [_hit("2026-11-24T03:00:00Z", "25T03", score=8.0)]),
+        [CID, CID],
+        {CID: 24},
+    ),
+    # 26 日才讀到的列在 baseline 裡，搬到更早的日子。
+    "moved-earlier-with-baseline": (
+        {22: [], 23: [], 24: [], 25: [], 26: [_hit("2026-11-24T03:00:00Z", "26T03", score=8.0)]},
+        (27, [_hit("2026-11-23T03:00:00Z", "27T03", score=8.0)]),
+        [CID],
+        {CID: 23},
+    ),
+    # 兩筆在同樣的兩天之間對調，其中一筆同時補上分數。
+    "swapped": (
+        {
+            23: [],
+            24: [_hit("2026-11-24T03:00:00Z", score=8.0)],
+            25: [_hit("2026-11-25T03:00:00Z", cve_id=OTHER, score=None)],
+        },
+        (
+            26,
+            [
+                _hit("2026-11-25T03:00:00Z", "26T03", score=8.0),
+                _hit("2026-11-24T03:00:00Z", "26T03", cve_id=OTHER, score=9.5),
+            ],
+        ),
+        [CID, OTHER, OTHER],
+        {CID: 25, OTHER: 24},
+    ),
+    "rejected": (
+        {
+            24: [_hit("2026-11-24T15:00:00Z", score=None)],
+            25: [_hit("2026-11-24T15:00:00Z", "25T03", score=8.0)],
+        },
+        (26, [cve(CID, state="REJECTED", updated="2026-11-26T03:00:00Z")]),
+        [CID, CID],
+        {},
+    ),
+}
+
+
+@pytest.mark.parametrize("name", STOPPED)
+def test_cve_stopped_before_a_write_and_run_again_ends_the_same(
+    tmp_path: Path, telegram: None, name: str
+) -> None:
+    """cve 在任何一次寫入狀態檔之前停止，下一次讀到同樣的 delta。
+
+    state/ 與之後摘要列出的，都要和沒有停止時相同。
+    """
+    earlier, (last, records), listed, rows = STOPPED[name]
+    base = tmp_path / "base"
+    base.mkdir()
+    (base / "config.toml").write_text(config_text(subscribe=False), encoding="utf-8")
+    fake = FakeSources()
+    fake.eod[day(min(earlier) - 1)] = []
+
+    def call(root: Path, command: str, d: int) -> int:
+        argv = ["--config", str(root / "config.toml"), "--state", str(root / "state")]
+        argv += ["--watchlist", str(WATCHLIST), command]
+        return main(argv, transport=fake.transport(), now=at(d))
+
+    for d, found in earlier.items():
+        fake.hourly[day(d), 22] = fake.eod[day(d)] = found
+        assert call(base, "cve", d) == 0 and call(base, "digest", d) == 0
+    fake.hourly[day(last), 22] = records
+
+    def finish(root: Path, stop: int) -> tuple[dict[str, str], list[str], list[str]]:
+        shutil.copytree(base, root)
+        sent = len(fake.sent)
+        with pytest.MonkeyPatch.context() as patched:
+            writes = Stop(patched, stop).writes
+            assert call(root, "cve", last) == (EXIT_INTERRUPTED if stop else 0)
+        if stop:
+            assert call(root, "cve", last) == 0
+        files = {str(p.relative_to(root)): p.read_text() for p in sorted(root.rglob("*.json"))}
+        assert call(root, "digest", last) == 0
+        shown = _hit_ids(fake)
+        del fake.sent[sent:]
+        return files, shown, writes
+
+    files, shown, writes = finish(tmp_path / "plain", 0)
+    if "baseline" in name:
+        assert json.loads(files["state/daily/2026-11-23.json"])["baseline"] == [CID]
+    state = State(tmp_path / "plain/state")
+    where = {i: d.day.day for d in map(state.load_daily, state.daily_days()) for i in d.new}
+    assert shown == listed and where == rows
+    for n, write in enumerate(writes, 1):
+        got, got_shown, _ = finish(tmp_path / f"stop{n}", n)
+        different = sorted(k for k in files.keys() | got.keys() if files.get(k) != got.get(k))
+        assert not different and got_shown == shown, (
+            f"在第 {n} 次寫入（{write}）之前停止：列出 {got_shown}，不同的檔案 {different}"
+        )
+
+
+def test_digest_does_not_match_the_row_a_stopped_cve_left_on_its_old_day(
+    run: Run, fake: FakeSources, workdir: Path, telegram: None
+) -> None:
+    """還沒比對的列從 25 日搬到台灣的今天（26 日），從原來的日子刪掉之前被中斷。
+
+    今天的列等明天；留在 25 日的舊列不能先列一次，否則明天會再列一次。
+    """
+    (workdir / "config.toml").write_text(config_text(subscribe=False), encoding="utf-8")
+    state = State(workdir / "state")
+    old = Row(8.0, "high", updated=datetime(2026, 11, 25, 3, tzinfo=UTC))
+    new = Row(8.0, "high", updated=datetime(2026, 11, 25, 17, tzinfo=UTC))
+    state.save_daily(Daily(day(25), new={CID: old}))
+    state.save_daily(Daily(day(26), new={CID: new}))
+    state.save_digest_day(day(24))
+    fake.hourly[day(25), 22] = [_hit("2026-11-25T17:00:00Z", score=8.0)]
+    assert run("digest", now=at(25), watchlist=WATCHLIST) == 0
+    assert fake.sent == []
+    assert [state.load_daily(day(d)).new[CID].matched for d in (25, 26)] == [None, None]

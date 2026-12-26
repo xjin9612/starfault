@@ -26,6 +26,7 @@ from starfault.state import (
     State,
     Unconfirmed,
     Watch,
+    drop_stale_rows,
     level_key,
 )
 
@@ -58,7 +59,7 @@ def qualifies_critical(
     return record.cvss.score >= cfg.thresholds.cvss and 0 <= age < CRITICAL_DAYS
 
 
-def _newer(version: datetime | None, than: datetime | None) -> bool:
+def newer(version: datetime | None, than: datetime | None) -> bool:
     return version is not None and than is not None and version > than
 
 
@@ -89,7 +90,9 @@ class _Dailies:
         self.first = today - timedelta(days=DAILY_KEEP_DAYS - 1)
         self.today = today
         self.days = {d: state.load_daily(d) for d in state.daily_days() if d >= self.first}
-        self.changed: set[date] = set()
+        self.changed = drop_stale_rows(self.days)
+        # 原來的日子 → 這次搬走的列 → (搬動前的內容, 是否在 baseline)。
+        self.moved: dict[date, dict[str, tuple[Row, bool]]] = {}
         self.where = {i: d for d, daily in self.days.items() for i in daily.new}
         self.rescored = {i for daily in self.days.values() for i in daily.rescored}
 
@@ -123,6 +126,7 @@ class _Dailies:
         del self.where[cve_id]
         if new is None:
             return
+        self.moved.setdefault(old, {})[cve_id] = (replace(row, cross=dict(row.cross)), base)
         self.get(new).new[cve_id] = row
         if base:
             self.days[new].baseline.add(cve_id)
@@ -130,7 +134,21 @@ class _Dailies:
         self.changed.add(new)
 
     def save(self) -> None:
-        for day in sorted(self.changed):
+        """在任何一次寫入之前停止，下一次讀到同樣的紀錄時，結果和沒有停止相同。
+
+        由晚到早寫入：rescored 所在的日子不早於列的日子，先寫入，重做時才不會因為列已經有
+        分數而漏記。搬走的列先留在原來的日子，全部寫完再刪除：不會兩邊都沒有。
+        """
+        for day in sorted(self.changed, reverse=True):
+            daily = self.days[day]
+            if kept := self.moved.get(day):
+                daily = replace(
+                    daily,
+                    new=daily.new | {i: row for i, (row, _) in kept.items()},
+                    baseline=daily.baseline | {i for i, (_, base) in kept.items() if base},
+                )
+            self.state.save_daily(daily)
+        for day in sorted(self.moved, reverse=True):
             self.state.save_daily(self.days[day])
 
 
@@ -162,10 +180,10 @@ def apply_records(
         result.records += 1
         w = watch.get(r.id)
         known = dailies.row(r.id)
-        older = w is not None and _newer(w.record.updated, r.updated)
+        older = w is not None and newer(w.record.updated, r.updated)
         if w and older:
             r = w.record
-        if _newer(seen.get(r.id), r.updated) or (known and _newer(known.updated, r.updated)):
+        if newer(seen.get(r.id), r.updated) or (known and newer(known.updated, r.updated)):
             result.outdated += 1
             continue
         result.outdated += older
@@ -278,7 +296,7 @@ def confirm(
             waiting.append(replace(u, tried=u.tried + 1))
             continue
         consecutive = 0
-        if current is None or _newer(u.record.updated, current.updated):
+        if current is None or newer(u.record.updated, current.updated):
             ready.append(u.record)
             continue
         ready.append(current)
@@ -403,7 +421,7 @@ class EpssResult:
 def epss_dailies(state: State, cfg: Config, epss_date: date, *, extra_days: int = 0) -> list[Daily]:
     """EPSS 規則要看的每日紀錄：以 EPSS 資料日期為準，發布 epss_window_days 天內，含當天。"""
     first = epss_date - timedelta(days=cfg.thresholds.epss_window_days - 1 + extra_days)
-    return [state.load_daily(d) for d in state.daily_days() if first <= d <= epss_date]
+    return [daily for day, daily in state.load_dailies().items() if first <= day <= epss_date]
 
 
 def apply_epss(

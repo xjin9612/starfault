@@ -17,7 +17,7 @@ from starfault.http import Http
 from starfault.jsonio import write_json
 from starfault.kev import parse_catalog
 from starfault.records import parse_record
-from starfault.state import UNSCORED, Daily, Row, State, Unconfirmed, Watch
+from starfault.state import UNSCORED, Daily, Row, State, Unconfirmed, Watch, row_days
 from starfault.track import (
     apply_epss,
     apply_records,
@@ -323,6 +323,31 @@ def test_upgrade_stopped_before_a_write_and_run_again_ends_the_same(
         monkeypatch.setattr("starfault.state.write_json", write_json)
         state.upgrade_daily()
         assert _daily_files(state) == _daily_files(done), f"在第 {stop} 次寫入之前停止"
+
+
+@pytest.mark.parametrize(
+    ("early", "late", "kept"),
+    [
+        (_VERSION, _VERSION + timedelta(hours=1), 25),
+        (_VERSION + timedelta(hours=1), _VERSION, 24),
+        (None, _VERSION, 25),
+        (_VERSION, None, 24),
+        (_VERSION, _VERSION, 25),
+        (None, None, 25),
+    ],
+    ids=["newer-later", "newer-earlier", "unknown-earlier", "unknown-later", "same", "unknown"],
+)
+def test_row_left_on_two_days_counts_on_the_day_with_the_newer_version(
+    early: datetime | None, late: datetime | None, kept: int
+) -> None:
+    """列搬到另一天的途中停止而留在兩天：取版本較新的，一樣新或都不明時取較晚的日子。"""
+    dailies = {
+        date(2026, 11, 24): Daily(date(2026, 11, 24), new={"CVE-2026-94001": Row(5.0, "medium")}),
+        date(2026, 11, 25): Daily(date(2026, 11, 25), new={"CVE-2026-94001": Row(8.0, "high")}),
+    }
+    dailies[date(2026, 11, 24)].new["CVE-2026-94001"].updated = early
+    dailies[date(2026, 11, 25)].new["CVE-2026-94001"].updated = late
+    assert row_days(dailies) == {"CVE-2026-94001": date(2026, 11, kept)}
 
 
 def test_rejected_record_is_removed_from_rescored(tmp_path: Path) -> None:

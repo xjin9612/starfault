@@ -17,7 +17,7 @@ from starfault.jsonio import write_compact
 from starfault.kev import CATALOG_URL
 from starfault.records import SEVERITIES
 from starfault.site_page import SOCIAL_PREVIEW, fill_index, version_assets
-from starfault.state import State, iso_now, level_key
+from starfault.state import Daily, State, iso_now, level_key
 from starfault.track import epss_levels, local_date
 from starfault.translate import lookup
 from starfault.view import Entry, SiteView, build_view
@@ -182,14 +182,14 @@ def _tracked_since(e: Entry) -> date | None:
 
 def _daily(state: State, today: date) -> list[dict[str, Any]]:
     """近 CHART_DAYS 天每日新 CVE 數；第一筆紀錄之前的日子不列。"""
-    days = state.daily_days()
-    if not days:
+    dailies = state.load_dailies()
+    if not dailies:
         return []
-    first = max(days[0], today - timedelta(days=CHART_DAYS - 1))
+    first = max(min(dailies), today - timedelta(days=CHART_DAYS - 1))
     out = []
     for i in range((today - first).days + 1):
         day = first + timedelta(days=i)
-        daily = state.load_daily(day)
+        daily = dailies.get(day, Daily(day))
         sev = dict.fromkeys(SEVERITIES, 0)
         for row in daily.new.values():
             sev[row.sev] += 1
@@ -204,7 +204,7 @@ def _stats(state: State, cfg: Config, view: SiteView, today: date) -> dict[str, 
     """
     end = today - timedelta(days=1)
     start = end - timedelta(days=CALIBRATION_DAYS - 1)
-    recorded = set(state.daily_days())
+    recorded = state.load_dailies()
     window = [start + timedelta(days=i) for i in range(CALIBRATION_DAYS)]
     have = [d for d in window if d in recorded]
     epss_counts = dict.fromkeys(epss_levels(cfg), 0)
@@ -212,7 +212,7 @@ def _stats(state: State, cfg: Config, view: SiteView, today: date) -> dict[str, 
     cvss_counts = dict.fromkeys(cvss_levels, 0)
     new_cves = 0
     look_back = start - timedelta(days=cfg.thresholds.epss_window_days - 1)
-    dailies = [state.load_daily(d) for d in sorted(recorded) if look_back <= d <= end]
+    dailies = [recorded[d] for d in sorted(recorded) if look_back <= d <= end]
     # 補上分數的 CVE 只算在補上分數那天。
     rescored = {i for daily in dailies for i in daily.rescored}
     for daily in dailies:

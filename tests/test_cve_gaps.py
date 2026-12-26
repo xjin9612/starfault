@@ -529,6 +529,93 @@ def test_confirmed_version_is_saved_before_it_is_applied(
     assert state.load_watch() == {}
 
 
+@pytest.mark.parametrize("stopped", [False, True], ids=["clean", "stopped"])
+def test_confirmed_version_is_applied_after_a_stop_before_it_was_applied(
+    run: Run,
+    fake: FakeSources,
+    workdir: Path,
+    telegram: None,
+    monkeypatch: pytest.MonkeyPatch,
+    stopped: bool,
+) -> None:
+    """20 日的檔案晚到，裡面是 9.1；main 上是 21 日 23:30 的 9.8，21 日的檔案一直讀不到。
+
+    stopped：確認到的版本寫入 confirmed.json 之後、套用之前被中斷。下一次再確認並套用。
+    """
+    apply = track.apply_records
+    calls = 0
+
+    def stop_at_the_confirmed(*args: Any, **kwargs: Any) -> track.CveResult:
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            raise KeyboardInterrupt
+        return apply(*args, **kwargs)
+
+    _prepare(fake)
+    state = State(workdir / "state")
+    fake.eod[day(20)] = [_update("20T23:30", 9.1)]
+    for d in (20, 21):
+        assert run("cve", now=at(d)) == 0
+    fake.status = {cvelist.eod_url(day(21)): 404, cvelist.hourly_url(day(21), 22): 404}
+    fake.records[CID] = _update("21T23:30", 9.8)
+    if stopped:
+        with monkeypatch.context() as patched:
+            patched.setattr(track, "apply_records", stop_at_the_confirmed)
+            assert run("cve", now=at(22)) == EXIT_INTERRUPTED
+        assert list(state.load_confirmed()) == [CID] and state.load_watch() == {}
+        assert list(state.load_unconfirmed()) == [CID]
+    fake.requested.clear()
+    assert run("cve", now=at(22, 23)) == 0
+    assert _lookups(fake) == [CID]
+    w = state.load_watch()[CID]
+    assert w.record.cvss is not None and w.record.cvss.score == 9.8
+    assert state.load_unconfirmed() == {}
+    # 套用之後不必再確認。
+    fake.requested.clear()
+    assert run("cve", now=at(23)) == 0
+    assert _lookups(fake) == []
+    assert run("digest", now=at(23)) == 0
+    assert any(CID in m.text and "9.8" in m.text for m in fake.sent)
+
+
+def test_confirmed_version_is_cleared_after_a_stop_before_it_was_cleared(
+    run: Run, fake: FakeSources, workdir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """main 的版本和先前讀到、還沒確認的一樣新：套用之後 confirmed.json 不必留著。
+
+    清掉之前被中斷時，這筆還在 unconfirmed.json 裡，重做時照樣清掉。
+    """
+    _prepare(fake)
+    state = State(workdir / "state")
+    fake.eod[day(20)] = [_update("20T23:30", 9.8)]
+    _recover_twentieth(run, fake, {cvelist.record_url(CID): 403})
+    assert list(state.load_unconfirmed()) == [CID] and state.load_cvelist()[0] == day(20)
+    del fake.status[cvelist.record_url(CID)]
+    fake.records[CID] = _update("20T23:30", 9.8)
+    save = State.save_confirmed
+    calls = 0
+
+    def stop_at_the_second(self: State, versions: Any) -> None:
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            raise KeyboardInterrupt
+        save(self, versions)
+
+    with monkeypatch.context() as patched:
+        patched.setattr(State, "save_confirmed", stop_at_the_second)
+        assert run("cve", now=at(22, 23)) == EXIT_INTERRUPTED
+    assert list(state.load_confirmed()) == [CID] and CID in state.load_watch()
+    fake.requested.clear()
+    assert run("cve", now=at(22, 23)) == 0
+    # 套用過了，讀到的版本也不比確認到的舊：不必再確認。
+    assert _lookups(fake) == []
+    assert state.load_confirmed() == {} and state.load_unconfirmed() == {}
+    w = state.load_watch()[CID]
+    assert w.record.cvss is not None and w.record.cvss.score == 9.8
+
+
 def test_confirmed_version_is_dropped_after_the_days_that_can_be_read(
     run: Run, fake: FakeSources, workdir: Path
 ) -> None:

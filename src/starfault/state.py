@@ -87,6 +87,37 @@ class Daily:
         )
 
 
+def row_days(dailies: Mapping[date, Daily]) -> dict[str, date]:
+    """CVE → 它的列所在的日子。
+
+    cve 把列搬到另一天的途中停止時，同一筆 CVE 在兩天都有列：取版本較新的，版本不明的
+    當成最舊，一樣新時取較晚的日子。
+    """
+    where: dict[str, date] = {}
+    for day in sorted(dailies):
+        for cve_id, row in dailies[day].new.items():
+            other = where.get(cve_id)
+            if other is None or not _after(dailies[other].new[cve_id].updated, row.updated):
+                where[cve_id] = day
+    return where
+
+
+def _after(version: datetime | None, than: datetime | None) -> bool:
+    return version is not None and (than is None or version > than)
+
+
+def drop_stale_rows(dailies: Mapping[date, Daily]) -> set[date]:
+    """同一筆 CVE 在兩天都有列時，只留 row_days 選的那一列；回傳刪掉列的日子。"""
+    where = row_days(dailies)
+    changed: set[date] = set()
+    for day, daily in dailies.items():
+        for cve_id in [i for i in daily.new if where[i] != day]:
+            del daily.new[cve_id]
+            daily.baseline.discard(cve_id)
+            changed.add(day)
+    return changed
+
+
 def _row_to_json(cve_id: str, row: Row) -> list[Any]:
     """`[id, cvss, sev, cross, updated, matched]`；後面沒有值的欄位省略。"""
     out = [cve_id, row.score, row.sev, row.cross or None]
@@ -427,6 +458,12 @@ class State:
     def load_daily(self, day: date) -> Daily:
         path = self._daily_dir / f"{day.isoformat()}.json"
         return Daily.from_json(read_json(path)) if path.is_file() else Daily(day)
+
+    def load_dailies(self) -> dict[date, Daily]:
+        """全部的每日紀錄；同一筆 CVE 在兩天都有列時只留一列（見 drop_stale_rows）。"""
+        dailies = {day: self.load_daily(day) for day in self.daily_days()}
+        drop_stale_rows(dailies)
+        return dailies
 
     def save_daily(self, daily: Daily) -> None:
         write_json(self._daily_dir / f"{daily.day.isoformat()}.json", daily.to_json())

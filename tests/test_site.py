@@ -332,6 +332,23 @@ def test_rescored_cves_count_once_in_calibration(
     assert {x["t"]: x["per_day"] for x in stats["cvss"]}[9.0] == 0.5
 
 
+def test_row_left_on_two_days_is_counted_once(
+    run: Run, workdir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """cve 把列從 23 日搬到 24 日，從原來的日子刪掉之前被中斷：只算版本較新的 24 日那一列。"""
+    state = State(workdir / "state")
+    old = Row(9.8, "critical", updated=datetime(2026, 11, 23, 3, tzinfo=UTC))
+    new = Row(9.8, "critical", updated=datetime(2026, 11, 24, 3, tzinfo=UTC))
+    state.save_daily(Daily(date(2026, 11, 23), new={"CVE-2026-93202": old}))
+    state.save_daily(Daily(date(2026, 11, 24), new={"CVE-2026-93202": new}))
+    out = _site_from_state(run, workdir, monkeypatch)
+    totals = {d["date"]: d["total"] for d in _load(out, "daily")["days"]}
+    assert (totals["2026-11-23"], totals["2026-11-24"]) == (0, 1)
+    stats = _load(out, "stats")
+    assert stats["window"]["new_cves"] == 1
+    assert {x["t"]: x["per_day"] for x in stats["cvss"]}[9.0] == 0.5
+
+
 def test_first_epss_after_tracking_starts(
     run: Run, fake: FakeSources, workdir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

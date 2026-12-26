@@ -288,10 +288,18 @@ def cmd_cve(args: argparse.Namespace, cfg: Config, env: _Env) -> int:
         known = _newest([*seen.values(), ahead])
         records = batch.records.values()
         result = track.apply_records(state, records, cfg, today, kev_ids, since, known, exposed)
+        # 上一次確認到較新的版本、還沒套用完就停止的項目，這次讀到的仍然比它舊：再確認一次。
+        stopped = [
+            batch.records[i]
+            for i in held
+            if i in ahead and track.newer(ahead[i], batch.records[i].updated)
+        ]
         unsure = [
             Unconfirmed(r, source[r.id], held[r.id].tried if r.id in held else 0)
-            for r in result.held
+            for r in (*result.held, *stopped)
         ]
+        # 先於確認寫入：確認到的版本寫入之後、套用完之前停止時，下次由這裡認出來。
+        state.save_unconfirmed({u.record.id: u for u in unsure})
         ready, unconfirmed, newer = track.confirm(http, unsure, RECORD_BUDGET, utc_now)
         if newer:
             # 先於套用寫入：中途停止時，之後讀到的舊檔也不會蓋過確認到的版本。
@@ -299,11 +307,8 @@ def cmd_cve(args: argparse.Namespace, cfg: Config, env: _Env) -> int:
             state.save_confirmed(ahead)
         if ready:
             result.add(track.apply_records(state, ready, cfg, today, kev_ids, since, known))
-    # 先於讀取進度寫入：中途停止時，下次重讀同樣的檔案，不會遺漏。
-    state.save_unconfirmed({u.record.id: u for u in unconfirmed})
-    if unconfirmed:
-        log.warning("CVE：%d 筆紀錄還沒確認是不是最新版本，先不套用，下次再確認", len(unconfirmed))
     # delta 讀到同樣新的版本之後，由讀取進度與版本紀錄比對，不必再留著。
+    # 先於 unconfirmed.json 寫入：這次的紀錄還在裡面時中途停止，下次會再讀到同樣的版本。
     caught_up = {
         i for i, r in batch.records.items() if i in ahead and r.updated and r.updated >= ahead[i]
     }
@@ -314,6 +319,10 @@ def cmd_cve(args: argparse.Namespace, cfg: Config, env: _Env) -> int:
             if i not in caught_up and version.astimezone(UTC).date() >= oldest
         }
     )
+    # 先於讀取進度寫入：中途停止時，下次重讀同樣的檔案，不會遺漏。
+    state.save_unconfirmed({u.record.id: u for u in unconfirmed})
+    if unconfirmed:
+        log.warning("CVE：%d 筆紀錄還沒確認是不是最新版本，先不套用，下次再確認", len(unconfirmed))
     removed = track.prune(state, cfg, today, kev_ids)
 
     left = (pending | (requested if through is None else set())) - eod

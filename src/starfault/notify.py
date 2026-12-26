@@ -287,7 +287,7 @@ def stack_turns(
     tz, floor = cfg.site.timezone, cfg.watchlist.cvss
     yesterday = today - timedelta(days=1)
     first = _first_day(state, today)
-    dailies = {day: state.load_daily(day) for day in state.daily_days()}
+    dailies = state.load_dailies()
     scored_on = {i: day for day, daily in dailies.items() for i in daily.rescored}
     turns: dict[str, Turn] = {}
     passed: dict[date, dict[str, float]] = {}
