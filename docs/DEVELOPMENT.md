@@ -96,7 +96,7 @@ tests/                    pytest；fixtures/ 是真實資料的節錄；e2e/ 是
 | `gemini` | 呼叫 Gemini API 取得 JSON 回應 |
 | `cli` | 命令列入口 |
 
-`telegram`、`gemini` 與 starstrata 的同名模組相同。`translate` 的檔案格式與流程相同，差別是提示詞針對 CVE 內容、每次請求等待 60 秒，以及譯文長度超過原文 3 倍加 200 字元時不採用。
+`telegram`、`gemini` 與 starstrata 的同名模組相同。`translate` 的檔案格式與流程相同，差別是提示詞針對 CVE 內容、每次請求等待 60 秒、一批每多一則多等 5 秒（Gemini 與 Claude 相同），以及譯文長度超過原文 3 倍加 200 字元時不採用。
 
 ## 執行流程
 

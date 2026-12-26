@@ -8,11 +8,14 @@ from types import SimpleNamespace
 from typing import Any
 
 import httpx
+import httpx2
 import pytest
 
+from starfault import cli
 from starfault.gemini import GeminiError
 from starfault.translate import (
     FAILURES_FILE,
+    REQUEST_TIMEOUT,
     TRANSLATIONS_FILE,
     TranslateError,
     load,
@@ -27,7 +30,7 @@ from starfault.translate import (
     translate_with_claude,
     translate_with_gemini,
 )
-from tests.builders import config_text, cve
+from tests.builders import config_text, cve, make_config
 from tests.conftest import Run
 from tests.fakes import FakeSources
 from tests.json_schema import object_schemas
@@ -149,6 +152,9 @@ def test_parse_keeps_only_valid_items() -> None:
                 {"id": "k3", "text": "長" * 204},
                 {"id": "k4", "text": "長" * 203},
                 {"id": "other", "text": "外"},
+                # id 不是字串的項目略過，不影響其他項目。
+                {"id": ["k2"], "text": "乙"},
+                {"id": {"k2": 1}, "text": "乙"},
                 "junk",
             ]
         }
@@ -284,3 +290,30 @@ def test_cli_skips(
     monkeypatch.setattr("starfault.gemini.generate_json_with_fallback", boom)
     assert run("translate", now=NOW) == 0
     assert not (workdir / "state" / TRANSLATIONS_FILE).exists()
+
+
+def test_claude_requests_wait_as_long_as_gemini_requests(monkeypatch: pytest.MonkeyPatch) -> None:
+    """cli 建立的 Anthropic client 帶等待時間；SDK 的預設值是 10 分鐘。"""
+    import anthropic
+
+    waits: list[float] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        waits.append(request.extensions["timeout"]["read"])
+        raise httpx2.ReadTimeout("slow", request=request)
+
+    client = anthropic.Anthropic
+
+    def create(**kwargs: Any) -> anthropic.Anthropic:
+        transport = httpx2.MockTransport(handler)
+        return client(http_client=httpx2.Client(transport=transport), max_retries=0, **kwargs)
+
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "key")
+    monkeypatch.setattr(anthropic, "Anthropic", create)
+    cfg = make_config(provider="anthropic", model="claude-x", fallback_models=[])
+    run = cli._translator(cfg.translation, "zh-TW")
+    assert run
+    for count in (1, 3):
+        with pytest.raises(TranslateError, match="逾時"):
+            run([(f"k{i}", "x") for i in range(count)])
+    assert waits == [REQUEST_TIMEOUT, REQUEST_TIMEOUT + 10] == [60.0, 70.0]

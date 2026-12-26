@@ -29,6 +29,8 @@ MAX_CONSECUTIVE_FAILURES = 3
 DEFER_AFTER_FAILURES = 3
 PROGRESS_EVERY = 10
 REQUEST_TIMEOUT = 60.0
+# 一批超過 1 則時，每多一則多等的秒數：等待時間涵蓋整批譯文的產生。
+REQUEST_TIMEOUT_PER_ITEM = 5.0
 # 譯文長度超過原文的這個倍數加 200 字元，視為模型輸出異常，不採用。
 MAX_LENGTH_RATIO = 3
 
@@ -154,16 +156,21 @@ def parse_translations(text: str, batch: Sequence[tuple[str, str]], source: str)
     originals = dict(batch)
     result: dict[str, str] = {}
     for item in items:
-        if not isinstance(item, dict) or item.get("id") not in originals:
+        if not isinstance(item, dict):
             continue
-        value = item.get("text")
-        if not isinstance(value, str):
+        key, value = item.get("id"), item.get("text")
+        if not isinstance(key, str) or key not in originals or not isinstance(value, str):
             continue
         value = normalize(_CONTROL.sub(" ", value))
-        limit = len(originals[item["id"]]) * MAX_LENGTH_RATIO + 200
+        limit = len(originals[key]) * MAX_LENGTH_RATIO + 200
         if value and len(value) <= limit:
-            result[item["id"]] = value
+            result[key] = value
     return result
+
+
+def request_timeout(count: int) -> float:
+    """一批 count 則的請求等待回應的秒數。"""
+    return REQUEST_TIMEOUT + REQUEST_TIMEOUT_PER_ITEM * (count - 1)
 
 
 def translate_with_gemini(
@@ -184,7 +191,7 @@ def translate_with_gemini(
             SCHEMA,
             transport=transport,
             sleep=sleep,
-            timeout=REQUEST_TIMEOUT,
+            timeout=request_timeout(len(batch)),
         )
     except gemini.GeminiError as e:
         raise TranslateError(str(e)) from e
@@ -203,6 +210,7 @@ def translate_with_claude(
         system=system_prompt(target),
         output_config={"effort": "low", "format": {"type": "json_schema", "schema": SCHEMA}},
         messages=[{"role": "user", "content": build_prompt(batch)}],
+        timeout=request_timeout(len(batch)),
     )
     if response.stop_reason != "end_turn":
         raise TranslateError(f"Claude 回應中止：{response.stop_reason}")

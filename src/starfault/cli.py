@@ -426,6 +426,8 @@ def _translator(cfg: TranslationConfig, target: str) -> translate.Translator | N
             return translate.translate_with_claude(client, cfg.model, batch, target=target)
         except anthropic.APIStatusError as e:
             raise translate.TranslateError(f"API 回應 {e.status_code}") from e
+        except anthropic.APITimeoutError as e:
+            raise translate.TranslateError("等待 Claude API 回應逾時") from e
         except anthropic.APIConnectionError as e:
             raise translate.TranslateError("無法連線到 Claude API") from e
 
