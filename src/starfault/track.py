@@ -493,10 +493,6 @@ def apply_epss(
             notified.setdefault(cve_id, {})["epss"] = f"{day_key}T00:00:00Z"
     if already_over & set(crossed):
         state.save_notified(notified)
-    for w in watch.values():
-        if w.critical and w.no_epss is None and w.id not in data.scores:
-            w.no_epss = epss_date
-            state.save_watch(w)
     keep = set(watch) | kev_ids
     state.save_epss_day(epss_date, {i: v for i, v in data.scores.items() if i in keep})
     state.prune_epss(epss_date)

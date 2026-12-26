@@ -15,9 +15,9 @@ import pytest
 from starfault import cvelist
 from starfault.epss import EpssData
 from starfault.http import Http
-from starfault.notify import _critical_pending
+from starfault.notify import _critical_pending, hold_critical
 from starfault.records import parse_record
-from starfault.state import Daily, State, Watch
+from starfault.state import Daily, EpssMeta, State, Watch
 from starfault.track import apply_epss
 from starfault.view import Entry, Epss
 from tests.builders import (
@@ -494,6 +494,85 @@ def test_critical_cve_is_sent_by_a_late_digest_after_it_gets_epss(
     fake.hourly[(date(2026, 11, 27), 22)] = []
     assert [run(step, now=later) for step in ("cve", "epss", "digest")] == [0, 0, 0]
     assert len(fake.sent) == 1
+
+
+@pytest.mark.parametrize("backup_runs", [False, True], ids=["no-backup", "backup"])
+def test_backup_run_does_not_change_which_criticals_are_sent(
+    run: Run, fake: FakeSources, workdir: Path, telegram: None, backup_runs: bool
+) -> None:
+    """一筆在主排程之後、備援排程之前發布，另一筆在備援排程之後發布。
+
+    備援排程讀到的 EPSS 檔還是前一天的，裡面沒有第一筆。隔天主排程時兩筆都有 EPSS 了：
+    備援排程有沒有執行，兩筆都不以 Critical 規則推播。
+    """
+    first, second = "CVE-2026-91101", "CVE-2026-91102"
+    fake.eod[date(2026, 11, 24)] = []
+    fake.hourly[(date(2026, 11, 25), 22)] = []
+    fake.epss = epss_csv({"CVE-2020-90001": (0.5, 0.9)}, "2026-11-25")
+    assert [run(step, now=NOW) for step in ("cve", "epss", "digest")] == [0, 0, 0]
+    state = State(workdir / "state")
+    assert state.load_digest_day() == date(2026, 11, 25)
+    fake.eod[date(2026, 11, 25)] = [cve(first, published="2026-11-25T23:30:00Z", score=9.8)]
+    fake.hourly[(date(2026, 11, 26), 3)] = []
+    if backup_runs:
+        backup = datetime(2026, 11, 26, 3, 47, tzinfo=UTC)
+        assert [run(step, now=backup) for step in ("cve", "epss", "digest")] == [0, 0, 0]
+        assert state.load_watch()[first].no_epss is None
+    later = cve(second, published="2026-11-26T05:00:00Z", score=9.8)
+    fake.hourly[(date(2026, 11, 26), 22)] = fake.eod[date(2026, 11, 26)] = [later]
+    fake.epss = epss_csv({first: (0.002, 0.4), second: (0.002, 0.4)}, "2026-11-26")
+    assert [run(step, now=NEXT_DAY) for step in ("cve", "epss", "digest")] == [0, 0, 0]
+    watch = state.load_watch()
+    assert watch[first].critical and watch[second].critical
+    assert fake.sent == [] and state.load_notified() == {}
+
+
+def test_critical_cve_below_the_threshold_is_not_held_for_a_late_digest(
+    run: Run, fake: FakeSources, workdir: Path, telegram: None
+) -> None:
+    """符合過 Critical 的 CVE 在摘要之前降到 5.0，這時還沒有 EPSS；隔天升回 9.9 時已經有了。
+
+    摘要那次不會推播它，所以不算「摘要要推播而還沒有 EPSS」。
+    """
+    cve_id = "CVE-2026-91100"
+    published = "2026-11-25T10:00:00Z"
+    fake.eod[date(2026, 11, 24)] = []
+    fake.hourly[(date(2026, 11, 25), 12)] = [cve(cve_id, published=published, score=9.8)]
+    assert run("cve", now=datetime(2026, 11, 25, 12, 30, tzinfo=UTC)) == 0
+    lowered = cve(cve_id, published=published, updated="2026-11-25T20:00:00Z", score=5.0)
+    fake.hourly[(date(2026, 11, 25), 22)] = fake.eod[date(2026, 11, 25)] = [lowered]
+    fake.epss = epss_csv({"CVE-2020-90001": (0.5, 0.9)}, "2026-11-25")
+    assert [run(step, now=NOW) for step in ("cve", "epss", "digest")] == [0, 0, 0]
+    state = State(workdir / "state")
+    w = state.load_watch()[cve_id]
+    assert w.critical and w.no_epss is None
+    raised = cve(cve_id, published=published, updated="2026-11-26T10:00:00Z", score=9.9)
+    fake.hourly[(date(2026, 11, 26), 22)] = [raised]
+    fake.epss = epss_csv({cve_id: (0.002, 0.4)}, "2026-11-26")
+    assert [run(step, now=NEXT_DAY) for step in ("cve", "epss", "digest")] == [0, 0, 0]
+    assert fake.sent == []
+
+
+def test_only_criticals_without_epss_are_held(tmp_path: Path) -> None:
+    """發布 7 天以上才達到門檻的 Critical 不看 EPSS：摘要會推播它，但它有 EPSS，不記 no_epss。"""
+    state = State(tmp_path)
+    late = Watch(
+        parse_record(cve("CVE-2026-91001", published="2026-11-10T02:00:00Z", score=9.8)),
+        cvss_cross=date(2026, 11, 24),
+        critical=date(2026, 11, 24),
+    )
+    fresh = Watch(
+        parse_record(cve("CVE-2026-91002", published="2026-11-25T02:00:00Z", score=9.8)),
+        critical=date(2026, 11, 25),
+    )
+    for w in (late, fresh):
+        state.save_watch(w)
+    epss_date = date(2026, 11, 25)
+    state.save_epss_day(epss_date, {late.id: (0.002, 0.4)})
+    state.save_epss_meta(EpssMeta(epss_date, "v2025.03.14", "2026-11-25T00:00:00+0000"))
+    hold_critical(state, make_config(), epss_date, now=NOW)
+    watch = state.load_watch()
+    assert (watch[late.id].no_epss, watch[fresh.id].no_epss) == (None, epss_date)
 
 
 def test_critical_cve_keeps_the_first_date_it_had_no_epss(

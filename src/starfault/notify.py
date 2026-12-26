@@ -223,6 +223,17 @@ def date_range(first: date, last: date) -> list[date]:
     return [first + timedelta(days=i) for i in range((last - first).days + 1)]
 
 
+def digest_days(state: State, today: date) -> list[date]:
+    """每日摘要這次要處理的日子：digest.last_day 之後到昨天，最多 DIGEST_MAX_DAYS 天。
+
+    沒有 last_day 時只有昨天；空的時候摘要不發公開規則的段落。
+    """
+    yesterday = today - timedelta(days=1)
+    last = state.load_digest_day() or yesterday - timedelta(days=1)
+    first = max(last + timedelta(days=1), yesterday - timedelta(days=DIGEST_MAX_DAYS - 1))
+    return date_range(first, yesterday)
+
+
 @dataclass
 class Digest:
     message: Message | None
@@ -388,7 +399,7 @@ def _epss_section(
 def _critical_pending(e: Entry, notified: Mapping[str, str]) -> bool:
     """還沒有 EPSS 的才推播。發布 CRITICAL_DAYS 天後才達到門檻的不看 EPSS，因 EPSS 推播過的除外。
 
-    比對 EPSS 時還沒有分數的，推播成功前都算還沒有：摘要晚發時不會因為這時有了分數而漏掉。
+    記下 no_epss 的，推播成功前都算還沒有：摘要晚發時不會因為這時有了分數而漏掉。
     """
     if notified.get("critical"):
         return False
@@ -397,19 +408,42 @@ def _critical_pending(e: Entry, notified: Mapping[str, str]) -> bool:
     return e.epss is None or bool(e.watch and e.watch.no_epss)
 
 
-def _critical_section(
-    ctx: Context, notified: Mapping[str, Mapping[str, str]], today: date
-) -> tuple[list[str], list[str]]:
-    m, th = ctx.messages, ctx.cfg.thresholds.cvss
+def _critical_items(
+    view: SiteView, cfg: Config, notified: Mapping[str, Mapping[str, str]], today: date
+) -> list[Entry]:
+    """摘要這次要以 Critical 規則推播的 CVE。"""
     since = today - timedelta(days=CRITICAL_DAYS - 1)
-    items = [
+    return [
         e
-        for e in ctx.view.cves
-        if "critical" in e.reasons(ctx.cfg)
+        for e in view.cves
+        if "critical" in e.reasons(cfg)
         and (start := e.critical_since) is not None
         and start >= since
         and _critical_pending(e, notified.get(e.id, {}))
     ]
+
+
+def hold_critical(state: State, cfg: Config, epss_date: date, *, now: datetime) -> None:
+    """這次執行的摘要要推播的 Critical 裡還沒有 EPSS 的，記下 no_epss。epss 比對完分數後呼叫。
+
+    摘要沒有發成功時，下一次照樣推播。這次的摘要不發公開規則時不記：之後才輪到的 CVE，
+    推播時再看有沒有 EPSS。
+    """
+    today = local_date(now, cfg.site.timezone)
+    if not digest_days(state, today):
+        return
+    view = build_view(state, cfg, today)
+    for e in _critical_items(view, cfg, state.load_notified(), today):
+        if e.epss is None and e.watch and e.watch.no_epss is None:
+            e.watch.no_epss = epss_date
+            state.save_watch(e.watch)
+
+
+def _critical_section(
+    ctx: Context, notified: Mapping[str, Mapping[str, str]], today: date
+) -> tuple[list[str], list[str]]:
+    m, th = ctx.messages, ctx.cfg.thresholds.cvss
+    items = _critical_items(ctx.view, ctx.cfg, notified, today)
     items.sort(key=lambda e: (-(e.cvss.score if e.cvss else 0), e.id))
     lines = [
         f"{ctx.cve_link(e.id)}  {_e(ctx.title(e.title))}  {e.cvss.score:.1f}"
@@ -460,9 +494,7 @@ def build_digest(
     """
     today = local_date(now, cfg.site.timezone)
     yesterday = today - timedelta(days=1)
-    last = state.load_digest_day() or yesterday - timedelta(days=1)
-    first = max(last + timedelta(days=1), yesterday - timedelta(days=DIGEST_MAX_DAYS - 1))
-    days = date_range(first, yesterday)
+    days = digest_days(state, today)
     late = [d for d in late_days(state, today) if d not in days]
     view = build_view(state, cfg, today)
     ctx = Context(cfg, messages, view, translations, watchlist)

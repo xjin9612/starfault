@@ -394,6 +394,7 @@ def cmd_epss(args: argparse.Namespace, cfg: Config, env: _Env) -> int:
             state.mark_source("epss", False, now)
             return EXIT_FAILED
         result = track.apply_epss(state, http, data, cfg, now, kev_ids)
+    notify.hold_critical(state, cfg, data.date, now=now)
     state.mark_source("epss", True, now)
     log.info(
         "EPSS %s（模型 %s）：首次跨過 %s 的 CVE %d 筆%s",

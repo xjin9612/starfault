@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
@@ -28,12 +29,25 @@ def at(d: int, hour: int = 22) -> datetime:
     return datetime(2026, 11, d, hour, 30, tzinfo=UTC)
 
 
-def _hit(published: str, stamp: str | None = None, **kw: Any) -> dict[str, Any]:
+def _hit(
+    published: str, stamp: str | None = None, *, cve_id: str = CID, **kw: Any
+) -> dict[str, Any]:
     """命中清單裡「Quillstore」的紀錄；stamp 是 11 月幾日幾時更新。"""
     updated = f"2026-11-{stamp}:00:00Z" if stamp else None
     return cve(
-        CID, vendor="Quillstore", product="Quillstore", published=published, updated=updated, **kw
+        cve_id,
+        vendor="Quillstore",
+        product="Quillstore",
+        published=published,
+        updated=updated,
+        **kw,
     )
+
+
+def _hit_ids(fake: FakeSources) -> list[str]:
+    """各則摘要的技術棧段落依序列出的 CVE。"""
+    lines = [line for m in fake.sent for line in m.text.splitlines() if "Quillstore：" in line]
+    return [found[0] for line in lines if (found := re.search(r"CVE-\d{4}-\d+", line))]
 
 
 @pytest.fixture
@@ -733,3 +747,24 @@ def test_first_score_waiting_in_late_in_an_old_state_file_is_listed(
     assert _listed(fake) == ["未評分", "8.0"]
     daily(27)
     assert _listed(fake) == ["未評分", "8.0"]
+
+
+def test_first_digest_covers_only_yesterday(daily: Any, fake: FakeSources) -> None:
+    """沒有 last_day：只處理昨天，前天發布的不列。"""
+    daily(23, _hit("2026-11-23T02:00:00Z", cve_id="CVE-2026-94002", score=8.0), digest=False)
+    daily(24, _hit("2026-11-24T02:00:00Z", score=8.0))
+    daily(25)
+    assert _hit_ids(fake) == [CID]
+
+
+def test_digest_goes_back_seven_days(daily: Any, fake: FakeSources) -> None:
+    """摘要從 14 日起沒有執行，23 日恢復：處理 16 日到 22 日，15 日發布的不列。"""
+    daily(13)
+    daily(14, digest=False)
+    daily(15, _hit("2026-11-15T02:00:00Z", cve_id="CVE-2026-94002", score=8.0), digest=False)
+    daily(16, _hit("2026-11-16T02:00:00Z", score=8.0), digest=False)
+    for d in range(17, 22):
+        daily(d, digest=False)
+    daily(22)
+    daily(23)
+    assert _hit_ids(fake) == [CID]
