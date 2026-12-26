@@ -27,6 +27,7 @@ from starfault.state import (
     State,
     Unconfirmed,
     Watch,
+    backfill_matched,
     level_key,
 )
 
@@ -90,11 +91,11 @@ class _Dailies:
         self.first = today - timedelta(days=DAILY_KEEP_DAYS - 1)
         self.today = today
         self.days = {d: state.load_daily(d) for d in state.daily_days() if d >= self.first}
-        self.changed: set[date] = set()
-        self.where = {i: d for d, daily in self.days.items() for i in daily.new}
-        self.rescored = {i for daily in self.days.values() for i in daily.rescored}
         # 每日摘要的技術棧段落已處理到的日子。
         self.digested = state.load_digest_day()
+        self.changed = backfill_matched(self.days, self.digested)
+        self.where = {i: d for d, daily in self.days.items() for i in daily.new}
+        self.rescored = {i for daily in self.days.values() for i in daily.rescored}
 
     def get(self, day: date) -> Daily:
         if day not in self.days:
@@ -106,25 +107,20 @@ class _Dailies:
         return self.days[day].new[cve_id] if day else None
 
     def mark_late(self, cve_id: str, day: date) -> None:
-        """day 的技術棧段落已處理過時，把 cve_id 留給下一次摘要。"""
+        """day 的技術棧段落已處理過時，把寫進 day 的列留給下一次摘要。"""
         if self.digested is None or day > self.digested:
             return
         if day >= self.today - timedelta(days=DIGEST_MAX_DAYS):
             self.days[day].late.add(cve_id)
 
-    def checked(self, cve_id: str) -> bool:
-        """cve_id 在 new 的列比對過技術棧了；還沒比對的，處理它那天時才比對。"""
-        day = self.where[cve_id]
-        daily = self.days[day]
-        if cve_id in daily.late:
-            return False
-        return cve_id in daily.checked or (self.digested is not None and day <= self.digested)
+    def recheck(self, cve_id: str, day: date) -> None:
+        """處理 day 的技術棧段落時再比對一次 cve_id；day 是它更新的日子。
 
-    def recheck(self, cve_id: str) -> None:
-        """比對過的列留給下一次摘要再比對一次。"""
-        day = self.where[cve_id]
-        self.days[day].checked.discard(cve_id)
-        self.mark_late(cve_id, day)
+        要不要列出由摘要依 Row.matched 判斷，這裡重複記錄也不會重複列出。
+        """
+        if day >= self.today - timedelta(days=DIGEST_MAX_DAYS):
+            self.get(day).late.add(cve_id)
+            self.changed.add(day)
 
     def remove(self, cve_id: str) -> None:
         """從 new 與 rescored 移除。"""
@@ -136,21 +132,19 @@ class _Dailies:
         for d, daily in self.days.items():
             if daily.rescored.pop(cve_id, None) is not None:
                 self.changed.add(d)
-            for ids in (daily.late, daily.checked, daily.prescored):
-                if cve_id in ids:
-                    ids.discard(cve_id)
-                    self.changed.add(d)
+            if cve_id in daily.late:
+                daily.late.discard(cve_id)
+                self.changed.add(d)
         self.rescored.discard(cve_id)
 
     def move(self, cve_id: str, old: date, new: date | None) -> None:
-        """datePublished 改變時把列搬到新的日子；new 為 None 時只移除。"""
-        checked = self.checked(cve_id)
+        """datePublished 改變時把列搬到新的日子；new 為 None 時只移除。
+
+        late 留在原來的日子：那是處理那天時要比對的 CVE，不必有列。
+        """
         row = self.days[old].new.pop(cve_id)
         base = cve_id in self.days[old].baseline
         self.days[old].baseline.discard(cve_id)
-        self.days[old].checked.discard(cve_id)
-        if cve_id not in self.days[old].rescored:
-            self.days[old].late.discard(cve_id)
         self.changed.add(old)
         del self.where[cve_id]
         if new is None:
@@ -158,10 +152,8 @@ class _Dailies:
         self.get(new).new[cve_id] = row
         if base:
             self.days[new].baseline.add(cve_id)
-        if not checked:
+        if row.matched is None:
             self.mark_late(cve_id, new)
-        elif self.digested is None or new > self.digested:
-            self.days[new].checked.add(cve_id)
         self.where[cve_id] = new
         self.changed.add(new)
 
@@ -260,23 +252,14 @@ def apply_records(
             elif (row.score, row.sev) != (score, sev):
                 if row.score is None and score is not None and r.id not in dailies.rescored:
                     dailies.get(updated).rescored[r.id] = (score, sev)
-                    reachable = pub >= today - timedelta(days=DIGEST_MAX_DAYS)
-                    if reachable and not dailies.checked(r.id):
-                        # 列還沒比對過：到時候比對的就是有分數的。
-                        dailies.days[updated].prescored.add(r.id)
-                    else:
-                        dailies.mark_late(r.id, updated)
                     dailies.rescored.add(r.id)
                     dailies.changed.add(updated)
                     result.rescored += 1
-                elif (
-                    row.score is not None
-                    and score is not None
-                    and row.score < cfg.watchlist.cvss <= score
-                    and dailies.checked(r.id)
-                ):
-                    # 比對時低於 watchlist.cvss 而沒有列出：達到門檻後再比對一次。
-                    dailies.recheck(r.id)
+                floor = cfg.watchlist.cvss
+                below = row.score is None or row.score < floor
+                if below and score is not None and score >= floor:
+                    # 原本未評分或低於 watchlist.cvss：達到門檻後再比對一次技術棧。
+                    dailies.recheck(r.id, updated)
                 row.score, row.sev = score, sev
                 dailies.changed.add(pub)
             if row.updated != r.updated:

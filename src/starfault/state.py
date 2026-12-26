@@ -34,6 +34,8 @@ EPSS_KEEP_DAYS = 30
 # 關注清單在最後一個事件後保留的天數；KEV 項目不受限。
 WATCH_KEEP_DAYS = 90
 SOURCES = ("cve", "kev", "epss")
+# Row.matched：比對時還沒有分數。比任何門檻都低，之後達到門檻時會再比對一次。
+UNSCORED = -1.0
 
 
 @dataclass
@@ -46,6 +48,9 @@ class Row:
     cross: dict[str, str] = field(default_factory=dict)
     # 套用的版本的 dateUpdated；版本不明時為 None。
     updated: datetime | None = None
+    # 每日摘要上一次拿它比對技術棧時的分數，那時還沒有分數是 UNSCORED；還沒比對過時為 None。
+    # 有沒有命中都記，不透露比對結果。
+    matched: float | None = None
 
 
 @dataclass
@@ -58,26 +63,19 @@ class Daily:
     rescored: dict[str, tuple[float, str]] = field(default_factory=dict)
     # 還沒和 EPSS 比對過、不知道何時跨過門檻的列：下一次 EPSS 只記錄，不算首次跨過。
     baseline: set[str] = field(default_factory=set)
-    # 這天的技術棧段落處理完之後才寫入或補上分數的 CVE，下一次摘要補比對。
+    # 處理這天的技術棧段落時另外要比對的 CVE：段落處理過之後才寫進這天的列，以及在這天
+    # 分數升到 watchlist.cvss 以上的 CVE。
     late: set[str] = field(default_factory=set)
-    # new 裡已經比對過技術棧的 CVE：發布日從處理過的日子改到這天，這天的段落不再比對。
-    checked: set[str] = field(default_factory=set)
-    # rescored 裡在比對前就補上分數的 CVE：由它在 new 的列比對，不再比對一次。
-    prescored: set[str] = field(default_factory=set)
 
     def to_json(self) -> dict[str, Any]:
         out: dict[str, Any] = {
             "date": self.day.isoformat(),
-            "new": [
-                [i, r.score, r.sev, r.cross or None, *([iso_utc(r.updated)] if r.updated else [])]
-                for i, r in sorted(self.new.items())
-            ],
+            "new": [_row_to_json(i, r) for i, r in sorted(self.new.items())],
             "rescored": [[i, s, sev] for i, (s, sev) in sorted(self.rescored.items())],
             "baseline": sorted(self.baseline),
         }
-        for name in ("late", "checked", "prescored"):
-            if ids := getattr(self, name):
-                out[name] = sorted(ids)
+        if self.late:
+            out["late"] = sorted(self.late)
         return out
 
     @classmethod
@@ -85,15 +83,50 @@ class Daily:
         return cls(
             day=date.fromisoformat(d["date"]),
             new={
-                i: Row(s, sev, dict(x or {}), parse_time(u[0]) if u else None)
-                for i, s, sev, x, *u in d["new"]
+                i: Row(s, sev, dict(x or {}), parse_time(updated), matched)
+                for i, s, sev, x, updated, matched in (_pad(row) for row in d["new"])
             },
             rescored={i: (s, sev) for i, s, sev in d["rescored"]},
             baseline=set(d["baseline"]),
             late=set(d.get("late", [])),
-            checked=set(d.get("checked", [])),
-            prescored=set(d.get("prescored", [])),
         )
+
+
+def backfill_matched(dailies: Mapping[date, Daily], digested: date | None) -> set[date]:
+    """技術棧段落處理過的日子裡，沒有 matched 也不在那天 late 的列補上 matched；回傳有變動的日子。
+
+    這些列不會再輪到：狀態檔裡沒有 matched 欄位而比對過的列，或寫入時已經超出摘要回溯範圍的列。
+    當成以目前的分數比對過；還有待比對紀錄（任一天的 late、還沒處理的日子的 rescored）的
+    當成比對時還沒有分數，達到門檻時才會列出。要在套用新的版本之前呼叫。
+    """
+    if digested is None:
+        return set()
+    pending = {i for daily in dailies.values() for i in daily.late}
+    pending |= {i for day, daily in dailies.items() if day > digested for i in daily.rescored}
+    changed: set[date] = set()
+    for day, daily in dailies.items():
+        if day > digested:
+            continue
+        for cve_id, row in daily.new.items():
+            if row.matched is None and cve_id not in daily.late:
+                unscored = cve_id in pending or row.score is None
+                row.matched = UNSCORED if unscored else row.score
+                changed.add(day)
+    return changed
+
+
+def _row_to_json(cve_id: str, row: Row) -> list[Any]:
+    """`[id, cvss, sev, cross, updated, matched]`；後面沒有值的欄位省略。"""
+    out = [cve_id, row.score, row.sev, row.cross or None]
+    if row.updated or row.matched is not None:
+        out.append(iso_utc(row.updated) if row.updated else None)
+    if row.matched is not None:
+        out.append(row.matched)
+    return out
+
+
+def _pad(row: list[Any]) -> list[Any]:
+    return [*row, None, None][:6]
 
 
 @dataclass

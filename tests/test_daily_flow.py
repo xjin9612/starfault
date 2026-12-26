@@ -1418,7 +1418,7 @@ def test_late_cves_older_than_the_digest_window_are_not_kept(
 def test_republished_cve_stays_late_only_if_not_matched_yet(
     run: Run, fake: FakeSources, workdir: Path
 ) -> None:
-    """datePublished 改到另一個處理過的日子：比對過的不再比對，還沒比對的跟著搬。"""
+    """datePublished 改到另一個處理過的日子：比對過的不再比對，還沒比對的在新的日子也等著。"""
     state = State(workdir / "state")
     fake.eod[date(2026, 11, 24)] = [cve("CVE-2026-91301", published="2026-11-24T20:00:00Z")]
     assert run("cve", now=NOW) == 0
@@ -1431,7 +1431,8 @@ def test_republished_cve_stays_late_only_if_not_matched_yet(
     state.save_digest_day(date(2026, 11, 26))
     fake.hourly[(date(2026, 11, 26), 22)] = moved
     assert run("cve", now=NEXT_DAY) == 0
-    assert state.load_daily(date(2026, 11, 25)).late == set()
+    rows = state.load_daily(date(2026, 11, 26)).new
+    assert (rows["CVE-2026-91301"].matched, rows["CVE-2026-91302"].matched) == (7.5, None)
     assert state.load_daily(date(2026, 11, 26)).late == {"CVE-2026-91302"}
 
 

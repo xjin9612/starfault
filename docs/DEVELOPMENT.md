@@ -190,7 +190,7 @@ flowchart TD
 | `cvelist.json` | cvelistV5 的讀取進度。`eod_through`：讀過 end_of_day delta 的最後一個 UTC 日；`missing`：更早而還沒讀到 end_of_day 的 UTC 日，沒有時省略；`hours`：還沒讀到 end_of_day 的 UTC 日與今天 → 讀過的 hourly 涵蓋到當天幾時；`start`：開始連續讀取的 UTC 日，它到 `eod_through` 之間，`missing` 以外的日子都讀過 end_of_day；`since`：每日紀錄完整的第一天 |
 | `sources.json` | 各來源最後一次成功的時間 `at` 與這次是否成功 `ok`；`cve` 另有 `data_at`：讀到的 delta 涵蓋到的時間 |
 | `watch/<CVE>.json` | 關注清單每筆 CVE 的解析後紀錄，加上 `epss_cross`（首次跨過門檻的 EPSS 日期）、`critical`（符合 Critical 規則的日期），以及 `cvss_cross`（CVSS 在發布後才達到 `thresholds.cvss` 的日期）與 `no_epss`（符合 Critical 規則之後比對 EPSS 而沒有分數的 EPSS 日期），後兩者沒有時省略 |
-| `daily/<YYYY-MM-DD>.json` | 當天（`site.timezone`）發布的全部新 CVE：`new` 每列 `[id, cvss, sev, cross, updated]`，版本不明的列沒有 `updated`；當天第一次有 CVSS 的 `rescored` 每列 `[id, cvss, sev]`；`baseline` 是還沒和 EPSS 比對過的晚到 CVE；`late` 是這天的技術棧段落處理完之後才寫入、下一次摘要要比對的 CVE；`checked` 是 `new` 裡已經比對過的 CVE；`prescored` 是 `rescored` 裡不必再比對的 CVE；三者沒有時省略。保留 90 天 |
+| `daily/<YYYY-MM-DD>.json` | 當天（`site.timezone`）發布的全部新 CVE：`new` 每列 `[id, cvss, sev, cross, updated, matched]`：`updated` 是套用的版本，版本不明時沒有；`matched` 是每日摘要上一次拿這筆比對技術棧時的分數，那時還沒有分數是 `-1`，還沒比對過時沒有。後面沒有值的欄位省略，中間的寫 `null`。當天第一次有 CVSS 的 `rescored` 每列 `[id, cvss, sev]`；`baseline` 是還沒和 EPSS 比對過的晚到 CVE；`late` 是處理這天的技術棧段落時另外要比對的 CVE，沒有時省略。保留 90 天 |
 | `seen/<YYYY-MM-DD>.json` | 從這個 UTC 日的 delta 讀過的 CVE → 版本。只在有更早的日子還沒讀到 end_of_day 時保留 |
 | `unconfirmed.json` | 可能不是最新版本而還沒套用的紀錄：CVE → `record`（解析後的紀錄）、`day`（讀到它的 delta 所屬的 UTC 日）、`tried`（向 `main` 分支確認而沒有結果的次數）。沒有時刪除；讀不出紀錄的項目略過並記警告，`day` 缺少或不是日期的項目以紀錄版本的 UTC 日計算 |
 | `confirmed.json` | 向 `main` 分支確認到、比讀到的 delta 新的版本：CVE → 版本。delta 讀到同樣新的版本後刪除，超過 90 天的版本也刪除；沒有時刪除檔案 |
@@ -253,11 +253,16 @@ flowchart TD
   - 同一次讀到的多個版本只看最新的：停跑期間先發布、後來才升到門檻的 CVE 看不出升過分，不記錄。
 - REJECTED 的 CVE 從 `new` 與 `rescored` 移除。`datePublished` 改到另一天時，列搬到新的日子。
 - 發布日早於昨天才寫入的列（backfill 或停跑後補讀）列入 `baseline`。下一次 EPSS 只記錄這些列已達到的門檻，日期留空：不算首次跨過，不進每日摘要，也不算進門檻校準。跨過 `thresholds.epss` 的照樣加入關注清單，`epss_cross` 是那次的 EPSS 日期。
-- `new` 或 `rescored` 寫入 `digest.last_day` 當天或更早的日子時，CVE 同時列入那天的 `late`，下一次摘要補比對。距今超過 7 天的日子不列入。
-- 每筆 CVE 在 `new` 的列只比對一次技術棧：發布日那天的段落處理時，或列在 `late` 時。
-  - 補上分數時列還沒比對過：到時候比對的就是有分數的，所以列入 `rescored` 那天的 `prescored`，不再比對一次。發布日距今超過 7 天的不算，照常比對 `rescored`。
-  - `datePublished` 改到還沒處理的日子：比對過的列列入新日子的 `checked`，不再比對；還沒比對的照常比對。
-  - 比對過的列，分數從低於 `watchlist.cvss` 升到門檻以上時，再比對一次：列入發布日的 `late`，或從 `checked` 移除。
+- `matched`：每日摘要拿一筆 CVE 比對技術棧之後，在它的列記下比對時的分數，有沒有命中都記。
+  - 一筆 CVE 只在兩種情況比對：`matched` 還沒有值；或分數達到 `watchlist.cvss`，而 `matched` 低於門檻。
+  - 所以同一筆最多列兩次：還沒有分數時一次，達到門檻時一次。列出過門檻以上的分數之後，分數降下再升回來也不再列。
+  - 哪些 CVE 要拿來判斷由 `late`、`rescored` 與各日的列決定；重複列入不會重複列出。
+- `new` 寫入 `digest.last_day` 當天或更早的日子時，CVE 同時列入那天的 `late`，下一次摘要補比對。距今超過 7 天的日子不列入。
+- 分數從未評分或低於 `watchlist.cvss` 升到門檻以上時，CVE 列入 `dateUpdated` 那天的 `late`。那天距今超過 7 天的不列入。
+- `datePublished` 改到另一天時，`matched` 跟著列走。還沒比對過的列搬到處理過的日子時，列入那天的 `late`；原來那天的 `late` 不動。
+- 處理過的日子裡，沒有 `matched` 也不在那天 `late` 的列不會再輪到：寫入時已經超出回溯範圍的列，或狀態檔裡只有前四、五欄的列。`cve` 每次執行先為這些列補上 `matched`，再套用新的版本：
+  - 當成以目前的分數比對過。
+  - CVE 還列在任一天的 `late`，或還沒處理的日子的 `rescored` 時，當成比對時還沒有分數：達到門檻時會列出。
 - `data_at` 取自檔名：hourly 是該整點，end_of_day 是隔天 UTC 0 時。讀到涵蓋時間更晚的檔案才前進，內容是零筆也算；沒有任何檔案或重讀舊檔時不變，`cve` 仍算成功。
 
 ### 關注清單
@@ -308,9 +313,10 @@ note = "前端代理"                  # 選填：顯示在推播
 - 正規化：小寫，標點與底線換成空白後切成詞。
 - `match` 必須以完整詞出現在產品名稱裡：`quillstore` 不會命中 `quillstoreson`。有 `vendors` 時，廠商名稱也要以完整詞包含其中之一，用來排除同名產品。
 - 比對對象：CNA 與 CISA ADP 的 `affected[].vendor`／`product`、`cpes` 的 vendor 與 product、KEV 的 `vendorProject`／`product`。只比對產品，不看版本。
-- 每日摘要的段落處理 `digest.last_day` 之後到昨天的 `daily/` 紀錄（新 CVE 與 `rescored`，`checked` 與 `prescored` 裡的除外），最多回溯 7 天；沒有 `last_day` 時只處理昨天。更早的日子只處理 `late` 裡的 CVE，處理後從 `late` 移除。
-- 以比對用的紀錄目前的分數篩選：`rescored` 記的是第一次的分數，之後改過時不用它。
-- 比對用的完整紀錄從最早要處理的日子到今天的 delta 重新讀取。讀不到紀錄的 CVE 列入 `late`，下次再試；每日紀錄的分數低於 `watchlist.cvss` 的不列入。讀到的比每日紀錄舊時，改用關注清單的紀錄；關注清單也沒有時，同樣列入 `late`，不顯示舊的分數與修補版本。
+- 每日摘要的段落處理 `digest.last_day` 之後到昨天的 `daily/` 紀錄：這些日子的列、`rescored` 與 `late`，最多回溯 7 天；沒有 `last_day` 時只處理昨天。更早的日子只處理 `late` 裡的 CVE，處理後從 `late` 移除。每筆 CVE 要不要比對，依它的列的 `matched` 判斷（見「狀態檔」）。已經沒有每日列的 CVE（發布日改到收錄範圍之外）不比對。
+- 以比對用的紀錄的分數判斷與顯示，比對後把這個分數記進 `matched`。`rescored` 記的是第一次的分數，不用它。摘要讀到的版本比 `cve` 套用的新時，之後 `cve` 套用同一個版本不會再列一次。
+- 比對用的完整紀錄從最早要處理的日子到今天的 delta 重新讀取。讀不到紀錄的 CVE 列入 `late`，下次再試；每日紀錄的分數低於 `watchlist.cvss` 的不必讀紀錄，直接記下比對過。讀到的比每日紀錄舊時，改用關注清單的紀錄；關注清單也沒有時，同樣列入 `late`，不顯示舊的分數與修補版本。
+- 沒有技術棧清單時不讀取紀錄，各列照樣記下 `matched`。
 - 重新讀取今天或昨天的 delta 失敗時，摘要略過技術棧段落，其他段落照常發送；`last_day` 與 `late` 不變，結束碼 `1`。更早的日子讀取失敗時只略過那天。
 - KEV 推播用同一份清單比對 KEV 欄位與 CVE 紀錄，命中時加一行「命中你的技術棧」。
 - EPSS 段落的項目命中時，在該行加註命中的產品。

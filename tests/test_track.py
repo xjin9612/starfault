@@ -13,7 +13,7 @@ from starfault.epss import EpssData
 from starfault.http import Http
 from starfault.kev import parse_catalog
 from starfault.records import parse_record
-from starfault.state import Daily, Row, State, Unconfirmed, Watch
+from starfault.state import UNSCORED, Daily, Row, State, Unconfirmed, Watch
 from starfault.track import (
     apply_epss,
     apply_records,
@@ -183,6 +183,60 @@ def test_rows_without_a_version_are_updated(tmp_path: Path) -> None:
     assert (row.score, row.updated) == (8.0, datetime(2026, 11, 25, tzinfo=UTC))
     # 沒有更新的列維持原本的格式。
     assert state.load_daily(day).to_json()["new"][1] == old_format["new"][1]
+
+
+_VERSION = datetime(2026, 11, 25, tzinfo=UTC)
+
+
+@pytest.mark.parametrize(
+    ("row", "tail"),
+    [
+        (Row(5.0, "medium"), []),
+        (Row(5.0, "medium", updated=_VERSION), ["2026-11-25T00:00:00Z"]),
+        (Row(5.0, "medium", matched=5.0), [None, 5.0]),
+        (Row(None, "none", updated=_VERSION, matched=UNSCORED), ["2026-11-25T00:00:00Z", -1.0]),
+    ],
+)
+def test_daily_row_leaves_out_trailing_fields_without_a_value(row: Row, tail: list[Any]) -> None:
+    daily = Daily(date(2026, 11, 25), new={"CVE-2026-94001": row})
+    assert daily.to_json()["new"] == [["CVE-2026-94001", row.score, row.sev, None, *tail]]
+    assert Daily.from_json(daily.to_json()).new == daily.new
+
+
+def test_rows_whose_turn_has_passed_get_matched(tmp_path: Path) -> None:
+    """技術棧段落處理過的日子裡，沒有 matched 也不在 late 的列補上 matched 並存檔。"""
+    state = State(tmp_path)
+    processed, waiting = date(2026, 11, 24), date(2026, 11, 26)
+    rows = {
+        "CVE-2026-94001": Row(8.0, "high"),
+        "CVE-2026-94002": Row(None, "none"),
+        "CVE-2026-94003": Row(8.0, "high"),
+        "CVE-2026-94004": Row(6.0, "medium"),
+        "CVE-2026-94005": Row(8.0, "high", matched=5.0),
+        "CVE-2026-94006": Row(8.0, "high"),
+    }
+    state.save_daily(Daily(processed, new=rows, late={"CVE-2026-94003"}))
+    state.save_daily(Daily(date(2026, 11, 25), late={"CVE-2026-94006"}))
+    state.save_daily(
+        Daily(
+            waiting,
+            new={"CVE-2026-94007": Row(8.0, "high")},
+            rescored={"CVE-2026-94004": (6.0, "medium")},
+        )
+    )
+    state.save_digest_day(date(2026, 11, 25))
+    apply_records(state, [], CFG, TODAY, set(), SINCE)
+    assert {i: r.matched for i, r in state.load_daily(processed).new.items()} == {
+        "CVE-2026-94001": 8.0,
+        "CVE-2026-94002": UNSCORED,
+        # 還在那天的 late 裡等。
+        "CVE-2026-94003": None,
+        # 第一次的分數記在還沒處理的日子、列在另一天的 late：當成比對時還沒有分數。
+        "CVE-2026-94004": UNSCORED,
+        "CVE-2026-94005": 5.0,
+        "CVE-2026-94006": UNSCORED,
+    }
+    assert state.load_daily(waiting).new["CVE-2026-94007"].matched is None
 
 
 def test_rejected_record_is_removed_from_rescored(tmp_path: Path) -> None:

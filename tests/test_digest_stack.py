@@ -1,4 +1,4 @@
-"""每日摘要的技術棧段落：每筆 CVE 何時比對、用哪個分數篩選。
+"""每日摘要的技術棧段落：每筆 CVE 何時比對、用哪個分數篩選、列出幾次。
 
 時區是 Asia/Taipei，全發模式。22:30Z 的執行在台灣是隔天 06:30，摘要處理到台灣的前一天。
 """
@@ -11,8 +11,8 @@ from typing import Any
 
 import pytest
 
-from starfault.state import State
-from tests.builders import FIXTURES, config_text, cve, kev_feed, kev_item
+from starfault.state import UNSCORED, State
+from tests.builders import FIXTURES, config_text, cve, drop_versions, kev_feed, kev_item
 from tests.conftest import Run
 from tests.fakes import FakeSources
 
@@ -68,16 +68,18 @@ def test_cve_scored_before_it_is_matched_is_listed_once(
 ) -> None:
     """24 日發布、未評分，25 日 02:00 補上 8.0，都在第一次摘要之前。
 
-    rescored 記在 25 日；24 日的段落列出時已經有分數，25 日的段落不再列一次。
+    rescored 與 late 記在 25 日；24 日的段落列出時已經有分數，25 日的段落不再列一次。
     """
     published = "2026-11-24T15:00:00Z"
     daily(24, _hit(published, score=None), hour=15, digest=False)
     daily(24, _hit(published, "24T18", score=None, adp_score=8.0))
     assert _listed(fake) == ["8.0"]
     state = State(workdir / "state")
-    assert state.load_daily(day(25)).prescored == {CID}
+    assert state.load_daily(day(24)).new[CID].matched == 8.0
+    assert CID in state.load_daily(day(25)).rescored and state.load_daily(day(25)).late == {CID}
     daily(25)
     assert _listed(fake) == ["8.0"]
+    assert state.load_daily(day(25)).late == set()
 
 
 def test_cve_scored_after_it_is_matched_is_listed_again(daily: Any, fake: FakeSources) -> None:
@@ -136,7 +138,8 @@ def test_score_raised_to_the_threshold_after_matching_is_listed(
     assert _listed(fake) == []
     daily(25, _hit(published, "25T05", score=8.0), digest=False)
     state = State(workdir / "state")
-    assert state.load_daily(day(24)).late == {CID}
+    # 記在更新那天，不是發布日。
+    assert state.load_daily(day(25)).late == {CID} and state.load_daily(day(24)).late == set()
     daily(25, _hit(published, "25T05", score=8.0))
     assert _listed(fake) == ["8.0"]
     # 已經列出過，分數在門檻以上再變動時不再列。
@@ -144,13 +147,28 @@ def test_score_raised_to_the_threshold_after_matching_is_listed(
     assert _listed(fake) == ["8.0"]
 
 
-def test_score_raised_exactly_to_the_threshold_is_listed(daily: Any, fake: FakeSources) -> None:
+def test_score_raised_exactly_to_the_threshold_is_listed(
+    daily: Any, fake: FakeSources, workdir: Path
+) -> None:
     published = "2026-11-24T12:00:00Z"
     daily(24, _hit(published, score=6.9))
     daily(25, _hit(published, "25T05", score=7.0))
     assert _listed(fake) == ["7.0"]
-    # 列出時已經達到門檻，之後再升分不算。
+    # 列出時已經達到門檻，之後再升分不算，也不留下待比對的紀錄。
+    daily(26, _hit(published, "26T05", score=8.0), digest=False)
+    state = State(workdir / "state")
+    assert not any(state.load_daily(d).late for d in state.daily_days())
     daily(26, _hit(published, "26T05", score=8.0))
+    assert _listed(fake) == ["7.0"]
+
+
+def test_cve_listed_exactly_at_the_threshold_is_not_listed_again_when_it_moves(
+    daily: Any, fake: FakeSources
+) -> None:
+    """7.0 時列出過；發布日改到還沒處理的日子，分數也升到 8.0。"""
+    daily(25, _hit("2026-11-25T03:00:00Z", score=7.0))
+    daily(26, _hit("2026-11-26T03:00:00Z", "26T05", score=8.0))
+    daily(27)
     assert _listed(fake) == ["7.0"]
 
 
@@ -161,9 +179,12 @@ def test_moved_cve_is_listed_when_its_score_reaches_the_threshold(
     daily(25, _hit("2026-11-25T03:00:00Z", score=5.0))
     daily(26, _hit("2026-11-26T03:00:00Z", "26T03", score=5.0), hour=4, digest=False)
     state = State(workdir / "state")
-    assert state.load_daily(day(26)).checked == {CID}
+    assert state.load_daily(day(26)).new[CID].matched == 5.0
+    daily(26, _hit("2026-11-26T03:00:00Z", "26T05", score=8.0), hour=6, digest=False)
+    assert state.load_daily(day(26)).late == {CID}
     daily(26, _hit("2026-11-26T03:00:00Z", "26T05", score=8.0))
-    assert state.load_daily(day(26)).checked == set()
+    assert _listed(fake) == ["8.0"]
+    daily(27)
     assert _listed(fake) == ["8.0"]
 
 
@@ -190,6 +211,31 @@ def test_cve_scored_on_a_processed_day_is_listed_by_the_next_digest(
     assert State(workdir / "state").load_daily(day(25)).late == {CID}
     daily(26, _hit(published, "25T10", score=8.0))
     assert _listed(fake) == ["未評分", "8.0"]
+
+
+@pytest.mark.parametrize("applied", [5.0, None], ids=["raised", "first-score"])
+def test_record_newer_than_the_row_is_not_listed_again_when_cve_applies_it(
+    daily: Any, run: Run, fake: FakeSources, workdir: Path, applied: float | None
+) -> None:
+    """cve 在 22:30Z 讀到 applied；摘要 23:30Z 才執行，這時 23 時的 hourly 已經是 8.0 的版本。
+
+    摘要照 8.0 列出。之後 cve 套用同一個版本，備援排程與隔天的摘要都不再列。
+    """
+    published = "2026-11-25T03:00:00Z"
+    daily(25, _hit(published, score=applied), digest=False)
+    del fake.eod[day(25)]
+    newer = _hit(published, "25T22", score=8.0)
+    fake.hourly[day(25), 23] = [newer]
+    assert run("digest", now=at(25, 23), watchlist=WATCHLIST) == 0
+    assert _listed(fake) == ["8.0"]
+    state = State(workdir / "state")
+    row = state.load_daily(day(25)).new[CID]
+    assert (row.score, row.matched) == (applied, 8.0)
+    fake.eod[day(25)] = [newer]
+    daily(26, hour=3)
+    daily(26)
+    assert state.load_digest_day() == day(26) and state.load_daily(day(26)).late == set()
+    assert _listed(fake) == ["8.0"]
 
 
 @pytest.mark.parametrize(("applied", "current", "listed"), [(5.0, 8.0, ["8.0"]), (8.0, 5.0, [])])
@@ -236,8 +282,55 @@ def test_cve_scored_long_after_an_unprocessed_day_is_listed(
     assert run("cve", "--backfill-days", "13", now=at(24)) == 0
     state.save_digest_day(day(10))
     daily(25, _hit(published, "25T10", score=8.0))
-    assert state.load_daily(day(25)).prescored == set()
     assert _listed(fake) == ["8.0"]
+
+
+def test_score_raised_long_after_publication_is_listed(
+    run: Run, daily: Any, fake: FakeSources, workdir: Path
+) -> None:
+    """發布超過 7 天才升到門檻：記在更新那天，不受發布日的期限影響。"""
+    state = State(workdir / "state")
+    published = "2026-11-12T03:00:00Z"
+    fake.eod[day(12)] = [_hit(published, score=5.0)]
+    for d in range(11, 24):
+        fake.eod.setdefault(day(d), [])
+    fake.hourly[day(24), 22] = []
+    assert run("cve", "--backfill-days", "13", now=at(24)) == 0
+    state.save_digest_day(day(24))
+    daily(25, _hit(published, "25T10", score=8.0))
+    assert _listed(fake) == ["8.0"]
+    daily(26)
+    assert _listed(fake) == ["8.0"]
+
+
+def test_old_update_is_not_kept_for_matching(
+    run: Run, daily: Any, fake: FakeSources, workdir: Path
+) -> None:
+    """補讀到 14 日的升分，距今超過 7 天：摘要不會再處理那天，不留下待比對的紀錄。"""
+    state = State(workdir / "state")
+    published = "2026-11-12T03:00:00Z"
+    fake.eod[day(12)] = [_hit(published, score=5.0)]
+    for d in range(11, 24):
+        fake.eod.setdefault(day(d), [])
+    fake.hourly[day(24), 22] = []
+    assert run("cve", "--backfill-days", "13", now=at(24)) == 0
+    state.save_digest_day(day(24))
+    fake.eod[day(14)] = [_hit(published, "14T03", score=8.0)]
+    fake.hourly[day(25), 22] = []
+    assert run("cve", "--backfill-days", "14", now=at(25)) == 0
+    assert state.load_daily(day(12)).new[CID].score == 8.0
+    assert state.load_daily(day(14)).late == set()
+
+
+def test_late_cve_does_not_bring_back_the_rest_of_its_day(daily: Any, fake: FakeSources) -> None:
+    """24 日處理過之後才讀到另一筆 24 日的 CVE：下一次只列晚到的那一筆。"""
+    other = "CVE-2026-94002"
+    published = "2026-11-24T10:00:00Z"
+    daily(24, _hit(published, score=8.0))
+    late = cve(other, vendor="Quillstore", product="Quillstore", published=published, score=7.5)
+    daily(25, late)
+    hits = [line for m in fake.sent for line in m.text.splitlines() if "Quillstore：" in line]
+    assert [(CID in line, other in line) for line in hits] == [(True, False), (False, True)]
 
 
 def test_score_raised_before_matching_is_listed_once(daily: Any, fake: FakeSources) -> None:
@@ -256,7 +349,9 @@ def test_cve_moved_to_a_day_not_processed_yet_is_not_listed_again(
     assert _listed(fake) == ["8.0"]
     daily(26, _hit("2026-11-26T03:00:00Z", "26T03", score=8.0))
     state = State(workdir / "state")
-    assert CID in state.load_daily(day(26)).new and state.load_daily(day(26)).checked == {CID}
+    assert state.load_daily(day(26)).new[CID].matched == 8.0
+    assert _listed(fake) == ["8.0"]
+    daily(27)
     assert _listed(fake) == ["8.0"]
 
 
@@ -279,8 +374,6 @@ def test_moved_cve_is_listed_when_it_gets_its_first_score(
     daily(25, _hit("2026-11-25T03:00:00Z", score=None))
     daily(26, _hit("2026-11-26T03:00:00Z", "26T03", score=None), hour=4, digest=False)
     daily(26, _hit("2026-11-26T03:00:00Z", "26T05", score=8.0))
-    state = State(workdir / "state")
-    assert state.load_daily(day(26)).prescored == set()
     assert _listed(fake) == ["未評分", "8.0"]
     daily(27)
     assert _listed(fake) == ["未評分", "8.0"]
@@ -291,9 +384,9 @@ def test_rejected_cve_leaves_no_marks(daily: Any, workdir: Path) -> None:
     daily(24, _hit(published, score=None), hour=15, digest=False)
     daily(24, _hit(published, "24T18", score=8.0), digest=False)
     state = State(workdir / "state")
-    assert state.load_daily(day(25)).prescored == {CID}
+    assert state.load_daily(day(25)).late == {CID}
     daily(25, cve(CID, state="REJECTED", updated="2026-11-25T10:00:00Z"), digest=False)
-    assert state.load_daily(day(25)).prescored == set()
+    assert state.load_daily(day(25)).late == set()
     assert CID not in state.load_daily(day(25)).rescored
 
 
@@ -325,3 +418,318 @@ def test_unreadable_rescored_cve_waits_only_if_its_current_score_passes(
     fake.hourly[day(25), 21] = []
     assert run("digest", now=at(25), watchlist=WATCHLIST) == 0
     assert state.load_daily(day(25)).late == set() and state.load_digest_day() == day(25)
+
+
+def test_cve_moved_out_of_range_is_not_matched_again(
+    daily: Any, fake: FakeSources, workdir: Path
+) -> None:
+    """補上分數之後，發布日改到收錄範圍之前：列已經移除，不再比對。"""
+    published = "2026-11-24T15:00:00Z"
+    daily(24, _hit(published, score=None))
+    daily(25, _hit(published, "25T05", score=8.0), hour=6, digest=False)
+    daily(25, _hit("2026-11-20T15:00:00Z", "25T09", score=8.0))
+    state = State(workdir / "state")
+    assert CID in state.load_daily(day(25)).rescored
+    assert not any(CID in state.load_daily(d).new for d in state.daily_days())
+    assert _listed(fake) == ["未評分"]
+    assert state.load_daily(day(25)).late == set()
+
+
+def test_score_raised_while_its_first_score_waits_is_listed_once(
+    daily: Any, fake: FakeSources, workdir: Path
+) -> None:
+    """未評分時列出過。第一次的分數 5.0 記在還沒處理的 26 日，那天處理之前又升到 8.0。
+
+    rescored 在 26 日、late 在 27 日，兩天都要比對這筆：只列一次。
+    """
+    published = "2026-11-24T02:00:00Z"
+    daily(24, _hit(published, score=None))
+    daily(25, _hit(published, "25T17", score=5.0))
+    state = State(workdir / "state")
+    assert CID in state.load_daily(day(26)).rescored
+    daily(26, _hit(published, "26T17", score=8.0))
+    assert state.load_daily(day(27)).late == {CID}
+    assert _listed(fake) == ["未評分", "8.0"]
+    daily(27)
+    daily(28)
+    assert _listed(fake) == ["未評分", "8.0"]
+
+
+def test_score_removed_and_added_back_at_the_threshold_is_listed(
+    daily: Any, fake: FakeSources
+) -> None:
+    """未評分 → 6.5 → 分數被移除 → 8.0：第一次達到門檻，列出。"""
+    published = "2026-11-24T02:00:00Z"
+    daily(24, _hit(published, score=None))
+    daily(25, _hit(published, "25T05", score=6.5))
+    daily(26, _hit(published, "26T05", score=None))
+    daily(27, _hit(published, "27T05", score=8.0))
+    daily(28)
+    assert _listed(fake) == ["未評分", "8.0"]
+
+
+def test_unscored_cve_is_not_listed_again_when_its_score_is_removed(
+    daily: Any, fake: FakeSources, workdir: Path
+) -> None:
+    """未評分時列出過；補上 6.5（rescored 記在還沒處理的 26 日）之後分數又被移除。"""
+    published = "2026-11-24T02:00:00Z"
+    daily(24, _hit(published, score=None))
+    daily(25, _hit(published, "25T17", score=6.5), digest=False)
+    assert CID in State(workdir / "state").load_daily(day(26)).rescored
+    daily(26, _hit(published, "26T05", score=None))
+    daily(27)
+    assert _listed(fake) == ["未評分"]
+
+
+@pytest.mark.parametrize("dip", [5.0, None])
+def test_cve_listed_at_the_threshold_is_not_listed_again(
+    daily: Any, fake: FakeSources, dip: float | None
+) -> None:
+    """列出過門檻以上的分數：降到門檻以下再升回來、分數被移除再補上，都不再列。"""
+    published = "2026-11-24T02:00:00Z"
+    daily(24, _hit(published, score=8.0))
+    daily(25, _hit(published, "25T05", score=dip))
+    daily(26, _hit(published, "26T05", score=9.5))
+    daily(27)
+    assert _listed(fake) == ["8.0"]
+
+
+def test_cve_scored_while_the_digest_is_down_is_listed_when_it_resumes(
+    daily: Any, fake: FakeSources, workdir: Path
+) -> None:
+    """14 日發布、未評分，摘要從 14 日起停了 8 天，19 日補上 8.0。
+
+    23 日恢復時 14 日的列已經超過回溯範圍，由 19 日的 rescored 比對。
+    """
+    state = State(workdir / "state")
+    published = "2026-11-14T03:00:00Z"
+    daily(13)
+    daily(14, _hit(published, score=None), digest=False)
+    for d in (15, 16, 17):
+        daily(d, digest=False)
+    daily(18, _hit(published, "18T17", score=8.0), digest=False)
+    assert CID in state.load_daily(day(19)).rescored
+    for d in (19, 20, 21):
+        daily(d, digest=False)
+    daily(22)
+    assert state.load_digest_day() == day(22)
+    assert _listed(fake) == ["8.0"]
+    daily(23)
+    assert _listed(fake) == ["8.0"]
+
+
+def test_cve_moved_while_its_first_score_waits_is_listed_once(
+    daily: Any, fake: FakeSources, workdir: Path
+) -> None:
+    """未評分時列出過；第一次的分數晚到，記在處理過的 24 日。下一次摘要之前發布日改到今天。"""
+    daily(24, _hit("2026-11-24T02:00:00Z", score=None))
+    state = State(workdir / "state")
+    daily(25, _hit("2026-11-24T02:00:00Z", "24T10", score=8.0), hour=5, digest=False)
+    assert state.load_daily(day(24)).late == {CID}
+    moved = _hit("2026-11-25T17:00:00Z", "25T18", score=8.0)
+    daily(25, moved)
+    assert CID in state.load_daily(day(26)).new
+    assert _listed(fake) == ["未評分", "8.0"]
+    daily(26, moved)
+    daily(27)
+    assert _listed(fake) == ["未評分", "8.0"]
+
+
+def test_raised_floor_lists_a_cve_that_reaches_it(
+    daily: Any, fake: FakeSources, workdir: Path
+) -> None:
+    """8.0 時列出過；watchlist.cvss 調高到 9.0 之後升到 9.5，對新的門檻是第一次達到。"""
+    published = "2026-11-24T02:00:00Z"
+    daily(24, _hit(published, score=8.0))
+    text = config_text(subscribe=False, watchlist__cvss=9.0)
+    (workdir / "config.toml").write_text(text, encoding="utf-8")
+    daily(25, _hit(published, "25T05", score=9.5))
+    assert _listed(fake) == ["8.0", "9.5"]
+
+
+def test_matched_does_not_depend_on_hits(daily: Any, workdir: Path) -> None:
+    """matched 記在公開的狀態檔：有沒有命中都記比對時的分數。"""
+    published = "2026-11-24T02:00:00Z"
+    scores = {"CVE-2026-94002": 7.5, "CVE-2026-94003": None, "CVE-2026-94004": 5.0}
+    daily(
+        24,
+        _hit(published, score=8.0),
+        *(cve(i, published=published, score=s) for i, s in scores.items()),
+    )
+    rows = State(workdir / "state").load_daily(day(24)).new
+    assert {i: r.matched for i, r in rows.items()} == {
+        CID: 8.0,
+        "CVE-2026-94002": 7.5,
+        "CVE-2026-94003": UNSCORED,
+        "CVE-2026-94004": 5.0,
+    }
+
+
+def test_digest_without_a_watchlist_marks_rows_and_reads_no_records(
+    daily: Any, run: Run, fake: FakeSources, workdir: Path
+) -> None:
+    """沒有技術棧清單時照樣記下比對過，不讀取 delta；之後加上清單，只有升到門檻的才列。"""
+    published = "2026-11-24T02:00:00Z"
+    low = "CVE-2026-94002"
+
+    def other(score: float, updated: str | None = None) -> dict[str, Any]:
+        return cve(
+            low,
+            vendor="Quillstore",
+            product="Quillstore",
+            published=published,
+            updated=updated,
+            score=score,
+        )
+
+    daily(24, _hit(published, score=8.0), other(5.0), digest=False)
+    fake.requested.clear()
+    assert run("digest", now=at(24)) == 0
+    assert fake.requested == []
+    rows = State(workdir / "state").load_daily(day(24)).new
+    assert {i: r.matched for i, r in rows.items()} == {CID: 8.0, low: 5.0}
+    daily(25, _hit(published, "25T05", score=9.5), other(8.5, "2026-11-25T05:00:00Z"))
+    hits = [line for m in fake.sent for line in m.text.splitlines() if "Quillstore：" in line]
+    assert len(hits) == 1 and low in hits[0]
+
+
+def test_row_compared_before_matched_was_recorded_is_not_listed_again(
+    daily: Any, fake: FakeSources, workdir: Path
+) -> None:
+    """列只有四欄的狀態檔：處理過的日子裡的列當成以目前的分數比對過。
+
+    之後發布日改到還沒處理的日子，分數降下又升回來，都不再列。
+    """
+    daily(24, _hit("2026-11-24T02:00:00Z", score=8.0))
+    drop_versions(workdir / "state")
+    daily(25, _hit("2026-11-25T17:00:00Z", "25T18", score=5.0))
+    state = State(workdir / "state")
+    assert state.load_daily(day(26)).new[CID].matched == 8.0
+    daily(26, _hit("2026-11-25T17:00:00Z", "26T05", score=9.5))
+    daily(27)
+    assert _listed(fake) == ["8.0"]
+
+
+@pytest.mark.parametrize(("later", "listed"), [(8.0, ["未評分", "8.0"]), (None, ["未評分"])])
+def test_first_score_waiting_in_an_old_state_file_is_listed_once(
+    daily: Any,
+    fake: FakeSources,
+    workdir: Path,
+    later: float | None,
+    listed: list[str],
+) -> None:
+    """列只有四欄的狀態檔：未評分時列出過，第一次的分數記在還沒處理的日子的 rescored。
+
+    當成比對時還沒有分數。later 是那天處理時的分數：分數又被移除的不再列一次未評分。
+    """
+    published = "2026-11-24T02:00:00Z"
+    daily(24, _hit(published, score=None))
+    daily(25, _hit(published, "25T17", score=6.5 if later is None else later), digest=False)
+    state = State(workdir / "state")
+    drop_versions(state.root)
+    waiting = state.load_daily(day(26))
+    assert CID in waiting.rescored
+    waiting.late = set()
+    state.save_daily(waiting)
+    daily(26, _hit(published, "26T05", score=later))
+    assert state.load_daily(day(24)).new[CID].matched == (UNSCORED if later is None else later)
+    daily(27)
+    assert _listed(fake) == listed
+
+
+def test_unscored_row_from_an_old_state_file_is_not_listed_again_when_it_moves(
+    daily: Any, fake: FakeSources, workdir: Path
+) -> None:
+    """列只有四欄的狀態檔：未評分時列出過，之後發布日改到還沒處理的日子。"""
+    daily(24, _hit("2026-11-24T02:00:00Z", score=None))
+    drop_versions(workdir / "state")
+    daily(25, _hit("2026-11-25T17:00:00Z", "25T18", score=None))
+    assert State(workdir / "state").load_daily(day(26)).new[CID].matched == UNSCORED
+    daily(26)
+    assert _listed(fake) == ["未評分"]
+    daily(27, _hit("2026-11-25T17:00:00Z", "27T05", score=8.0))
+    daily(28)
+    assert _listed(fake) == ["未評分", "8.0"]
+
+
+def test_first_score_already_listed_in_an_old_state_file_is_not_listed_again(
+    daily: Any, fake: FakeSources, workdir: Path
+) -> None:
+    """列只有四欄的狀態檔：rescored 那天處理過了，補上的分數已經列出，不算還在等。"""
+    published = "2026-11-24T02:00:00Z"
+    daily(24, _hit(published, score=None))
+    daily(25, _hit(published, "25T05", score=8.0))
+    assert _listed(fake) == ["未評分", "8.0"]
+    drop_versions(workdir / "state")
+    daily(26, _hit(published, "26T05", score=5.0))
+    daily(27, _hit(published, "27T05", score=9.5))
+    daily(28)
+    assert _listed(fake) == ["未評分", "8.0"]
+
+
+def test_digest_alone_on_an_old_state_file_does_not_list_again(
+    daily: Any, run: Run, fake: FakeSources, workdir: Path
+) -> None:
+    """列只有四欄的狀態檔，沒有先執行 cve 就執行摘要。
+
+    未評分時列出過，補上 6.5 之後分數又被移除；rescored 在還沒處理的 26 日。
+    """
+    published = "2026-11-24T02:00:00Z"
+    daily(24, _hit(published, score=None))
+    daily(25, _hit(published, "25T17", score=6.5), digest=False)
+    daily(26, _hit(published, "26T04", score=None), hour=5, digest=False)
+    state = State(workdir / "state")
+    drop_versions(state.root)
+    assert CID in state.load_daily(day(26)).rescored
+    assert run("digest", now=at(26), watchlist=WATCHLIST) == 0
+    assert state.load_digest_day() == day(26)
+    assert _listed(fake) == ["未評分"]
+
+
+def test_matching_a_moved_row_keeps_the_other_cves_waiting_on_its_new_day(
+    daily: Any, fake: FakeSources, workdir: Path
+) -> None:
+    """晚到的列在比對前搬到今天，由原來那天的 late 比對；今天的 late 裡另一筆照樣等到明天。"""
+    other = "CVE-2026-94002"
+
+    def raised(score: float, updated: str | None = None) -> dict[str, Any]:
+        return cve(
+            other,
+            vendor="Quillstore",
+            product="Quillstore",
+            published="2026-11-23T02:00:00Z",
+            updated=updated,
+            score=score,
+        )
+
+    daily(23, raised(5.0))
+    daily(24)
+    daily(25, _hit("2026-11-24T03:00:00Z", score=8.0), hour=3, digest=False)
+    state = State(workdir / "state")
+    assert state.load_daily(day(24)).late == {CID}
+    # 台灣 26 日凌晨：發布日改到 26 日，另一筆升到 8.0。
+    moved = _hit("2026-11-25T17:00:00Z", "25T18", score=8.0)
+    daily(25, moved, raised(8.0, "2026-11-25T18:00:00Z"))
+    assert state.load_daily(day(26)).new[CID].matched == 8.0
+    assert state.load_daily(day(26)).late == {other}
+    daily(26, moved, raised(8.0, "2026-11-25T18:00:00Z"))
+    daily(27)
+    hits = [line for m in fake.sent for line in m.text.splitlines() if "Quillstore：" in line]
+    assert [(CID in line, other in line) for line in hits] == [(True, False), (False, True)]
+
+
+def test_first_score_waiting_in_late_in_an_old_state_file_is_listed(
+    daily: Any, fake: FakeSources, workdir: Path
+) -> None:
+    """列只有四欄的狀態檔：未評分時列出過，第一次的分數記在處理過的 25 日的 late。"""
+    published = "2026-11-24T15:00:00Z"
+    daily(24, _hit(published, score=None))
+    daily(25)
+    daily(26, _hit(published, "25T10", score=8.0), hour=3, digest=False)
+    state = State(workdir / "state")
+    drop_versions(state.root)
+    assert state.load_daily(day(25)).late == {CID}
+    daily(26, _hit(published, "25T10", score=8.0))
+    assert _listed(fake) == ["未評分", "8.0"]
+    daily(27)
+    assert _listed(fake) == ["未評分", "8.0"]

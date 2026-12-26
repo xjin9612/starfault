@@ -22,7 +22,7 @@ from starfault.http import FetchError
 from starfault.kev import CATALOG_URL, KevEntry
 from starfault.messages import Messages
 from starfault.records import CveRecord
-from starfault.state import DIGEST_MAX_DAYS, Row, State, iso_now
+from starfault.state import DIGEST_MAX_DAYS, UNSCORED, Row, State, backfill_matched, iso_now
 from starfault.telegram import Button
 from starfault.track import CRITICAL_DAYS, local_date
 from starfault.translate import lookup
@@ -215,6 +215,8 @@ class Digest:
     last_day: date | None = None
     # 處理過的日子 → 仍讀不到完整紀錄、留給下一次摘要的 CVE。
     late: dict[date, set[str]] = field(default_factory=dict)
+    # 列所在的日子 → 這次比對過的 CVE → Row.matched。
+    matched: dict[date, dict[str, float]] = field(default_factory=dict)
     # 統計，寫進 log；不含技術棧。
     epss: int = 0
     critical: int = 0
@@ -246,64 +248,67 @@ def _stack_section(
     late: Sequence[date],
     today: date,
     load_records: LoadRecords,
-) -> tuple[list[str], dict[date, set[str]]]:
-    """比對 days 還沒比對過的 CVE 與 late 各日晚到的 CVE。回傳段落與 Digest.late。
+) -> tuple[list[str], dict[date, set[str]], dict[date, dict[str, float]]]:
+    """比對 days 各日的列與 rescored，以及 days 與 late 各日的 late。
 
-    以比對用的紀錄的分數篩選；沒有可用的紀錄時，依每日紀錄的分數決定要不要留到下一次。
+    回傳 (段落, Digest.late, Digest.matched)。一筆 CVE 沒比對過，或分數達到 watchlist.cvss 而
+    上次比對時還沒達到，才比對；以比對用的紀錄的分數判斷，沒有可用的紀錄時用每日紀錄的。
+    沒有技術棧清單時不讀取紀錄，照樣記下比對過。
     """
     cfg, m = ctx.cfg, ctx.messages
-    # CVE → (每日紀錄的分數, 所屬的日子)
-    candidates: dict[str, tuple[float | None, date]] = {}
-    for day in sorted({*days, *late}):
-        daily = state.load_daily(day)
+    floor = cfg.watchlist.cvss
+    dailies = {day: state.load_daily(day) for day in state.daily_days()}
+    # cve 每次執行都會補；單獨執行摘要時這裡補上，只用來判斷，不寫回。
+    backfill_matched(dailies, state.load_digest_day())
+    # CVE → 要比對它的日子
+    candidates: dict[str, date] = {}
+    for day in sorted({*days, *late} & dailies.keys()):
+        daily = dailies[day]
+        ids = set(daily.late)
         if day in days:
-            new = daily.new.keys() - daily.checked
-            rescored = daily.rescored.keys() - daily.prescored
-        else:
-            new = daily.new.keys() & daily.late
-            rescored = daily.rescored.keys() & daily.late
-        for cve_id in rescored:
-            candidates[cve_id] = (daily.rescored[cve_id][0], day)
-        for cve_id in new:
-            candidates[cve_id] = (daily.new[cve_id].score, day)
+            ids |= daily.new.keys() | daily.rescored.keys()
+        candidates |= dict.fromkeys(ids, day)
+    # 發布日改到收錄範圍之外的 CVE 已經沒有列，讀到的紀錄也比不出新舊：不比對。
+    home = {i: day for day, daily in dailies.items() for i in daily.new if i in candidates}
     remaining: dict[date, set[str]] = {day: set() for day in (*days, *late)}
-    # 晚到的 CVE 出現在寫入那天的 delta，不在發布日的。
-    records = dict(load_records(utc_days(date_range(min(remaining), today), cfg)))
-    rows = {
-        i: row
-        for day in state.daily_days()
-        for i, row in state.load_daily(day).new.items()
-        if i in candidates
-    }
+    records: Mapping[str, CveRecord] = {}
+    if ctx.watchlist:
+        # 晚到的 CVE 出現在寫入那天的 delta，不在發布日的。
+        records = load_records(utc_days(date_range(min(remaining), today), cfg))
     kev = ctx.view.kev_state.entries if ctx.view.kev_state else {}
+    matched: dict[date, dict[str, float]] = {}
     lines: list[tuple[float, str, str]] = []
-    for cve_id in sorted(candidates):
-        known, day = candidates[cve_id]
-        row = rows.get(cve_id)
-        if row:
-            # rescored 記的是第一次的分數，之後改過時以列為準。
-            known = row.score
+    for cve_id in sorted(home):
+        row = dailies[home[cve_id]].new[cve_id]
+        seen = row.matched
         entry = ctx.view.get(cve_id)
         # delta 只讀得到較舊的備援檔時，改用關注清單的紀錄。
         found = [r for r in (records.get(cve_id), entry.record if entry else None) if r]
         record = max(found, key=lambda r: r.updated or _OLDEST, default=None)
-        if record is None or _older(record, row):
-            if known is None or known >= cfg.watchlist.cvss:
-                remaining[day].add(cve_id)
+        if record is not None and _older(record, row):
+            # 不顯示舊的分數與修補版本。
+            record = None
+        if record is not None and record.rejected:
             continue
-        score = record.cvss.score if record.cvss else None
-        if record.rejected or (score is not None and score < cfg.watchlist.cvss):
+        score = row.score if record is None else record.cvss.score if record.cvss else None
+        if seen is not None and (score is None or not seen < floor <= score):
             continue
-        pairs = record_pairs(record) + (kev_pairs(kev[cve_id]) if cve_id in kev else [])
-        hits = ctx.watchlist.match_pairs(pairs)
-        if not hits:
-            continue
-        lines.append((score if score is not None else -1.0, cve_id, _stack_line(ctx, record, hits)))
+        current = UNSCORED if score is None else score
+        if score is None or score >= floor:
+            if ctx.watchlist and record is None:
+                remaining[candidates[cve_id]].add(cve_id)
+                continue
+            if record is not None:
+                pairs = record_pairs(record) + (kev_pairs(kev[cve_id]) if cve_id in kev else [])
+                hits = ctx.watchlist.match_pairs(pairs)
+                if hits:
+                    lines.append((current, cve_id, _stack_line(ctx, record, hits)))
+        matched.setdefault(home[cve_id], {})[cve_id] = current
     lines.sort(key=lambda x: (-x[0], x[1]))
     if not lines:
-        return [], remaining
+        return [], remaining, matched
     head = f"<b>{_e(m.stack_section.format(n=len(lines)))}</b>"
-    return [head, *(line for _, _, line in lines)], remaining
+    return [head, *(line for _, _, line in lines)], remaining, matched
 
 
 def _stack_line(ctx: Context, record: CveRecord, hits: Sequence[Product]) -> str:
@@ -437,14 +442,15 @@ def build_digest(
         marks,
         yesterday,
         {d: set() for d in late},
-        len(epss_ids),
-        len(critical_ids),
+        epss=len(epss_ids),
+        critical=len(critical_ids),
         subscribe=subscribe,
     )
     stack: list[str] = []
-    if watchlist and (days or late):
+    if days or late:
         try:
-            stack, digest.late = _stack_section(ctx, state, days, late, today, load_records)
+            found = _stack_section(ctx, state, days, late, today, load_records)
+            stack, digest.late, digest.matched = found
         except FetchError as e:
             digest.stack_error = e
             digest.last_day = None
@@ -493,10 +499,15 @@ def send_digest(state: State, digest: Digest, send: Send, *, now: datetime) -> N
     for cve_id, reason in digest.marks:
         notified.setdefault(cve_id, {})[reason] = stamp
     state.save_notified(notified)
-    for day, ids in digest.late.items():
+    for day in sorted({*digest.late, *digest.matched}):
         daily = state.load_daily(day)
-        if daily.late != ids:
-            daily.late = ids
-            state.save_daily(daily)
+        scores = digest.matched.get(day, {})
+        ids = digest.late.get(day, daily.late)
+        if not scores and daily.late == ids:
+            continue
+        daily.late = ids
+        for cve_id, score in scores.items():
+            daily.new[cve_id].matched = score
+        state.save_daily(daily)
     if digest.last_day:
         state.save_digest_day(digest.last_day)
