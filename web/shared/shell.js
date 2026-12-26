@@ -177,11 +177,17 @@
     return out + esc(src.slice(last));
   }
 
+  /* i 落在代理對中間時退到前一格：emoji 是兩個 UTF-16 單位，切開會顯示成 �。 */
+  function charStart(text, i) {
+    const code = text.charCodeAt(i);
+    return i > 0 && code >= 0xDC00 && code <= 0xDFFF ? i - 1 : i;
+  }
+
   function snippet(text, term, radius = 24, length = 90) {
     const src = String(text || '');
     const m = findTerm(src, term);
-    const start = Math.max(0, (m?.index ?? 0) - radius);
-    return (start > 0 ? '…' : '') + markText(src.slice(start, start + length), term);
+    const start = charStart(src, Math.max(0, (m?.index ?? 0) - radius));
+    return (start > 0 ? '…' : '') + markText(src.slice(start, charStart(src, start + length)), term);
   }
 
   /* 輸入法組字中的按鍵：Enter 是確認選字，不是送出。
