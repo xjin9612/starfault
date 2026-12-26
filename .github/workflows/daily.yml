@@ -60,11 +60,14 @@ jobs:
       - name: 讀取語言
         id: locale
         continue-on-error: true
-        run: python3 -c 'import tomllib; print("locale=" + tomllib.load(open("config.toml", "rb"))["site"]["locale"])' >> "$GITHUB_OUTPUT"
+        run: python3 -c 'import tomllib; print("locale=" + tomllib.loads(open("config.toml", encoding="utf-8-sig").read())["site"]["locale"])' >> "$GITHUB_OUTPUT"
       # 只裝執行需要的相依套件，不建置 starfault 本身：建置用的 setuptools 不在 uv.lock 的 hash 驗證範圍內。
       - name: 安裝相依套件（依 uv.lock 驗證 hash）
         run: uv sync --locked --no-dev --no-install-project
 
+      # exec：步驟逾時時 runner 只對步驟的 shell 送訊號。不換掉 shell 的話，程式會留在背景，
+      # 和後面的步驟同時改狀態檔。
+      # https://github.com/actions/runner/blob/main/src/Runner.Sdk/ProcessInvoker.cs
       # 讀取還沒處理的 end_of_day delta，補上 hourly 漏抓的紀錄。
       - name: 讀取 CVE delta
         id: cve
@@ -75,16 +78,16 @@ jobs:
         # 0 以外的值一律交給 CLI 檢查，不合法時結束碼 2。
         run: |
           if [ "$BACKFILL_DAYS" != "0" ]; then
-            uv run --no-sync python -m starfault cve --backfill-days "$BACKFILL_DAYS"
+            exec uv run --no-sync python -m starfault cve --backfill-days "$BACKFILL_DAYS"
           else
-            uv run --no-sync python -m starfault cve
+            exec uv run --no-sync python -m starfault cve
           fi
 
       - name: 讀取 EPSS
         id: epss
         continue-on-error: true
         timeout-minutes: 10
-        run: uv run --no-sync python -m starfault epss
+        run: exec uv run --no-sync python -m starfault epss
 
       # 翻譯失敗時各處顯示原文，下次執行再補，所以不列入下方的各步驟結果。
       - name: 翻譯
@@ -94,7 +97,7 @@ jobs:
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-        run: uv run --no-sync python -m starfault translate
+        run: exec uv run --no-sync python -m starfault translate
 
       - name: 每日摘要
         id: digest
@@ -106,7 +109,7 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           TELEGRAM_THREAD_ID: ${{ vars.TELEGRAM_THREAD_ID }}
           STARFAULT_WATCHLIST: ${{ secrets.STARFAULT_WATCHLIST }}
-        run: uv run --no-sync python -m starfault digest
+        run: exec uv run --no-sync python -m starfault digest
 
       # 前面任何步驟失敗、甚至 job 被取消，都要嘗試保住已發送的紀錄與當天的資料。
       - name: commit 並 push 狀態
@@ -121,7 +124,7 @@ jobs:
             exit 0
           fi
           git commit -q -m "chore(state): $(date -u +%F) 每日更新"
-          # 逾時的步驟有時在 commit 之後才寫完檔案；沒有 --autostash 時 git 會拒絕 rebase。
+          # 逾時的步驟來不及結束時，會在 commit 之後才寫完檔案；沒有 --autostash 時 git 會拒絕 rebase。
           for attempt in 1 2 3; do
             if git pull --rebase --autostash -q origin "$GITHUB_REF_NAME" && git push -q origin "HEAD:$GITHUB_REF_NAME"; then
               exit 0
@@ -212,7 +215,7 @@ jobs:
       - name: 讀取語言
         id: locale
         continue-on-error: true
-        run: python3 -c 'import tomllib; print("locale=" + tomllib.load(open("config.toml", "rb"))["site"]["locale"])' >> "$GITHUB_OUTPUT"
+        run: python3 -c 'import tomllib; print("locale=" + tomllib.loads(open("config.toml", encoding="utf-8-sig").read())["site"]["locale"])' >> "$GITHUB_OUTPUT"
       - name: 安裝相依套件（依 uv.lock 驗證 hash）
         run: uv sync --locked --no-dev --no-install-project
 
