@@ -12,6 +12,7 @@ import pytest
 from starfault import cli
 from starfault import epss as epss_source
 from starfault import kev as kev_source
+from starfault.jsonio import write_json
 from starfault.records import parse_record
 from starfault.state import State
 from starfault.view import build_view, latest_epss
@@ -399,6 +400,134 @@ def test_subscribe_pushes_only_kev_that_hit(
     assert state.load_notified().keys() == {"CVE-2026-90003", "CVE-2026-90009"}
     kev = state.load_kev()
     assert kev is not None and kev.pending == {}
+
+
+LATE = "CVE-2026-90009"
+WATCHLIST = FIXTURES / "watchlist.toml"
+
+
+def _push_before_the_record(
+    run: Run, fake: FakeSources, workdir: Path, *, subscribe: bool, product: str
+) -> None:
+    """LATE 列入 KEV 時取不到 CVE 紀錄；product 是 KEV 欄位的產品。"""
+    config = config_text(subscribe=subscribe)
+    (workdir / "config.toml").write_text(config, encoding="utf-8")
+    _setup(fake)
+    assert run("kev", now=NOW) == 0
+    late = kev_item(LATE, added="2026-11-25", vendor=product, product=product)
+    fake.kev = kev_feed([A, B, late], version="2026.11.25")
+    assert [run(step, now=NOW, watchlist=WATCHLIST) for step in ("kev", "push")] == [0, 0]
+    kev = _state(workdir).load_kev()
+    assert kev is not None and (kev.pending, kev.record_due) == ({}, {LATE})
+
+
+def _record_due(workdir: Path) -> set[str]:
+    kev = _state(workdir).load_kev()
+    assert kev is not None
+    return kev.record_due
+
+
+@pytest.mark.parametrize("subscribe", [True, False], ids=["subscribe", "send-all"])
+def test_kev_is_matched_again_once_its_record_arrives(
+    run: Run, fake: FakeSources, workdir: Path, telegram: None, subscribe: bool
+) -> None:
+    """KEV 的欄位沒有命中，之後取得的 CVE 紀錄命中：再發一則，只發一次。"""
+    _push_before_the_record(run, fake, workdir, subscribe=subscribe, product="Sorell")
+    assert len(fake.sent) == (0 if subscribe else 1)
+    # 還是取不到：留著。
+    assert [run(step, now=NOW, watchlist=WATCHLIST) for step in ("kev", "push")] == [0, 0]
+    assert _record_due(workdir) == {LATE}
+    fake.sent.clear()
+    fake.records[LATE] = cve(LATE, vendor="Quillstore", product="Quillstore")
+    notified = _state(workdir).load_notified()
+    for _ in range(2):
+        assert [run(step, now=NIGHT, watchlist=WATCHLIST) for step in ("kev", "push")] == [0, 0]
+        assert [m.text.splitlines()[0] for m in fake.sent] == [f"<b>KEV 新增：{LATE}</b>"]
+        assert _record_due(workdir) == set()
+    assert "命中你的技術棧：Quillstore" in fake.sent[0].text
+    # 推播時間不變，每日摘要的筆數不重複計算。
+    assert _state(workdir).load_notified() == notified
+
+
+@pytest.mark.parametrize("product", ["Quillstore", "Sorell"], ids=["same-hit", "no-hit"])
+def test_kev_is_not_sent_again_when_its_record_adds_no_hit(
+    run: Run, fake: FakeSources, workdir: Path, telegram: None, product: str
+) -> None:
+    _push_before_the_record(run, fake, workdir, subscribe=True, product=product)
+    sent = len(fake.sent)
+    assert sent == (1 if product == "Quillstore" else 0)
+    fake.records[LATE] = cve(LATE, vendor=product, product=product)
+    assert [run(step, now=NIGHT, watchlist=WATCHLIST) for step in ("kev", "push")] == [0, 0]
+    assert len(fake.sent) == sent and _record_due(workdir) == set()
+
+
+def test_kev_waiting_for_its_record_is_kept_without_telegram_and_dropped_with_the_entry(
+    run: Run,
+    fake: FakeSources,
+    workdir: Path,
+    telegram: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _push_before_the_record(run, fake, workdir, subscribe=True, product="Sorell")
+    fake.records[LATE] = cve(LATE, vendor="Quillstore", product="Quillstore")
+    with monkeypatch.context() as patched:
+        patched.delenv("TELEGRAM_BOT_TOKEN")
+        steps = [run(step, now=NIGHT, watchlist=WATCHLIST) for step in ("kev", "push")]
+        assert steps == [0, 0] and _record_due(workdir) == {LATE}
+    fake.kev = kev_feed([A, B], version="2026.11.26")
+    assert [run(step, now=NIGHT, watchlist=WATCHLIST) for step in ("kev", "push")] == [0, 0]
+    assert _record_due(workdir) == set() and fake.sent == []
+
+
+@pytest.mark.parametrize("subscribe", [True, False], ids=["subscribe", "send-all"])
+def test_kev_push_stopped_before_a_write_does_not_lose_the_later_match(
+    run: Run,
+    fake: FakeSources,
+    workdir: Path,
+    telegram: None,
+    monkeypatch: pytest.MonkeyPatch,
+    subscribe: bool,
+) -> None:
+    """推播時還沒有紀錄，在任一次寫入之前停止；下一次 kev 就取得紀錄，仍然發出命中的那一則。"""
+    config = config_text(subscribe=subscribe)
+    (workdir / "config.toml").write_text(config, encoding="utf-8")
+    _setup(fake)
+    assert run("kev", now=NOW) == 0
+    late = kev_item(LATE, added="2026-11-25", vendor="Sorell", product="Sorell")
+    fake.kev = kev_feed([A, B, late], version="2026.11.25")
+    assert run("kev", now=NOW) == 0
+    before = {p: p.read_bytes() for p in (workdir / "state").rglob("*.json")}
+    record = cve(LATE, vendor="Quillstore", product="Quillstore")
+    stop = 0
+    while True:
+        stop += 1
+        for path in (workdir / "state").rglob("*.json"):
+            path.unlink()
+        for path, data in before.items():
+            path.write_bytes(data)
+        fake.sent.clear()
+        fake.records.pop(LATE, None)
+        left = stop
+
+        def stopping(path: Path, obj: object) -> None:
+            nonlocal left
+            left -= 1
+            if left == 0:
+                raise KeyboardInterrupt
+            write_json(path, obj)
+
+        with monkeypatch.context() as patched:
+            patched.setattr("starfault.state.write_json", stopping)
+            code = run("push", now=NOW, watchlist=WATCHLIST)
+        fake.records[LATE] = record
+        assert [run(step, now=NIGHT, watchlist=WATCHLIST) for step in ("kev", "push")] == [0, 0]
+        hits = [m for m in fake.sent if "命中你的技術棧：Quillstore" in m.text]
+        assert len(hits) == 1, f"在第 {stop} 次寫入之前停止"
+        assert _record_due(workdir) == set()
+        if code == 0:
+            break
+        assert code == cli.EXIT_INTERRUPTED
+    assert stop == 4
 
 
 def test_subscribe_push_stopped_midway_sends_nothing_more(

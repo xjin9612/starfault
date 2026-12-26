@@ -31,6 +31,7 @@ note = "不會命中"
 """
 EARLY = datetime(2026, 11, 25, 1, 0, tzinfo=UTC)
 NOW = datetime(2026, 11, 25, 22, 30, tzinfo=UTC)
+LATER = datetime(2026, 11, 25, 22, 53, tzinfo=UTC)
 BACKUP = datetime(2026, 11, 26, 3, 47, tzinfo=UTC)
 
 # 只因技術棧命中的 CVE：分數普通、不在 KEV，網站不收錄。
@@ -64,6 +65,8 @@ KEV_HIT = kev_item(
 )
 # 同一天列入、排在 KEV_HIT 之後推播，不會命中。
 KEV_AFTER = kev_item("CVE-2026-92007", added="2026-11-25", vendor="Pellmar", product="CivicForms")
+# KEV 的欄位不會命中，CVE 紀錄會；紀錄在第一次推播之後才取得。
+KEV_LATE = kev_item("CVE-2026-92004", added="2026-11-25", vendor="Pellmar", product="CivicForms")
 EPSS_HIT = cve(
     "CVE-2026-92005",
     published="2026-11-25T00:30:00Z",
@@ -137,10 +140,12 @@ def _run_all(
     late: bool = False,
     interrupted: str | None = None,
     more_kev: bool = False,
+    late_record: bool = False,
 ) -> Outputs:
     """interrupted 是發送 Telegram 訊息途中被中斷的指令。
 
-    more_kev 時，命中的 KEV 新增之後還有一筆不會命中的。
+    more_kev 時，命中的 KEV 新增之後還有一筆不會命中的。late_record 時，KEV 新增在第一次推播時
+    還沒有 CVE 紀錄。
     """
     root.mkdir()
     (root / "config.toml").write_text(
@@ -158,20 +163,24 @@ def _run_all(
         (NOW, ["epss"]),
         (NOW, ["kev"]),
         (NOW, ["push"]),
+        *([(LATER, ["kev"]), (LATER, ["push"])] if late_record else []),
         (NOW, ["translate"]),
         (NOW, ["digest"]),
         *([(BACKUP, ["cve"]), (BACKUP, ["digest"])] if late else []),
         (NOW, ["site", "--out", str(root / "site")]),
     ]
+    record = fake.records.pop("CVE-2026-92004") if late_record else None
     caplog.clear()
     translated.clear()
     codes = []
     for now, args in steps:
         if args == ["kev"] and now == NOW and sources is _sources:
-            added = [KEV_HIT, KEV_AFTER] if more_kev else [KEV_HIT]
+            added = [KEV_LATE if late_record else KEV_HIT, *([KEV_AFTER] if more_kev else [])]
             fake.kev = kev_feed(
                 [kev_item("CVE-2026-92010", added="2026-11-01"), *added], version="2026.11.25"
             )
+        if now == LATER and record:
+            fake.records["CVE-2026-92004"] = record
         if now == BACKUP:
             fake.eod[date(2026, 11, 25)] = eod
         fake.telegram_fail = (digest_fails and args == ["digest"]) or (
@@ -298,15 +307,40 @@ def test_subscribe_kev_push_failure_leaves_no_trace(
     _assert_same_public_outputs(tmp_path, hit, miss)
 
 
+@pytest.mark.parametrize("push_fails", [False, True], ids=["sent", "telegram-fails"])
+def test_kev_matched_by_a_late_record_leaves_no_trace(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, translated: list[str], push_fails: bool
+) -> None:
+    wl = WATCHLIST.read_text(encoding="utf-8")
+    kw: dict[str, Any] = {"late_record": True, "push_fails": push_fails}
+    hit = _run_all(tmp_path / "hit", wl, caplog, translated, **kw)
+    miss = _run_all(tmp_path / "miss", NO_HITS, caplog, translated, **kw)
+    # 第一次推播沒有命中，補上紀錄後那次才發送；摘要各一則。
+    sends = [
+        len([u for u in o.fake.requested if "api.telegram.org" in u and "sendMessage" in u])
+        for o in (hit, miss)
+    ]
+    assert sends == [2, 1]
+    assert hit.codes == [0] * len(hit.codes)
+    _assert_same_public_outputs(tmp_path, hit, miss)
+
+
 @pytest.mark.parametrize(
-    ("step", "sources", "subscribe", "more_kev"),
+    ("step", "sources", "subscribe", "late_record", "more_kev"),
     [
-        ("push", _sources, True, False),
-        ("push", _sources, True, True),
-        ("digest", _stack_only_sources, True, False),
-        ("digest", _stack_only_sources, False, False),
+        ("push", _sources, True, False, False),
+        ("push", _sources, True, False, True),
+        ("push", _sources, True, True, False),
+        ("digest", _stack_only_sources, True, False, False),
+        ("digest", _stack_only_sources, False, False, False),
     ],
-    ids=["kev-push", "kev-push-before-another", "subscribe-digest", "stack-only-digest"],
+    ids=[
+        "kev-push",
+        "kev-push-before-another",
+        "kev-late-record",
+        "subscribe-digest",
+        "stack-only-digest",
+    ],
 )
 def test_interrupted_send_leaves_the_same_state_as_no_hit(
     tmp_path: Path,
@@ -315,6 +349,7 @@ def test_interrupted_send_leaves_the_same_state_as_no_hit(
     step: str,
     sources: Callable[[], FakeSources],
     subscribe: bool,
+    late_record: bool,
     more_kev: bool,
 ) -> None:
     """只在命中時才發送的訊息在發送途中被中斷（步驟逾時）：狀態檔要和沒命中時一樣。
@@ -323,6 +358,7 @@ def test_interrupted_send_leaves_the_same_state_as_no_hit(
     """
     wl = WATCHLIST.read_text(encoding="utf-8")
     kw: dict[str, Any] = {"subscribe": subscribe, "interrupted": step, "more_kev": more_kev}
+    kw["late_record"] = late_record
     hit = _run_all(tmp_path / "hit", wl, caplog, translated, sources, **kw)
     miss = _run_all(tmp_path / "miss", NO_HITS, caplog, translated, sources, **kw)
     assert [code for code in hit.codes if code] == [130] and not any(miss.codes)

@@ -149,6 +149,8 @@ def push_kev(
 ) -> KevPushResult:
     """推播待推播清單裡的 KEV 新增，一則一個 CVE。
 
+    處理時還沒有 CVE 紀錄的記進 record_due。有紀錄後再比對一次技術棧，命中 KEV 的欄位沒有命中的
+    產品時再發一則，兩種模式都一樣；這一則只在命中時才發送，發送失敗照樣移出、不丟出。
     發送成功後才寫入 notified.json；發送失敗時丟出 TelegramError，該筆留在待推播清單。
     訂閱模式例外：發送失敗照樣寫入、移出清單，不丟出，公開的狀態才不會透露有沒有命中。
     發送途中被中斷時也一樣，清單裡其餘的項目不發送、照樣寫入，全部寫完再丟出中斷。
@@ -158,15 +160,25 @@ def push_kev(
     subscribe = cfg.watchlist.subscribe and bool(watchlist)
     kev_state = state.load_kev()
     result = KevPushResult()
-    if kev_state is None or not kev_state.pending:
+    if kev_state is None or not (kev_state.pending or kev_state.record_due):
         return result
     view = build_view(state, cfg, today)
     ctx = Context(cfg, messages, view, translations, watchlist)
     notified = state.load_notified()
     order = sorted(kev_state.pending, key=lambda i: (kev_state.entries[i].added, i))
-    # 訂閱模式的發送被中斷：之後的項目不發送，照樣寫完再丟出。
+    # 只在命中時發送的訊息被中斷：之後的項目不發送，照樣寫完再丟出。
     stopped: BaseException | None = None
+
+    def matched(cve_id: str) -> tuple[Entry, KevEntry, list[Product], bool]:
+        """最後一項是有沒有命中 KEV 的欄位沒有命中的產品。"""
+        entry, kev = view.get(cve_id), kev_state.entries[cve_id]
+        assert entry is not None
+        listed = kev_pairs(kev)
+        hits = watchlist.match_pairs(listed + (record_pairs(entry.record) if entry.record else []))
+        return entry, kev, hits, len(hits) > len(watchlist.match_pairs(listed))
+
     for cve_id in order:
+        entry, kev, hits, _ = matched(cve_id)
         if notified.get(cve_id, {}).get("kev"):
             del kev_state.pending[cve_id]
             state.save_kev(kev_state)
@@ -174,11 +186,6 @@ def push_kev(
         if send is None:
             result.skipped += 1
             continue
-        kev = kev_state.entries[cve_id]
-        entry = view.get(cve_id)
-        assert entry is not None
-        pairs = kev_pairs(kev) + (record_pairs(entry.record) if entry.record else [])
-        hits = watchlist.match_pairs(pairs)
         if (hits or not subscribe) and stopped is None:
             epss_read = cve_id not in kev_state.epss_due
             message = kev_message(ctx, entry, kev, hits, epss_read=epss_read)
@@ -186,11 +193,26 @@ def push_kev(
                 stopped = _send_quietly(send, message)
             else:
                 send(message)
+        # 先於 notified.json 寫入：在兩者之間停止時，下一次不會再走到這裡。
+        if entry.record is None:
+            kev_state.record_due.add(cve_id)
+            state.save_kev(kev_state)
+        else:
+            kev_state.record_due.discard(cve_id)
         notified.setdefault(cve_id, {})["kev"] = iso_now(now)
         state.save_notified(notified)
         del kev_state.pending[cve_id]
         state.save_kev(kev_state)
         result.done += 1
+    for cve_id in sorted(kev_state.record_due):
+        entry, kev, hits, more = matched(cve_id)
+        if entry.record is None or send is None:
+            continue
+        if more and stopped is None:
+            epss_read = cve_id not in kev_state.epss_due
+            stopped = _send_quietly(send, kev_message(ctx, entry, kev, hits, epss_read=epss_read))
+        kev_state.record_due.remove(cve_id)
+        state.save_kev(kev_state)
     if stopped:
         raise stopped
     return result

@@ -184,7 +184,7 @@ flowchart TD
 
 | 檔案 | 內容 |
 |---|---|
-| `kev.json` | KEV 快照：`catalogVersion`、`dateReleased`、`count`、`items`（CVE → 精簡欄位），`pending`（偵測到新增、還沒推播成功的 CVE → 偵測日期），以及 `epss_due`（偵測到新增、還沒成功讀過 EPSS 的 CVE，沒有時省略） |
+| `kev.json` | KEV 快照：`catalogVersion`、`dateReleased`、`count`、`items`（CVE → 精簡欄位），`pending`（偵測到新增、還沒推播成功的 CVE → 偵測日期），`epss_due`（偵測到新增、還沒成功讀過 EPSS 的 CVE，沒有時省略）與 `record_due`（推播處理時還沒有 CVE 紀錄的 CVE，沒有時省略） |
 | `notified.json` | `{ "CVE-…": { "kev": "…Z", "epss": "…Z", "critical": "…Z" } }`：同一個 CVE、同一個原因只推播一次。不記錄技術棧原因 |
 | `digest.json` | `last_day`：每日摘要處理到哪一天，技術棧段落讀取 delta 失敗時不前進；`kev_counted`：摘要的公開規則筆數算過到什麼時間為止推播的 KEV 新增；`daily_format`：`daily/` 的格式，`2` 是每列有 `matched` 欄位 |
 | `cve_running.json` | `cve` 開始套用讀到的紀錄時寫入，執行完刪除。上一次 `cve` 中途停止時會留著，這時 `epss` 不比對 |
@@ -309,6 +309,9 @@ flowchart TD
   - daily 整天沒有執行的日子沒有比對，隔天已經有分數的 CVE 不推播。向 `main` 確認而晚一兩天才套用的 Critical 也一樣。
 - KEV 第一次執行只建立快照，不推播。
 - 新列入 KEV 的 CVE 記進 `kev.json` 的 `epss_due`。`kev` 為其中還沒有保存分數的 CVE 讀取 EPSS 檔，記在那份檔案的日期：推播與網站顯示的是當時的分數。讀取成功才清掉 `epss_due`；失敗只記警告，下一次 `kev` 再讀。還在 `epss_due` 的 CVE 推播時不寫 EPSS，讀過而沒有分數的才寫「尚無 EPSS」。
+- 推播處理時還沒有 CVE 紀錄的（取不到，或 cvelistV5 還沒有），只用 KEV 的欄位比對技術棧，記進 `kev.json` 的 `record_due`，不等紀錄。
+  - `kev` 每次照樣請求紀錄。取得之後的 `push` 再比對一次，命中 KEV 的欄位沒有命中的產品時再發一則，全發模式也是。
+  - 比對過就移出 `record_due`，離開 KEV 的也移出。這一則發送失敗時不補發：只有命中時才發送，重試會透露有命中。
 - 推播失敗或未設定 Telegram 時，KEV 新增留在 `pending`，下次重試；超過 7 天的不再推播，log 記下筆數。
 - 訂閱模式（`watchlist.subscribe` 且有清單）：
   - KEV 新增只發命中技術棧的；沒命中的照樣寫入 `notified.json`、移出 `pending`。

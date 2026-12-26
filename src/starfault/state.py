@@ -240,6 +240,8 @@ class KevState:
     pending: dict[str, date] = field(default_factory=dict)
     # 偵測到新增、還沒成功讀過 EPSS 的 CVE：不知道它有沒有分數。
     epss_due: set[str] = field(default_factory=set)
+    # 推播處理時還沒有 CVE 紀錄的：只用 KEV 的欄位比對過技術棧，有紀錄後再比對一次。
+    record_due: set[str] = field(default_factory=set)
 
     def to_json(self) -> dict[str, Any]:
         out: dict[str, Any] = {
@@ -251,6 +253,8 @@ class KevState:
         }
         if self.epss_due:
             out["epss_due"] = sorted(self.epss_due)
+        if self.record_due:
+            out["record_due"] = sorted(self.record_due)
         return out
 
     @classmethod
@@ -261,6 +265,7 @@ class KevState:
             entries={i: KevEntry.from_json(i, e) for i, e in d["items"].items()},
             pending={i: date.fromisoformat(v) for i, v in d["pending"].items()},
             epss_due=set(d.get("epss_due", [])),
+            record_due=set(d.get("record_due", [])),
         )
 
 

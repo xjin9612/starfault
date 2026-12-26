@@ -362,7 +362,8 @@ def update_kev(state: State, catalog: Catalog, today: date) -> KevUpdate:
     }
     fresh = {i: d for i, d in pending.items() if (today - d).days < KEV_PENDING_DAYS}
     epss_due = (prev.epss_due | set(new)) & catalog.entries.keys()
-    kev = KevState(catalog.version, catalog.released, catalog.entries, fresh, epss_due)
+    record_due = prev.record_due & catalog.entries.keys()
+    kev = KevState(catalog.version, catalog.released, catalog.entries, fresh, epss_due, record_due)
     changed = kev.to_json() != prev.to_json()
     if changed:
         state.save_kev(kev)
