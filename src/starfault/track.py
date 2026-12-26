@@ -112,6 +112,20 @@ class _Dailies:
         if day >= self.today - timedelta(days=DIGEST_MAX_DAYS):
             self.days[day].late.add(cve_id)
 
+    def checked(self, cve_id: str) -> bool:
+        """cve_id 在 new 的列比對過技術棧了；還沒比對的，處理它那天時才比對。"""
+        day = self.where[cve_id]
+        daily = self.days[day]
+        if cve_id in daily.late:
+            return False
+        return cve_id in daily.checked or (self.digested is not None and day <= self.digested)
+
+    def recheck(self, cve_id: str) -> None:
+        """比對過的列留給下一次摘要再比對一次。"""
+        day = self.where[cve_id]
+        self.days[day].checked.discard(cve_id)
+        self.mark_late(cve_id, day)
+
     def remove(self, cve_id: str) -> None:
         """從 new 與 rescored 移除。"""
         day = self.where.pop(cve_id, None)
@@ -122,17 +136,19 @@ class _Dailies:
         for d, daily in self.days.items():
             if daily.rescored.pop(cve_id, None) is not None:
                 self.changed.add(d)
-            if cve_id in daily.late:
-                daily.late.discard(cve_id)
-                self.changed.add(d)
+            for ids in (daily.late, daily.checked, daily.prescored):
+                if cve_id in ids:
+                    ids.discard(cve_id)
+                    self.changed.add(d)
         self.rescored.discard(cve_id)
 
     def move(self, cve_id: str, old: date, new: date | None) -> None:
         """datePublished 改變時把列搬到新的日子；new 為 None 時只移除。"""
+        checked = self.checked(cve_id)
         row = self.days[old].new.pop(cve_id)
         base = cve_id in self.days[old].baseline
         self.days[old].baseline.discard(cve_id)
-        pending = self.digested is None or old > self.digested or cve_id in self.days[old].late
+        self.days[old].checked.discard(cve_id)
         if cve_id not in self.days[old].rescored:
             self.days[old].late.discard(cve_id)
         self.changed.add(old)
@@ -142,8 +158,10 @@ class _Dailies:
         self.get(new).new[cve_id] = row
         if base:
             self.days[new].baseline.add(cve_id)
-        if pending:
+        if not checked:
             self.mark_late(cve_id, new)
+        elif self.digested is None or new > self.digested:
+            self.days[new].checked.add(cve_id)
         self.where[cve_id] = new
         self.changed.add(new)
 
@@ -238,10 +256,23 @@ def apply_records(
             elif (row.score, row.sev) != (score, sev):
                 if row.score is None and score is not None and r.id not in dailies.rescored:
                     dailies.get(updated).rescored[r.id] = (score, sev)
-                    dailies.mark_late(r.id, updated)
+                    reachable = pub >= today - timedelta(days=DIGEST_MAX_DAYS)
+                    if reachable and not dailies.checked(r.id):
+                        # 列還沒比對過：到時候比對的就是有分數的。
+                        dailies.days[updated].prescored.add(r.id)
+                    else:
+                        dailies.mark_late(r.id, updated)
                     dailies.rescored.add(r.id)
                     dailies.changed.add(updated)
                     result.rescored += 1
+                elif (
+                    row.score is not None
+                    and score is not None
+                    and row.score < cfg.watchlist.cvss <= score
+                    and dailies.checked(r.id)
+                ):
+                    # 比對時低於 watchlist.cvss 而沒有列出：達到門檻後再比對一次。
+                    dailies.recheck(r.id)
                 row.score, row.sev = score, sev
                 dailies.changed.add(pub)
             if row.updated != r.updated:

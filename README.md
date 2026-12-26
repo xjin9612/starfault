@@ -121,7 +121,7 @@ note = "front proxy"                   # optional: shown in alerts
 - Only products are matched, not versions. Alerts include the affected and fixed versions from the CVE so you can judge.
 - List every spelling of a product in `match`. Vendors often appear under different names (renames, acquisitions, distributions repackaging the product), so list those in `vendors` too.
 - List libraries separately, such as the framework or logging package inside your application; starfault does not scan dependencies.
-- New CVEs that match and have CVSS ≥ `watchlist.cvss` (7.0 by default) or no score yet go to the top of the daily digest. When a matching CVE is added to KEV, the alert gets an extra "Matches your stack" line.
+- New CVEs that match and have CVSS ≥ `watchlist.cvss` (7.0 by default) or no score yet go to the top of the daily digest. They are listed once more when they get their first score, or when the score rises to the threshold. When a matching CVE is added to KEV, the alert gets an extra "Matches your stack" line.
 - The list never appears on the site, in state files, in Actions logs or in commits: logs do not print product names, matching CVEs or match counts. CVEs that match only your stack are not added to the site; their alerts link to CVE.org and NVD.
 - **Subscribe mode** (`watchlist.subscribe = true`, on in this repository's `config.toml`): Telegram only sends what matches your list.
   - KEV alerts go out only for CVEs that match.

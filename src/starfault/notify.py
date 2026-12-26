@@ -239,19 +239,25 @@ def _stack_section(
     today: date,
     load_records: LoadRecords,
 ) -> tuple[list[str], dict[date, set[str]]]:
-    """比對 days 的全部 CVE 與 late 各日晚到的 CVE。回傳段落與 Digest.late。"""
+    """比對 days 還沒比對過的 CVE 與 late 各日晚到的 CVE。回傳段落與 Digest.late。
+
+    以比對用的紀錄的分數篩選；沒有可用的紀錄時，依每日紀錄的分數決定要不要留到下一次。
+    """
     cfg, m = ctx.cfg, ctx.messages
-    # CVE → (分數, 所屬的日子)
+    # CVE → (每日紀錄的分數, 所屬的日子)
     candidates: dict[str, tuple[float | None, date]] = {}
     for day in sorted({*days, *late}):
         daily = state.load_daily(day)
-        only = None if day in days else daily.late
-        for cve_id, row in daily.new.items():
-            if only is None or cve_id in only:
-                candidates[cve_id] = (row.score, day)
-        for cve_id, (rescore, _) in daily.rescored.items():
-            if only is None or cve_id in only:
-                candidates[cve_id] = (rescore, day)
+        if day in days:
+            new = daily.new.keys() - daily.checked
+            rescored = daily.rescored.keys() - daily.prescored
+        else:
+            new = daily.new.keys() & daily.late
+            rescored = daily.rescored.keys() & daily.late
+        for cve_id in rescored:
+            candidates[cve_id] = (daily.rescored[cve_id][0], day)
+        for cve_id in new:
+            candidates[cve_id] = (daily.new[cve_id].score, day)
     remaining: dict[date, set[str]] = {day: set() for day in (*days, *late)}
     # 晚到的 CVE 出現在寫入那天的 delta，不在發布日的。
     records = dict(load_records(utc_days(date_range(min(remaining), today), cfg)))
@@ -264,17 +270,21 @@ def _stack_section(
     kev = ctx.view.kev_state.entries if ctx.view.kev_state else {}
     lines: list[tuple[float, str, str]] = []
     for cve_id in sorted(candidates):
-        score, day = candidates[cve_id]
-        if score is not None and score < cfg.watchlist.cvss:
-            continue
+        known, day = candidates[cve_id]
+        row = rows.get(cve_id)
+        if row:
+            # rescored 記的是第一次的分數，之後改過時以列為準。
+            known = row.score
         entry = ctx.view.get(cve_id)
         # delta 只讀得到較舊的備援檔時，改用關注清單的紀錄。
         found = [r for r in (records.get(cve_id), entry.record if entry else None) if r]
         record = max(found, key=lambda r: r.updated or _OLDEST, default=None)
-        if record is None or _older(record, rows.get(cve_id)):
-            remaining[day].add(cve_id)
+        if record is None or _older(record, row):
+            if known is None or known >= cfg.watchlist.cvss:
+                remaining[day].add(cve_id)
             continue
-        if record.rejected:
+        score = record.cvss.score if record.cvss else None
+        if record.rejected or (score is not None and score < cfg.watchlist.cvss):
             continue
         pairs = record_pairs(record) + (kev_pairs(kev[cve_id]) if cve_id in kev else [])
         hits = ctx.watchlist.match_pairs(pairs)

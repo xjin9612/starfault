@@ -60,6 +60,10 @@ class Daily:
     baseline: set[str] = field(default_factory=set)
     # 這天的技術棧段落處理完之後才寫入或補上分數的 CVE，下一次摘要補比對。
     late: set[str] = field(default_factory=set)
+    # new 裡已經比對過技術棧的 CVE：發布日從處理過的日子改到這天，這天的段落不再比對。
+    checked: set[str] = field(default_factory=set)
+    # rescored 裡在比對前就補上分數的 CVE：由它在 new 的列比對，不再比對一次。
+    prescored: set[str] = field(default_factory=set)
 
     def to_json(self) -> dict[str, Any]:
         out: dict[str, Any] = {
@@ -71,8 +75,9 @@ class Daily:
             "rescored": [[i, s, sev] for i, (s, sev) in sorted(self.rescored.items())],
             "baseline": sorted(self.baseline),
         }
-        if self.late:
-            out["late"] = sorted(self.late)
+        for name in ("late", "checked", "prescored"):
+            if ids := getattr(self, name):
+                out[name] = sorted(ids)
         return out
 
     @classmethod
@@ -86,6 +91,8 @@ class Daily:
             rescored={i: (s, sev) for i, s, sev in d["rescored"]},
             baseline=set(d["baseline"]),
             late=set(d.get("late", [])),
+            checked=set(d.get("checked", [])),
+            prescored=set(d.get("prescored", [])),
         )
 
 
