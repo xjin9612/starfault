@@ -29,6 +29,7 @@ from starfault.state import (
     drop_stale_rows,
     level_key,
 )
+from starfault.watchlist import pair_keys, record_pairs
 
 log = logging.getLogger(__name__)
 
@@ -248,6 +249,11 @@ def apply_records(
                 dailies.changed.add(pub)
             if row.updated != r.updated:
                 row.updated = r.updated
+                dailies.changed.add(pub)
+            keys = pair_keys(record_pairs(r))
+            more = row.products is not None and not keys <= row.products
+            if row.more != more:
+                row.more = more
                 dailies.changed.add(pub)
         if w is not None:
             w.record = r

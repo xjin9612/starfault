@@ -6,6 +6,8 @@
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import re
 import tomllib
 from collections.abc import Iterable, Mapping
@@ -16,6 +18,7 @@ from starfault.kev import KevEntry
 from starfault.records import CveRecord
 
 ENV_VAR = "STARFAULT_WATCHLIST"
+PAIR_KEY_CHARS = 4
 _PUNCT = re.compile(r"[^\w]+|_")
 
 
@@ -71,6 +74,17 @@ def record_pairs(record: CveRecord) -> list[tuple[str, str]]:
         out.append((a.vendor, a.product))
         out.extend(a.cpes)
     return out
+
+
+def pair_key(vendor: str, product: str) -> str:
+    """(vendor, product) 正規化後的雜湊，PAIR_KEY_CHARS 個字元；比對結果相同的寫法得到相同的值。"""
+    text = "\0".join(" ".join(normalize(part)) for part in (vendor, product))
+    digest = hashlib.sha256(text.encode()).digest()
+    return base64.urlsafe_b64encode(digest).decode()[:PAIR_KEY_CHARS]
+
+
+def pair_keys(pairs: Iterable[tuple[str, str]]) -> frozenset[str]:
+    return frozenset(pair_key(vendor, product) for vendor, product in pairs)
 
 
 def kev_pairs(entry: KevEntry) -> list[tuple[str, str]]:

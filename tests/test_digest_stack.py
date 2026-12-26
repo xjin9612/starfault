@@ -1084,12 +1084,15 @@ def test_digest_without_a_watchlist_marks_rows_and_reads_no_records(
             score=score,
         )
 
-    daily(24, _hit(published, score=8.0), other(5.0), digest=False)
+    # 9.8 分的在關注清單裡有紀錄，不必讀取 delta。
+    critical = cve("CVE-2026-94003", published=published, score=9.8)
+    daily(24, _hit(published, score=8.0), other(5.0), critical, digest=False)
     fake.requested.clear()
     assert run("digest", now=at(24)) == 0
-    assert fake.requested == []
+    assert not any("cvelistV5" in url for url in fake.requested)
     rows = State(workdir / "state").load_daily(day(24)).new
-    assert {i: r.matched for i, r in rows.items()} == {CID: 8.0, low: 5.0}
+    assert {i: r.matched for i, r in rows.items()} == {CID: 8.0, low: 5.0, "CVE-2026-94003": 9.8}
+    assert [r.products for r in rows.values()] == [None] * 3
     daily(25, _hit(published, "25T05", score=9.5), other(8.5, "2026-11-25T05:00:00Z"))
     hits = [line for m in fake.sent for line in m.text.splitlines() if "Quillstore：" in line]
     assert len(hits) == 1 and low in hits[0]
@@ -1466,3 +1469,199 @@ def test_digest_does_not_match_the_row_a_stopped_cve_left_on_its_old_day(
     assert run("digest", now=at(25), watchlist=WATCHLIST) == 0
     assert fake.sent == []
     assert [state.load_daily(day(d)).new[CID].matched for d in (25, 26)] == [None, None]
+
+
+def _affecting(published: str, stamp: str | None, *names: str, **kw: Any) -> dict[str, Any]:
+    """受影響產品是 names 的紀錄；名稱也是廠商。沒有名稱時是還沒寫產品的「n/a」。"""
+    affected = [
+        {
+            "vendor": {"Lantern CMS": "Lantern Labs"}.get(name, name),
+            "product": name,
+            "versions": [{"version": "1.0", "status": "affected"}],
+        }
+        for name in names or ("n/a",)
+    ]
+    return _hit(published, stamp, affected=affected, **kw)
+
+
+def _named(fake: FakeSources) -> list[str]:
+    """各則摘要的技術棧段落裡，CID 那一行顯示的清單產品。"""
+    lines = [line for m in fake.sent for line in m.text.splitlines()]
+    names = ("Quillstore", "Lantern CMS")
+    return [
+        "、".join(n for n in names if n in line)
+        for line in lines
+        if CID in line and any(f"{n}：" in line or f"{n}、" in line for n in names)
+    ]
+
+
+@pytest.mark.parametrize("score", [None, 8.0])
+def test_product_added_after_the_cve_is_matched_is_listed(
+    daily: Any, fake: FakeSources, workdir: Path, score: float | None
+) -> None:
+    """24 日發布時還沒寫產品，25 日補上：下一次摘要列出，之後不再列。"""
+    published = "2026-11-24T03:00:00Z"
+    daily(24, _affecting(published, None, score=score))
+    assert _named(fake) == [] and _waiting(workdir, 25) == set()
+    daily(25, _affecting(published, "25T05", "Quillstore", score=score))
+    assert _named(fake) == ["Quillstore"]
+    daily(26)
+    daily(27, _affecting(published, "27T05", "Quillstore", score=score))
+    assert _named(fake) == ["Quillstore"]
+
+
+@pytest.mark.parametrize(
+    "newer",
+    [
+        {"cpes": ["cpe:2.3:a:quillstore:quillstore:1.0:*:*:*:*:*:*:*"]},
+        {"adp_affected": [{"vendor": "quillstore", "product": "quillstore_server"}]},
+        {"adp_affected": [{"vendor": "Pellmar", "product": "Pellmar"}]},
+    ],
+    ids=["cpe", "another-spelling", "not-in-the-list"],
+)
+def test_product_that_was_already_listed_is_not_listed_again(
+    daily: Any, fake: FakeSources, workdir: Path, newer: dict[str, Any]
+) -> None:
+    """列出之後才補上同一個產品的 CPE 或其他寫法，或補上清單以外的產品。"""
+    published = "2026-11-24T03:00:00Z"
+    daily(24, _hit(published, score=8.0))
+    daily(25, _hit(published, "25T05", score=8.0, **newer))
+    daily(26)
+    assert _hit_ids(fake) == [CID]
+    row = State(workdir / "state").load_daily(day(24)).new[CID]
+    assert row.products and not row.more
+
+
+def test_only_the_added_product_is_listed(daily: Any, fake: FakeSources) -> None:
+    published = "2026-11-24T03:00:00Z"
+    daily(24, _affecting(published, None, "Quillstore", score=8.0))
+    daily(25, _affecting(published, "25T05", "Quillstore", "Lantern CMS", score=8.0))
+    assert _named(fake) == ["Quillstore", "Lantern CMS"]
+
+
+def test_added_product_is_listed_once_the_score_reaches_the_threshold(
+    daily: Any, fake: FakeSources, workdir: Path
+) -> None:
+    """列出過 8.0 之後降到 5.0，同時多了產品；升回 8.0 時只列多出來的產品。"""
+    published = "2026-11-24T03:00:00Z"
+    both = ("Quillstore", "Lantern CMS")
+    daily(24, _affecting(published, None, "Quillstore", score=8.0))
+    daily(25, _affecting(published, "25T05", *both, score=5.0), digest=False)
+    assert _waiting(workdir, 25) == set()
+    daily(25, _affecting(published, "25T05", *both, score=5.0))
+    assert _named(fake) == ["Quillstore"]
+    daily(26, _affecting(published, "26T05", *both, score=8.0))
+    assert _named(fake) == ["Quillstore", "Lantern CMS"]
+    daily(27, _affecting(published, "27T05", *both, score=5.0))
+    daily(28, _affecting(published, "28T05", *both, score=8.0))
+    assert _named(fake) == ["Quillstore", "Lantern CMS"]
+
+
+def test_added_product_and_first_score_are_listed_together(daily: Any, fake: FakeSources) -> None:
+    published = "2026-11-24T03:00:00Z"
+    daily(24, _affecting(published, None, "Quillstore", score=None))
+    daily(25, _affecting(published, "25T05", "Quillstore", "Lantern CMS", score=8.0))
+    daily(26)
+    assert _named(fake) == ["Quillstore", "Quillstore、Lantern CMS"]
+
+
+def test_added_product_read_first_by_the_digest_is_listed_once(
+    daily: Any, run: Run, fake: FakeSources, workdir: Path
+) -> None:
+    """摘要讀到的版本比 cve 套用的新，已經有產品；之後 cve 套用同一個版本，不再列。"""
+    published = "2026-11-25T03:00:00Z"
+    daily(25, _affecting(published, None, score=8.0), digest=False)
+    del fake.eod[day(25)]
+    newer = _affecting(published, "25T22", "Quillstore", score=8.0)
+    fake.hourly[day(25), 23] = [newer]
+    assert run("digest", now=at(25, 23), watchlist=WATCHLIST) == 0
+    fake.eod[day(25)] = [newer]
+    daily(26)
+    assert _named(fake) == ["Quillstore"] and _waiting(workdir, 27) == set()
+
+
+def test_product_matched_through_kev_is_not_listed_again(
+    daily: Any, run: Run, fake: FakeSources
+) -> None:
+    """KEV 的產品命中而列出過，CVE 紀錄之後才補上同一個產品。"""
+    published = "2026-11-24T03:00:00Z"
+    fake.kev = kev_feed([kev_item(CID, vendor="Quillstore", product="Quillstore")])
+    assert run("kev", now=at(24, 21)) == 0
+    daily(24, _affecting(published, None, score=8.0))
+    daily(25, _affecting(published, "25T05", "Quillstore", score=8.0))
+    assert _hit_ids(fake) == [CID]
+
+
+def test_product_that_kev_added_after_the_comparison_is_listed(
+    daily: Any, run: Run, fake: FakeSources
+) -> None:
+    """比對之後 KEV 目錄才有這個產品：看不出推播過沒有，CVE 紀錄補上時照樣列出。"""
+    published = "2026-11-24T03:00:00Z"
+    daily(24, _affecting(published, None, score=8.0))
+    fake.kev = kev_feed([kev_item(CID, vendor="Quillstore", product="Quillstore")])
+    assert run("kev", now=at(25, 1)) == 0
+    daily(25, _affecting(published, "25T05", "Quillstore", score=8.0))
+    daily(26)
+    assert _hit_ids(fake) == [CID]
+
+
+def test_renamed_product_is_listed_again(daily: Any, fake: FakeSources) -> None:
+    """舊寫法不在紀錄裡了：狀態檔不記哪一項命中過，每次改寫都再列一次。"""
+    published = "2026-11-24T03:00:00Z"
+    for d, name in ((24, "Quillstore"), (25, "Quillstore Server"), (26, "Quillstore Server")):
+        product = [{"vendor": "Quillstore", "product": name}]
+        daily(d, _hit(published, f"{d}T05", affected=product, score=8.0))
+    assert _hit_ids(fake) == [CID, CID]
+
+
+def test_added_product_is_not_listed_when_the_cve_was_never_compared(
+    daily: Any, fake: FakeSources, workdir: Path
+) -> None:
+    """沒有讀過紀錄就記下 matched 的列不知道比對過哪些產品：之後只看分數。"""
+    published = "2026-11-24T03:00:00Z"
+    daily(24, _affecting(published, None, "Quillstore", score=5.0))
+    state = State(workdir / "state")
+    assert state.load_daily(day(24)).new[CID].products is None
+    daily(25, _affecting(published, "25T05", "Quillstore", "Lantern CMS", score=5.0))
+    assert _waiting(workdir, 26) == set() and _named(fake) == []
+    daily(26, _affecting(published, "26T05", "Quillstore", "Lantern CMS", score=8.0))
+    assert _named(fake) == ["Quillstore、Lantern CMS"]
+
+
+def test_product_added_before_the_range_is_not_listed(
+    daily: Any, run: Run, fake: FakeSources, workdir: Path
+) -> None:
+    """補上產品的版本是 7 天以前的：不比對。之後的版本仍有這個產品時照樣列出。"""
+    published = "2026-11-10T03:00:00Z"
+    for d in range(9, 24):
+        fake.eod[day(d)] = []
+    daily(10, _affecting(published, None, score=8.0))
+    late = _affecting(published, "12T05", "Quillstore", score=8.0)
+    fake.hourly[day(24), 22] = fake.eod[day(24)] = [late]
+    assert run("cve", now=at(24)) == 0
+    state = State(workdir / "state")
+    assert state.load_daily(day(10)).new[CID].more
+    assert run("digest", now=at(24), watchlist=WATCHLIST) == 0
+    assert _named(fake) == [] and not state.load_daily(day(10)).new[CID].more
+    daily(25, _affecting(published, "25T05", "Quillstore", score=8.0))
+    assert _named(fake) == ["Quillstore"]
+
+
+def test_product_removed_and_added_back_is_not_listed_again(daily: Any, fake: FakeSources) -> None:
+    published = "2026-11-24T03:00:00Z"
+    daily(24, _affecting(published, None, "Quillstore", score=8.0))
+    daily(25, _affecting(published, "25T05", "Pellmar", score=8.0))
+    daily(26, _affecting(published, "26T05", "Pellmar", "Quillstore", score=8.0))
+    assert _named(fake) == ["Quillstore"]
+
+
+def test_product_added_while_the_score_is_withdrawn_does_not_reset_the_score(
+    daily: Any, fake: FakeSources
+) -> None:
+    """列出過 8.0；分數撤掉的同時多了產品，列出多的那項。分數補回 8.0 時不再列。"""
+    published = "2026-11-24T03:00:00Z"
+    both = ("Quillstore", "Lantern CMS")
+    daily(24, _affecting(published, None, "Quillstore", score=8.0))
+    daily(25, _affecting(published, "25T05", *both, score=None))
+    daily(26, _affecting(published, "26T05", *both, score=8.0))
+    assert _named(fake) == ["Quillstore", "Lantern CMS"]

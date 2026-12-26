@@ -22,6 +22,7 @@ from starfault.records import (
     record_from_json,
     record_to_json,
 )
+from starfault.watchlist import PAIR_KEY_CHARS
 
 log = logging.getLogger(__name__)
 
@@ -53,6 +54,10 @@ class Row:
     # 每日摘要上一次拿它比對技術棧時的分數，那時還沒有分數是 UNSCORED；還沒比對過時為 None。
     # 有沒有命中都記，不透露比對結果。超出回溯範圍而不比對的列也記下：之後升到門檻才輪到。
     matched: float | None = None
+    # 比對過的受影響產品（見 watchlist.pair_key）；沒有讀過紀錄就記下 matched 的列是 None。
+    products: frozenset[str] | None = None
+    # 套用的版本有 products 以外的產品。
+    more: bool = False
 
 
 @dataclass
@@ -79,8 +84,16 @@ class Daily:
         return cls(
             day=date.fromisoformat(d["date"]),
             new={
-                i: Row(s, sev, dict(x or {}), parse_time(updated), matched)
-                for i, s, sev, x, updated, matched in (_pad(row) for row in d["new"])
+                i: Row(
+                    s,
+                    sev,
+                    dict(x or {}),
+                    parse_time(updated),
+                    matched,
+                    _split(products),
+                    bool(more),
+                )
+                for i, s, sev, x, updated, matched, products, more in map(_pad, d["new"])
             },
             rescored={i: (s, sev) for i, s, sev in d["rescored"]},
             baseline=set(d["baseline"]),
@@ -119,17 +132,31 @@ def drop_stale_rows(dailies: Mapping[date, Daily]) -> set[date]:
 
 
 def _row_to_json(cve_id: str, row: Row) -> list[Any]:
-    """`[id, cvss, sev, cross, updated, matched]`；後面沒有值的欄位省略。"""
-    out = [cve_id, row.score, row.sev, row.cross or None]
-    if row.updated or row.matched is not None:
-        out.append(iso_utc(row.updated) if row.updated else None)
-    if row.matched is not None:
-        out.append(row.matched)
+    """`[id, cvss, sev, cross, updated, matched, products, more]`；後面沒有值的欄位省略。"""
+    out = [
+        cve_id,
+        row.score,
+        row.sev,
+        row.cross or None,
+        iso_utc(row.updated) if row.updated else None,
+        row.matched,
+        None if row.products is None else "".join(sorted(row.products)),
+        1 if row.more else None,
+    ]
+    while len(out) > 4 and out[-1] is None:
+        out.pop()
     return out
 
 
 def _pad(row: list[Any]) -> list[Any]:
-    return [*row, None, None][:6]
+    return [*row, *[None] * 4][:8]
+
+
+def _split(products: str | None) -> frozenset[str] | None:
+    if products is None:
+        return None
+    n = PAIR_KEY_CHARS
+    return frozenset(products[i : i + n] for i in range(0, len(products), n))
 
 
 @dataclass
@@ -491,7 +518,7 @@ class State:
                 late = set(d.get("late", []))
                 changed = False
                 for row in d["new"] if d["date"] <= last else []:
-                    cve_id, score, _, _, updated, matched = _pad(row)
+                    cve_id, score, _, _, updated, matched, *_ = _pad(row)
                     if matched is None and cve_id not in late:
                         unscored = cve_id in pending or score is None
                         row[4:] = [updated, UNSCORED if unscored else score]

@@ -190,7 +190,7 @@ flowchart TD
 | `cvelist.json` | cvelistV5 的讀取進度。`eod_through`：讀過 end_of_day delta 的最後一個 UTC 日；`missing`：更早而還沒讀到 end_of_day 的 UTC 日，沒有時省略；`hours`：還沒讀到 end_of_day 的 UTC 日與今天 → 讀過的 hourly 涵蓋到當天幾時；`start`：開始連續讀取的 UTC 日，它到 `eod_through` 之間，`missing` 以外的日子都讀過 end_of_day；`since`：每日紀錄完整的第一天 |
 | `sources.json` | 各來源最後一次成功的時間 `at` 與這次是否成功 `ok`；`cve` 另有 `data_at`：讀到的 delta 涵蓋到的時間 |
 | `watch/<CVE>.json` | 關注清單每筆 CVE 的解析後紀錄，加上 `epss_cross`（首次跨過門檻的 EPSS 日期）、`critical`（符合 Critical 規則的日期），以及 `cvss_cross`（CVSS 在發布後才達到 `thresholds.cvss` 的日期）與 `no_epss`（摘要要推播這筆 Critical 而它還沒有 EPSS 時的 EPSS 日期），後兩者沒有時省略 |
-| `daily/<YYYY-MM-DD>.json` | 當天（`site.timezone`）發布的全部新 CVE：`new` 每列 `[id, cvss, sev, cross, updated, matched]`：`updated` 是套用的版本，版本不明時沒有；`matched` 是每日摘要上一次拿這筆比對技術棧時的分數，那時還沒有分數是 `-1`，還沒比對過時沒有。後面沒有值的欄位省略，中間的寫 `null`。當天第一次有 CVSS 的 `rescored` 每列 `[id, cvss, sev]`；`baseline` 是還沒和 EPSS 比對過的晚到 CVE。保留 90 天 |
+| `daily/<YYYY-MM-DD>.json` | 當天（`site.timezone`）發布的全部新 CVE：`new` 每列 `[id, cvss, sev, cross, updated, matched, products, more]`：`updated` 是套用的版本，版本不明時沒有；`matched` 是每日摘要上一次拿這筆比對技術棧時的分數，那時還沒有分數是 `-1`，還沒比對過時沒有；`products` 是比對過的受影響產品，每項 4 個字元（廠商與產品正規化後 SHA-256 的 base64url 開頭），依序接成一個字串；`more` 是 `1` 時，套用的版本有 `products` 以外的產品。後面沒有值的欄位省略，中間的寫 `null`。當天第一次有 CVSS 的 `rescored` 每列 `[id, cvss, sev]`；`baseline` 是還沒和 EPSS 比對過的晚到 CVE。保留 90 天 |
 | `seen/<YYYY-MM-DD>.json` | 從這個 UTC 日的 delta 讀過的 CVE → 版本。只在有更早的日子還沒讀到 end_of_day 時保留 |
 | `unconfirmed.json` | 可能不是最新版本而還沒套用的紀錄：CVE → `record`（解析後的紀錄）、`day`（讀到它的 delta 所屬的 UTC 日）、`tried`（向 `main` 分支確認而沒有結果的次數）。沒有時刪除；讀不出紀錄的項目略過並記警告，`day` 缺少或不是日期的項目以紀錄版本的 UTC 日計算 |
 | `confirmed.json` | 向 `main` 分支確認到、比讀到的 delta 新的版本：CVE → 版本。delta 讀到同樣新的版本後刪除，超過 90 天的版本也刪除；沒有時刪除檔案 |
@@ -261,10 +261,16 @@ flowchart TD
   - 摘要只看每一列現在的內容，決定這次輪到哪些列：
     - `matched` 還沒有值的列輪到；今天的列等明天。
     - `matched` 有值的列，分數達到 `watchlist.cvss` 而 `matched` 低於門檻時再輪到一次。
-  - 所以同一筆最多列兩次：還沒有分數時一次，達到門檻時一次。列出過門檻以上的分數之後，分數降下再升回來也不再列。列被移除（讀到撤回，或發布日改到收錄範圍之外）之後又寫入時，重新計算。
-  - 回溯範圍是今天往前 7 天；`digest.json` 還沒有 `last_day` 時只有昨天。列的日子與 `updated` 的日期都早於範圍時不比對，在 `matched` 記下目前的分數：之後分數升到門檻才輪到。沒有 `updated` 的列改看它在 `rescored` 的日子。
+    - `more` 是 `1` 的列，還沒有分數或分數達到 `watchlist.cvss` 時再輪到：`cve` 套用的版本多了沒比對過的產品。
+  - 因為多了產品而輪到時，只列新命中的清單產品。紀錄裡比對過的產品已經命中的不再列，例如之後才補上 CPE。`products` 也記下比對時的 KEV 產品。
+  - 所以清單裡的一項產品，同一筆 CVE 最多列兩次：還沒有分數時一次，達到門檻時一次。列出過門檻以上的分數之後，分數降下再升回來也不再列。有兩個例外：
+    - 產品名稱被改寫，而且新舊寫法都命中同一項時，再列一次。狀態檔只記產品的雜湊，看不出舊寫法命中過哪一項；哪一項命中過是比對結果，不能記。
+    - 列出過門檻以上的分數之後，分數撤掉、同時補上的產品以「未評分」列出；分數補回時不再列。
+  - 列被移除（讀到撤回，或發布日改到收錄範圍之外）之後又寫入時，重新計算。
+  - 回溯範圍是今天往前 7 天；`digest.json` 還沒有 `last_day` 時只有昨天。列的日子與 `updated` 的日期都早於範圍時不比對，在 `matched` 記下目前的分數：之後分數升到門檻才輪到；`more` 清掉，之後套用的版本仍有沒比對過的產品時才輪到。沒有 `updated` 的列改看它在 `rescored` 的日子。
   - `cve` 寫入列時不判斷要不要比對，由摘要依列當時的內容決定。停跑或 `--backfill-days` 之後才寫入的列、撤回後重新發布的 CVE 也一樣：列的日子早於範圍、套用的版本在範圍內的，照常比對。
-  - `datePublished` 改到另一天時，`matched` 跟著列走。
+  - 沒有和清單比對就記下 `matched` 的列沒有 `products`，之後多了產品也不輪到：分數低於門檻、超出回溯範圍，或沒有技術棧清單。`daily_format` 升級前比對過的列也是。
+  - `datePublished` 改到另一天時，`matched`、`products` 與 `more` 跟著列走。
 - `digest.json` 的 `daily_format` 不是 `2` 時，`cve`、`epss`、`digest` 先把 `daily/` 改成每列有 `matched` 的格式。那樣的檔案的列只有前四欄，另以 `late` 記錄 `last_day` 以前的日子裡還沒比對的 CVE：
   - `last_day` 以前的日子裡，不在那天 `late` 的列當成以目前的分數比對過。
   - CVE 列在其他日子的 `late`，或 `last_day` 之後的 `rescored` 時，當成比對時還沒有分數：達到門檻時會列出。
@@ -289,7 +295,7 @@ flowchart TD
 | 技術棧 | 命中技術棧清單，CVSS ≥ `watchlist.cvss` 或未評分 | 每日摘要最上面的段落 |
 
 - 門檻比較都含等號。
-- 技術棧規則在 CVE 發布日的摘要比對一次。之後 CVSS 從沒有分數或低於 `watchlist.cvss` 達到門檻時，再比對一次。
+- 技術棧規則在 CVE 發布日的摘要比對一次。之後 CVSS 從沒有分數或低於 `watchlist.cvss` 達到門檻時，或紀錄補上其他受影響產品時，再比對一次。
 - 「幾天內」依 `site.timezone` 的日期計算，含當天：7 天內是今天往前 6 天到今天。EPSS 規則以 EPSS 資料日期代替今天。
 - Critical 的起算日是發布日；有 `cvss_cross` 時取兩者較晚的一天。`datePublished` 之後改到 `cvss_cross` 之後時，起算日是新的發布日。
 - EPSS 跨過後又跌回、再跨過，不算新的跨過。
@@ -415,7 +421,7 @@ note = "前端代理"                  # 選填：顯示在推播
   - 發送成功後、寫入狀態前 job 被終止。
 - 摘要只有技術棧段落時，發送失敗照樣寫入 `digest.json`，結束碼 `0`，這則摘要不補發。不寫入與失敗的結束碼都公開，會透露有命中。發送途中被中斷時也照樣寫入。
 - 未設定 `TELEGRAM_BOT_TOKEN` 或 `TELEGRAM_CHAT_ID` 時，`push` 與 `digest` 略過發送並回傳 `0`，狀態不變。
-- 每日摘要一天一則。`last_day` 已經是昨天時，daily 的備援排程只比對之後才輪到的列：之後才讀到的 CVE，以及之後分數才升到門檻的。有命中時補發一則，內容只有技術棧段落；沒有輪到的列時不執行。讀取 delta 失敗而沒有推進 `last_day` 時，下一次執行重新處理。
+- 每日摘要一天一則。`last_day` 已經是昨天時，daily 的備援排程只比對之後才輪到的列：之後才讀到的 CVE，之後分數才升到門檻的，以及之後才補上其他受影響產品的。有命中時補發一則，內容只有技術棧段落；沒有輪到的列時不執行。讀取 delta 失敗而沒有推進 `last_day` 時，下一次執行重新處理。
 - 每日摘要：三類都沒有時不發送，`last_day` 照常前進。「你的技術棧」有內容時有通知音，否則靜音。EPSS 資料日期比今天早超過 1 天時，摘要最後註明 EPSS 日期。
 - 按鈕網址用 `site.url`；`site.url` 為空字串時不附網站按鈕，CVE 編號不加連結。
 

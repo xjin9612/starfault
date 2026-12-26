@@ -69,7 +69,7 @@ starfault is a daily CVE dashboard. It tracks exploited vulnerabilities (CISA KE
    gh workflow run daily.yml -R <owner>/<repo> -f backfill_days=30
    ```
 
-After that, `Hourly` runs at minutes 23 and 53 of every hour, and `Daily` runs every day at 22:17 UTC (06:17 in `Asia/Taipei`) with a backup run at 03:47 UTC. GitHub drops some scheduled runs under load, so each workflow has more than one slot; the daily digest is still sent once a day, with a follow-up message only when CVEs that were read later, or whose score reached the threshold later, match your stack. Each run:
+After that, `Hourly` runs at minutes 23 and 53 of every hour, and `Daily` runs every day at 22:17 UTC (06:17 in `Asia/Taipei`) with a backup run at 03:47 UTC. GitHub drops some scheduled runs under load, so each workflow has more than one slot; the daily digest is still sent once a day, with a follow-up message only when CVEs that were read later, whose score reached the threshold later, or whose record added another affected product later, match your stack. Each run:
 
 - commits state to `state/`;
 - sends Telegram alerts;
@@ -121,7 +121,7 @@ note = "front proxy"                   # optional: shown in alerts
 - Only products are matched, not versions. Alerts include the affected and fixed versions from the CVE so you can judge.
 - List every spelling of a product in `match`. Vendors often appear under different names (renames, acquisitions, distributions repackaging the product), so list those in `vendors` too.
 - List libraries separately, such as the framework or logging package inside your application; starfault does not scan dependencies.
-- New CVEs that match and have CVSS ≥ `watchlist.cvss` (7.0 by default) or no score yet go to the top of the daily digest. A CVE that had no score, or a score below the threshold, is listed once when its score reaches the threshold. Each CVE is listed at most twice, and never again after it has been listed with a score at or above the threshold. A CVE that starfault saw rejected and that is then published again starts over. When a matching CVE is added to KEV, the alert gets an extra "Matches your stack" line.
+- New CVEs that match and have CVSS ≥ `watchlist.cvss` (7.0 by default) or no score yet go to the top of the daily digest. A CVE that had no score, or a score below the threshold, is listed once when its score reaches the threshold. A CVE whose record adds another affected product later is listed again when the new product matches an entry that had not matched before. For each entry in your list, a CVE is listed at most twice, and never again after it has been listed with a score at or above the threshold; when the vendor renames the product, it can be listed again. A CVE that starfault saw rejected and that is then published again starts over. When a matching CVE is added to KEV, the alert gets an extra "Matches your stack" line.
 - The list never appears on the site, in state files, in Actions logs or in commits: logs do not print product names, matching CVEs or match counts. CVEs that match only your stack are not added to the site; their alerts link to CVE.org and NVD.
 - **Subscribe mode** (`watchlist.subscribe = true`, on in this repository's `config.toml`): Telegram only sends what matches your list.
   - KEV alerts go out only for CVEs that match.

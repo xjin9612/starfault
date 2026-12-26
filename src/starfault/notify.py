@@ -27,7 +27,14 @@ from starfault.telegram import Button
 from starfault.track import CRITICAL_DAYS, local_date
 from starfault.translate import lookup
 from starfault.view import Entry, SiteView, build_view, pct_text
-from starfault.watchlist import Product, Watchlist, kev_pairs, record_pairs
+from starfault.watchlist import (
+    Product,
+    Watchlist,
+    kev_pairs,
+    pair_key,
+    pair_keys,
+    record_pairs,
+)
 
 log = logging.getLogger(__name__)
 
@@ -236,6 +243,15 @@ def digest_days(state: State, today: date) -> list[date]:
     return date_range(first, yesterday)
 
 
+@dataclass(frozen=True)
+class Compared:
+    """一列比對之後要記下的內容。"""
+
+    matched: float
+    # 沒有讀紀錄時為 None，列原有的 products 不變。
+    products: frozenset[str] | None = None
+
+
 @dataclass
 class Digest:
     message: Message | None
@@ -245,8 +261,8 @@ class Digest:
     last_day: date | None = None
     # 這次的公開規則筆數算進了到這個時間為止推播過的 KEV 新增；沒有要處理的日子時為 None。
     kev_counted: datetime | None = None
-    # 列所在的日子 → CVE → 要記下的 Row.matched。
-    matched: dict[date, dict[str, float]] = field(default_factory=dict)
+    # 列所在的日子 → CVE → 要記下的內容。
+    compared: dict[date, dict[str, Compared]] = field(default_factory=dict)
     # 統計，寫進 log；不含技術棧。
     epss: int = 0
     critical: int = 0
@@ -274,14 +290,24 @@ def _first_day(state: State, today: date) -> date:
     return today - timedelta(days=DIGEST_MAX_DAYS)
 
 
+def _raised(row: Row, score: float | None, floor: float) -> bool:
+    """比對過的列，分數從低於門檻或沒有分數升到門檻。"""
+    return score is not None and row.matched is not None and row.matched < floor <= score
+
+
+def _grown(row: Row, score: float | None, floor: float) -> bool:
+    """比對過的列多了產品，而分數是會列出的。"""
+    return row.more and (score is None or score >= floor)
+
+
 def stack_turns(
     state: State, cfg: Config, today: date
-) -> tuple[dict[str, Turn], dict[date, dict[str, float]]]:
-    """回傳 (CVE → 輪到比對的列, 列所在的日子 → CVE → 不比對而直接記下的 Row.matched)。
+) -> tuple[dict[str, Turn], dict[date, dict[str, Compared]]]:
+    """回傳 (CVE → 輪到比對的列, 列所在的日子 → CVE → 不比對而直接記下的內容)。
 
     只看每一列現在的內容：
     - 還沒比對過（matched 是 None）：昨天以前的列輪到，今天的列等明天。
-    - 比對過：分數達到 watchlist.cvss 而 matched 低於門檻時再輪到一次。
+    - 比對過：分數達到 watchlist.cvss 而 matched 低於門檻時，或多了沒比對過的產品時再輪到。
     列的日子與套用的版本的日期都早於回溯範圍的不比對，記下目前的分數，之後升到門檻才會輪到。
     """
     tz, floor = cfg.site.timezone, cfg.watchlist.cvss
@@ -290,21 +316,34 @@ def stack_turns(
     dailies = state.load_dailies()
     scored_on = {i: day for day, daily in dailies.items() for i in daily.rescored}
     turns: dict[str, Turn] = {}
-    passed: dict[date, dict[str, float]] = {}
+    passed: dict[date, dict[str, Compared]] = {}
     for day, daily in dailies.items():
         for cve_id, row in daily.new.items():
             if row.matched is None:
                 if day > yesterday:
                     continue
-            elif row.score is None or not row.matched < floor <= row.score:
+            elif not (_raised(row, row.score, floor) or _grown(row, row.score, floor)):
                 continue
             # 版本不明的列用補上分數的日子。
             since = local_date(row.updated, tz) if row.updated else scored_on.get(cve_id, day)
             if max(day, since) < first:
-                passed.setdefault(day, {})[cve_id] = UNSCORED if row.score is None else row.score
+                passed.setdefault(day, {})[cve_id] = _compared(row, row.score, floor)
             else:
                 turns[cve_id] = Turn(day, row, max(since, first))
     return turns, passed
+
+
+def _compared(
+    row: Row, score: float | None, floor: float, pairs: Sequence[tuple[str, str]] | None = None
+) -> Compared:
+    """以 score 比對過 row 之後要記下的內容；pairs 是和清單比對過的 (廠商, 產品)。"""
+    matched = UNSCORED if score is None else score
+    if row.matched is not None and not _raised(row, score, floor):
+        # 只因為多了產品而輪到：列出過門檻以上的分數之後，降分再升回來不再列。
+        matched = max(matched, row.matched)
+    if pairs is None:
+        return Compared(matched)
+    return Compared(matched, pair_keys(pairs) | (row.products or frozenset()))
 
 
 def _older(record: CveRecord, row: Row) -> bool:
@@ -318,15 +357,15 @@ def _older(record: CveRecord, row: Row) -> bool:
 
 def _stack_section(
     ctx: Context, state: State, today: date, load_records: LoadRecords
-) -> tuple[list[str], dict[date, dict[str, float]]]:
-    """比對 stack_turns 輪到的列，回傳 (段落, Digest.matched)。
+) -> tuple[list[str], dict[date, dict[str, Compared]]]:
+    """比對 stack_turns 輪到的列，回傳 (段落, Digest.compared)。
 
     比對用的完整紀錄從輪到的列裡最早的版本那天讀到今天。版本的日期不一定是它所在的 delta 的
     日子（例如沒有 dateUpdated 的紀錄），還有列讀不到紀錄時，補讀回溯範圍裡更早的日子。
     沒有技術棧清單時不讀取。
     """
     cfg, m = ctx.cfg, ctx.messages
-    turns, matched = stack_turns(state, cfg, today)
+    turns, compared = stack_turns(state, cfg, today)
     records: dict[str, CveRecord] = {}
     read: set[date] = set()
 
@@ -342,35 +381,36 @@ def _stack_section(
         return bool(days)
 
     lines: list[tuple[float, str, str]] = []
-    done: dict[date, dict[str, float]] = {}
+    done: dict[date, dict[str, Compared]] = {}
     if turns:
         if ctx.watchlist:
             load(min(turn.since for turn in turns.values()))
         lines, done, waiting = _match_turns(ctx, turns, records)
         if waiting and load(_first_day(state, today)):
             lines, done, _ = _match_turns(ctx, turns, records)
-    for day, scores in done.items():
-        matched.setdefault(day, {}).update(scores)
+    for day, rows in done.items():
+        compared.setdefault(day, {}).update(rows)
     lines.sort(key=lambda x: (-x[0], x[1]))
     if not lines:
-        return [], matched
+        return [], compared
     head = f"<b>{_e(m.stack_section.format(n=len(lines)))}</b>"
-    return [head, *(line for _, _, line in lines)], matched
+    return [head, *(line for _, _, line in lines)], compared
 
 
 def _match_turns(
     ctx: Context, turns: Mapping[str, Turn], records: Mapping[str, CveRecord]
-) -> tuple[list[tuple[float, str, str]], dict[date, dict[str, float]], bool]:
-    """回傳 (命中的 (分數, CVE, 訊息行), 列所在的日子 → CVE → Row.matched, 是否有列讀不到紀錄)。
+) -> tuple[list[tuple[float, str, str]], dict[date, dict[str, Compared]], bool]:
+    """回傳 (命中的 (分數, CVE, 訊息行), 列所在的日子 → CVE → 要記下的內容, 是否有列讀不到紀錄)。
 
-    以比對用的紀錄的分數判斷與顯示：還沒有分數或達到 watchlist.cvss 的才比對清單；比對過的列
-    要從門檻以下升到門檻以上才算。讀不到紀錄、只讀到比列舊的版本，或讀到撤回的版本時，
-    這一列不變，下一次再輪到。沒有技術棧清單時照樣記下 matched。
+    以比對用的紀錄的分數判斷與顯示：還沒有分數或達到 watchlist.cvss 的才比對清單。比對過的列
+    從門檻以下升到門檻以上時，列出全部命中的產品；只是多了產品時，只列比對過的產品沒有命中的。
+    讀不到紀錄、只讀到比列舊的版本，或讀到撤回的版本時，這一列不變，下一次再輪到。
+    沒有技術棧清單時照樣記下 matched。
     """
     floor = ctx.cfg.watchlist.cvss
     kev = ctx.view.kev_state.entries if ctx.view.kev_state else {}
     lines: list[tuple[float, str, str]] = []
-    matched: dict[date, dict[str, float]] = {}
+    compared: dict[date, dict[str, Compared]] = {}
     waiting = False
     for cve_id, turn in sorted(turns.items()):
         row = turn.row
@@ -384,20 +424,26 @@ def _match_turns(
         if record is not None and record.rejected:
             continue
         score = row.score if record is None else record.cvss.score if record.cvss else None
-        if row.matched is not None and (score is None or not row.matched < floor <= score):
+        full = row.matched is None or _raised(row, score, floor)
+        if not full and not _grown(row, score, floor):
             continue
-        current = UNSCORED if score is None else score
+        pairs: list[tuple[str, str]] | None = None
         if score is None or score >= floor:
             if ctx.watchlist and record is None:
                 waiting = True
                 continue
-            if record is not None:
+            if record is not None and ctx.watchlist:
                 pairs = record_pairs(record) + (kev_pairs(kev[cve_id]) if cve_id in kev else [])
                 hits = ctx.watchlist.match_pairs(pairs)
+                if not full:
+                    known = [p for p in pairs if pair_key(*p) in (row.products or ())]
+                    listed = ctx.watchlist.match_pairs(known)
+                    hits = [p for p in hits if p not in listed]
                 if hits:
-                    lines.append((current, cve_id, _stack_line(ctx, record, hits)))
-        matched.setdefault(turn.day, {})[cve_id] = current
-    return lines, matched, waiting
+                    order = UNSCORED if score is None else score
+                    lines.append((order, cve_id, _stack_line(ctx, record, hits)))
+        compared.setdefault(turn.day, {})[cve_id] = _compared(row, score, floor, pairs)
+    return lines, compared, waiting
 
 
 def _stack_line(ctx: Context, record: CveRecord, hits: Sequence[Product]) -> str:
@@ -577,7 +623,7 @@ def build_digest(
     )
     stack: list[str] = []
     try:
-        stack, digest.matched = _stack_section(ctx, state, today, load_records)
+        stack, digest.compared = _stack_section(ctx, state, today, load_records)
     except FetchError as e:
         digest.stack_error = e
         digest.last_day = None
@@ -610,7 +656,7 @@ def build_digest(
 
 
 def send_digest(state: State, digest: Digest, send: Send, *, now: datetime) -> None:
-    """發送成功後寫入已通知、各列的 matched 與 last_day；發送失敗時不寫入並丟出 TelegramError。
+    """發送成功後寫入已通知、各列的比對結果與 last_day；發送失敗時不寫入並丟出 TelegramError。
 
     只有技術棧段落時，或在訂閱模式下，發送失敗照樣寫入且不丟出：不寫入與失敗的結束碼會透露有命中。
     這兩種情況被中斷時也先寫入，再丟出中斷。
@@ -626,10 +672,13 @@ def send_digest(state: State, digest: Digest, send: Send, *, now: datetime) -> N
     for cve_id, reason in digest.marks:
         notified.setdefault(cve_id, {})[reason] = stamp
     state.save_notified(notified)
-    for day, scores in sorted(digest.matched.items()):
+    for day, rows in sorted(digest.compared.items()):
         daily = state.load_daily(day)
-        for cve_id, score in scores.items():
-            daily.new[cve_id].matched = score
+        for cve_id, compared in rows.items():
+            row = daily.new[cve_id]
+            row.matched = compared.matched
+            row.products = compared.products if compared.products is not None else row.products
+            row.more = False
         state.save_daily(daily)
     if digest.last_day:
         state.save_digest_day(digest.last_day)

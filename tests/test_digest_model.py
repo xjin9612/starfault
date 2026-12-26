@@ -4,7 +4,7 @@
 - hourly 只執行 cve，照 workflow 的條件保存狀態；沒有保存就回到執行前。
 - daily 與備援排程執行 cve 與 digest；cve 失敗時略過 digest。
 - 另有幾筆 Critical 的 CVE，讓一部分 hourly 的狀態保存下來，摘要也有公開規則的段落。
-- Setup 換掉版本的時間分布、排程的時間與時區。
+- Setup 換掉版本的時間分布、排程的時間與時區；products 讓受影響產品在更新時才陸續補上。
 
 產品與 CVE 編號都是虛構的。
 """
@@ -46,6 +46,8 @@ _EOD = re.compile(r"/cve_(\d{4}-\d{2}-\d{2})_at_end_of_day/")
 _HOURLY = re.compile(r"/cve_(\d{4}-\d{2}-\d{2})_(\d{2})00Z/")
 _RECORD = re.compile(r"/(CVE-\d{4}-\d+)\.json$")
 UNSCORED = "未評分"
+# 清單裡會命中的產品 → 廠商。
+VENDORS = {"Quillstore": "Quillstore", "Lantern CMS": "Lantern Labs"}
 
 
 def _iso(t: datetime) -> str:
@@ -60,6 +62,8 @@ class Version:
     rejected: bool = False
     # 出現在 cvelistV5 的時間。
     commit: datetime = field(default=datetime.min.replace(tzinfo=UTC))
+    # CID 命中清單的受影響產品；空的時候還沒寫產品。
+    products: tuple[str, ...] = ("Quillstore",)
 
     def __post_init__(self) -> None:
         self.commit = max(self.commit, self.at + timedelta(minutes=3))
@@ -68,11 +72,14 @@ class Version:
         if self.rejected:
             return cve(cve_id, state="REJECTED", updated=_iso(self.at))
         assert self.published is not None
-        vendor = "Quillstore" if cve_id == CID else "Pellmar"
+        names = self.products if cve_id == CID else ("Pellmar",)
+        versions = [{"version": "0", "lessThan": "2.4.1", "status": "affected"}]
         return cve(
             cve_id,
-            vendor=vendor,
-            product=vendor,
+            affected=[
+                {"vendor": VENDORS.get(name, name), "product": name, "versions": versions}
+                for name in names or ("n/a",)
+            ],
             published=_iso(self.published),
             updated=_iso(self.at),
             score=self.score,
@@ -237,10 +244,42 @@ class Setup:
     daily: tuple[int, int] = (22, 30)
     backup: tuple[int, int] = (3, 47)
     zone: str = "Asia/Taipei"
+    products: bool = False
 
 
 # GitHub 實際執行排程的時間比設定的晚幾個小時。
 DELAYED = Setup(_between_runs(2), daily=(2, 50), backup=(10, 57))
+
+
+@dataclass(frozen=True)
+class Line:
+    """技術棧段落裡 CID 那一行。"""
+
+    score: str
+    products: frozenset[str]
+    delivered: bool
+
+
+def read_lines(attempts: list[tuple[str, bool]]) -> list[Line]:
+    out = []
+    for text, delivered in attempts:
+        for line in text.splitlines():
+            # 「CVE 編號  產品、產品：標題  分數」
+            parts = line.split("  ")
+            if CID in line and len(parts) == 3 and "：" in parts[1]:
+                names = parts[1].split("：", 1)[0].split("、")
+                out.append(Line(parts[2], frozenset(names), delivered))
+    return out
+
+
+def add_products(seed: int, versions: list[Version]) -> None:
+    """產品陸續補上：每個版本的產品包含前一個版本的。撤回不影響。"""
+    rng = random.Random(f"products-{seed}")
+    names = rng.choice([(), (), ("Quillstore",), ("Lantern CMS",)])
+    for v in versions:
+        if v is not versions[0] and rng.random() < 0.4:
+            names = tuple(sorted({*names, rng.choice(sorted(VENDORS))}))
+        v.products = names
 
 
 @dataclass
@@ -250,8 +289,7 @@ class Digest:
     life: int
     # cve 與摘要讀得到的版本。
     readable: list[Version]
-    # (技術棧段落顯示的分數, 是否送達)
-    listed: list[tuple[str, bool]]
+    listed: list[Line]
 
 
 @dataclass
@@ -289,6 +327,8 @@ def _has_row(state: State) -> bool:
 def simulate(seed: int, tmp: Path, *, hits: bool = True, setup: Setup = Setup()) -> Result:
     rng = random.Random(seed)
     world = World({CID: setup.timeline(rng)})
+    if setup.products:
+        add_products(seed, world.timeline[CID])
     subscribe = rng.random() < 0.3
     late_digest = rng.random() < 0.4
     stale_digest = rng.random() < 0.3
@@ -319,7 +359,8 @@ def simulate(seed: int, tmp: Path, *, hits: bool = True, setup: Setup = Setup())
     for v in world.timeline[CID]:
         out.log.append(
             f"  版本 {_iso(v.at)} 出現 {_iso(v.commit)} 發布 "
-            f"{_iso(v.published) if v.published else None} 分數 {v.score} 撤回 {v.rejected}"
+            f"{_iso(v.published) if v.published else None} 分數 {v.score} 撤回 {v.rejected} "
+            f"產品 {v.products}"
         )
 
     def call(*args: str, now: datetime) -> int:
@@ -364,12 +405,7 @@ def simulate(seed: int, tmp: Path, *, hits: bool = True, setup: Setup = Setup())
             world.hide_recent = timedelta(hours=rng.choice([2, 5, 9]))
         sent = len(world.attempts)
         code = call("digest", now=at)
-        shown = [
-            (line.rsplit("  ", 1)[-1], delivered)
-            for text, delivered in world.attempts[sent:]
-            for line in text.splitlines()
-            if CID in line and "Quillstore：" in line
-        ]
+        shown = read_lines(world.attempts[sent:])
         out.digests.append(Digest(at, life, world.readable(CID, now, at), shown))
         out.log.append(
             f"{_iso(at)} digest={code} 發送失敗={world.telegram_fail} delta 失敗="
@@ -386,24 +422,41 @@ def simulate(seed: int, tmp: Path, *, hits: bool = True, setup: Setup = Setup())
     return out
 
 
+def repeated(digests: list[Digest], life: int) -> list[str]:
+    """一筆 CVE 的每項產品最多列兩次：還沒有分數時一次，達到門檻時一次。"""
+    problems = []
+    for n in range(1, life + 1):
+        lines = [x for d in digests if d.life == n for x in d.listed if x.delivered]
+        for name in sorted({name for x in lines for name in x.products}):
+            shown = [x.score for x in lines if name in x.products]
+            scored = [s for s in shown if s != UNSCORED]
+            if len(scored) > 1 or shown.count(UNSCORED) > 1 or UNSCORED in shown[1:]:
+                problems.append(f"第 {n} 次發布重複列出 {name}：{shown}")
+    return problems
+
+
 def _check(world: World, state: State, out: Result, life: int, alive: bool) -> None:
     for d in out.digests:
-        for shown, _ in d.listed:
-            if not any(v.listable and v.shown == shown for v in d.readable):
-                out.problems.append(f"{_iso(d.at)} 列出 {shown}，讀得到的版本不是這樣")
-    for n in range(1, life + 1):
-        delivered = [s for d in out.digests if d.life == n for s, ok in d.listed if ok]
-        scored = [s for s in delivered if s != UNSCORED]
-        # 一筆 CVE 最多列兩次：還沒有分數時一次，達到門檻時一次。
-        if len(scored) > 1 or delivered.count(UNSCORED) > 1 or UNSCORED in delivered[1:]:
-            out.problems.append(f"第 {n} 次發布重複列出：{delivered}")
+        for line in d.listed:
+            if not any(
+                v.listable and v.shown == line.score and line.products <= {*v.products}
+                for v in d.readable
+            ):
+                out.problems.append(f"{_iso(d.at)} 列出 {line}，讀得到的版本不是這樣")
+    out.problems += repeated(out.digests, life)
     final = world.timeline[CID][-1]
     if final.rejected or not alive:
         return
     current = [d for d in out.digests if d.life == life]
-    tried = [s for d in current for s, _ in d.listed]
+    tried = [line.score for d in current for line in d.listed]
     # 列在門檻以上或未評分時記下比對過，就一定以那個分數列出過。
     row = next(r for d in state.daily_days() if (r := state.load_daily(d).new.get(CID)))
+    named = {name for d in current for line in d.listed for name in line.products}
+    if final.listable and final.score is not None and not {*final.products} <= named:
+        out.problems.append(f"最後的產品是 {final.products}，這次發布只列出過 {named}")
+    # 產品都一開始就有時，才知道哪些分數該列。
+    if len({v.products for v in world.timeline[CID]}) > 1 or not final.products:
+        return
     if row.matched is not None and not 0 <= row.matched < FLOOR:
         shown = UNSCORED if row.matched < 0 else f"{row.matched:.1f}"
         if shown not in tried:
@@ -424,12 +477,16 @@ SETUPS = {
     "new-york": Setup(zone="America/New_York"),
     "kiritimati": Setup(zone="Pacific/Kiritimati"),
     "kolkata": Setup(zone="Asia/Kolkata"),
+    "products": Setup(products=True),
+    "products-delayed": Setup(_between_runs(2), daily=(2, 50), backup=(10, 57), products=True),
 }
 CASES = [
     *(("plain", seed) for seed in (*range(40), 78, 191, 280, 291)),
     *(("between-runs", seed) for seed in (*range(12), 80, 536, 1024, 1063, 1198, 1529)),
     *(("delayed", seed) for seed in (*range(8), 319, 2068)),
     ("delayed-10", 226),
+    *(("products", seed) for seed in range(24)),
+    *(("products-delayed", seed) for seed in range(12)),
     *((zone, seed) for zone in ("utc", "new-york", "kiritimati", "kolkata") for seed in range(4)),
 ]
 
