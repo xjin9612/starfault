@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <title>starcore</title>
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1e3a8a"/>
+      <stop offset="1" stop-color="#0f172a"/>
+    </linearGradient>
+    <linearGradient id="star" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fef3c7"/>
+      <stop offset="1" stop-color="#fbbf24"/>
+    </linearGradient>
+    <linearGradient id="sheen" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.28"/>
+      <stop offset="0.35" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="1" stop-color="#000000" stop-opacity="0.22"/>
+    </linearGradient>
+    <clipPath id="tile"><rect width="512" height="512" rx="112"/></clipPath>
+  </defs>
+  <g clip-path="url(#tile)">
+    <rect width="512" height="512" fill="url(#sky)"/>
+    <path d="M0 352 C128 344 230 322 317 316 C410 310 461 292 512 282 V512 H0 Z" fill="#fde68a"/>
+    <path d="M0 398 C128 390 230 368 317 362 C410 356 461 338 512 328 V512 H0 Z" fill="#fbbf24"/>
+    <path d="M0 440 C128 432 230 410 317 404 C410 398 461 380 512 370 V512 H0 Z" fill="#f59e0b"/>
+    <path d="M0 480 C128 472 230 450 317 444 C410 438 461 420 512 410 V512 H0 Z" fill="#b45309"/>
+    <ellipse cx="200" cy="356" rx="74" ry="20" fill="#0f172a" opacity="0.55"/>
+    <rect x="138" y="150.0" width="124" height="52.5" fill="#fde68a"/>
+    <rect x="138" y="201.5" width="124" height="52.5" fill="#fbbf24"/>
+    <rect x="138" y="253.0" width="124" height="52.5" fill="#f59e0b"/>
+    <path d="M138 304.5 H262 V356 A62.0 22 0 0 1 138 356 Z" fill="#b45309"/>
+    <path d="M138 150 H262 V356 A62.0 22 0 0 1 138 356 Z" fill="url(#sheen)"/>
+    <ellipse cx="200.0" cy="150" rx="62.0" ry="22" fill="#fef3c7"/>
+    <ellipse cx="200.0" cy="150" rx="52.0" ry="17" fill="#fde68a"/>
+    <polygon points="380.0,70.0 394.1,108.6 435.2,110.1 402.8,135.4 414.1,174.9 380.0,152.0 345.9,174.9 357.2,135.4 324.8,110.1 365.9,108.6" fill="url(#star)" stroke="#fef3c7" stroke-width="6" stroke-linejoin="round"/>
+    <polygon points="420.0,236.0 423.5,245.1 433.3,245.7 425.7,251.9 428.2,261.3 420.0,256.0 411.8,261.3 414.3,251.9 406.7,245.7 416.5,245.1" fill="#fef3c7" opacity="0.85"/>
+    <circle cx="300" cy="80" r="5" fill="#fef3c7" opacity="0.7"/>
+    <circle cx="70" cy="110" r="4" fill="#fef3c7" opacity="0.5"/>
+    <circle cx="330" cy="220" r="4" fill="#fef3c7" opacity="0.5"/>
+  </g>
+</svg>
