@@ -1,0 +1,22 @@
+# 每月檢查 uv 套件與 GitHub Actions 的更新，各自合成一個 PR
+version: 2
+updates:
+  - package-ecosystem: uv
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7 # 新版發布滿 7 天才提議，避開剛上架就被撤下的惡意版本
+    groups:
+      uv:
+        patterns: ['*']
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ['*']

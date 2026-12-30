@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # uv 的 checksum 內建在固定 SHA 的 setup-uv 裡，require-checksums 讓不在內建清單的版本直接失敗。
+      # Dependabot 不會更新 version。
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.9"
+          python-version: "3.14"
+          require-checksums: true
+      # 建置 starfault 本身用的 setuptools 由 uv 另外下載，不在 uv.lock 的 hash 驗證範圍內。
+      - name: 安裝相依套件（依 uv.lock 驗證 hash）
+        run: uv sync --locked
+      - name: ruff
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+      - name: mypy
+        run: uv run mypy
+      - name: pytest
+        run: uv run pytest
+
+  e2e:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # uv 的 checksum 內建在固定 SHA 的 setup-uv 裡，require-checksums 讓不在內建清單的版本直接失敗。
+      # Dependabot 不會更新 version。
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.9"
+          python-version: "3.14"
+          require-checksums: true
+      # 建置 starfault 本身用的 setuptools 由 uv 另外下載，不在 uv.lock 的 hash 驗證範圍內。
+      - name: 安裝相依套件（依 uv.lock 驗證 hash）
+        run: uv sync --locked
+      # 瀏覽器由 Playwright 自己下載，不在 uv.lock 的雜湊驗證範圍內。
+      - name: 安裝 Chromium
+        run: uv run playwright install --with-deps chromium
+      - name: 瀏覽器測試
+        run: uv run pytest -m e2e
