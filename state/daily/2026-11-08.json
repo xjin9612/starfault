@@ -204,7 +204,7 @@
     ["CVE-2026-124462",7.1,"high",null,null,7.1],
     ["CVE-2026-124463",9.3,"critical",null,null,9.3],
     ["CVE-2026-124464",7.1,"high",null,null,7.1],
-    ["CVE-2026-124465",7.1,"high",null,null,7.1],
+    ["CVE-2026-124465",7.1,"high",null,"2026-12-30T15:56:57.466000Z",7.1],
     ["CVE-2026-124466",6.9,"medium",null,null,6.9],
     ["CVE-2026-124467",8.7,"high",null,null,8.7],
     ["CVE-2026-124468",7.1,"high",null,null,7.1],
