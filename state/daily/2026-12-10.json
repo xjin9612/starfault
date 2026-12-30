@@ -1038,7 +1038,7 @@
     ["CVE-2026-92250",7.2,"high",null,null,7.2],
     ["CVE-2026-92884",5.4,"medium",null,null,5.4],
     ["CVE-2026-93632",5.0,"medium",null,null,5.0],
-    ["CVE-2026-94182",9.3,"critical",null,"2026-12-30T16:48:08.469000Z",9.3],
+    ["CVE-2026-94182",9.3,"critical",null,"2026-12-30T20:58:25.140000Z",9.3],
     ["CVE-2026-94302",9.8,"critical",null,null,9.8],
     ["CVE-2026-94303",9.8,"critical",null,null,9.8],
     ["CVE-2026-94362",5.3,"medium",null,null,5.3],
