@@ -1,0 +1,13 @@
+[
+  {"line": "harbor sso", "vendor": "Quarrel Labs", "product": "Harbor SSO", "hit": true},
+  {"line": "Harbor-SSO", "vendor": "", "product": "harbor sso 2.0", "hit": true},
+  {"line": "harbor", "vendor": "Quarrel Labs", "product": "HarborSSO", "hit": false},
+  {"line": "sso harbor", "vendor": "Quarrel Labs", "product": "Harbor SSO", "hit": false},
+  {"line": "harbor_gateway", "vendor": "quarrel", "product": "harbor_gateway", "hit": true},
+  {"line": "quarrel labs: harbor sso", "vendor": "Quarrel Labs Inc.", "product": "Harbor SSO Server", "hit": true},
+  {"line": "quarrel labs：harbor sso", "vendor": "Quarrel Labs", "product": "Harbor SSO", "hit": true},
+  {"line": "tessel: harbor sso", "vendor": "Quarrel Labs", "product": "Harbor SSO", "hit": false},
+  {"line": "ÉDGE relay", "vendor": "Tessel", "product": "Édge Relay", "hit": true},
+  {"line": "relay 2", "vendor": "Tessel", "product": "Relay 2.0", "hit": true},
+  {"line": "relay 20", "vendor": "Tessel", "product": "Relay 2.0", "hit": false}
+]
