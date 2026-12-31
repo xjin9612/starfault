@@ -1416,7 +1416,7 @@
     ["CVE-2026-99874",7.1,"high",null,null,7.1],
     ["CVE-2026-99875",null,"none",null,null,-1.0],
     ["CVE-2026-99876",null,"none",null,null,-1.0],
-    ["CVE-2026-99877",null,"none",null,null,-1.0],
+    ["CVE-2026-99877",null,"none",null,"2026-12-31T09:05:33.663000Z",-1.0],
     ["CVE-2026-99878",null,"none",null,null,-1.0],
     ["CVE-2026-99879",null,"none",null,null,-1.0],
     ["CVE-2026-99880",null,"none",null,null,-1.0],

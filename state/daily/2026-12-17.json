@@ -356,7 +356,6 @@
     ["CVE-2026-146173",null,"none",null,null,-1.0],
     ["CVE-2026-146174",9.4,"critical",{"0.01":"2026-12-19"},null,9.4],
     ["CVE-2026-146175",null,"none",null,null,-1.0],
-    ["CVE-2026-146176",null,"none",null,null,-1.0],
     ["CVE-2026-146177",7.8,"high",null,null,7.8],
     ["CVE-2026-146178",7.8,"high",null,null,7.8],
     ["CVE-2026-146179",null,"none",null,null,-1.0],
