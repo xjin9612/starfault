@@ -114,7 +114,7 @@
     ["CVE-2026-115640",7.4,"high",null,null,7.4],
     ["CVE-2026-115646",9.8,"critical",null,null,9.8],
     ["CVE-2026-115864",7.5,"high",null,null,7.5],
-    ["CVE-2026-115934",9.3,"critical",null,null,9.3],
+    ["CVE-2026-115934",9.3,"critical",null,"2026-12-31T18:15:09.816000Z",9.3],
     ["CVE-2026-117477",5.1,"medium",null,null,5.1],
     ["CVE-2026-119078",9.1,"critical",null,null,9.1],
     ["CVE-2026-119079",7.5,"high",{"0.01":""},null,7.5],
