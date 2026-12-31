@@ -332,7 +332,7 @@
     ["CVE-2026-141601",6.9,"medium",null,null,6.9],
     ["CVE-2026-141947",5.4,"medium",null,null,5.4],
     ["CVE-2026-141982",5.3,"medium",null,null,5.3],
-    ["CVE-2026-141983",5.3,"medium",null,null,5.3],
+    ["CVE-2026-141983",5.3,"medium",null,"2026-12-31T10:49:26.625000Z",5.3],
     ["CVE-2026-141984",5.3,"medium",null,null,5.3],
     ["CVE-2026-142005",9.8,"critical",{"0.01":"2026-12-03"},null,9.8],
     ["CVE-2026-142009",4.8,"medium",null,null,4.8],
