@@ -4,7 +4,7 @@
 
 ## 開發環境
 
-需要 Python 3.14 以上與 [uv](https://docs.astral.sh/uv/)。相依套件依 `uv.lock` 安裝：
+需要 [uv](https://docs.astral.sh/uv/) 與 Python 3.14（版本寫在 `.python-version`，本機與 CI 的 uv 都讀這一份）。相依套件依 `uv.lock` 安裝：
 
 ```sh
 uv sync --locked
@@ -429,6 +429,7 @@ note = "前端代理"                  # 選填：顯示在推播
 - 單則訊息超過 4,096 字元時依行分段（`split_message`），按鈕只附在最後一段。
 - 每則訊息最多嘗試 3 次：連線錯誤與 5xx 間隔 1、2 秒重試；429 且 `retry_after` 不超過 60 秒時等待後重試。
 - bot token 在請求網址裡。httpx 的 log 等級設為 WARNING，例外訊息也不帶網址。
+- `TELEGRAM_THREAD_ID` 存成 repository variable，不存成 secret：GitHub 會把 secret 的值從 log 遮掉（[GitHub 文件](https://docs.github.com/en/actions/concepts/security/secrets)），`7` 這種短數字會讓 log 裡相同的數字都被遮掉。
 - `TELEGRAM_THREAD_ID`：沒有設定或只有空白時不帶 `message_thread_id`；去掉前後空白後是正整數時每則訊息都帶上；其他值讓 `push` 與 `digest` 結束碼 `2`，不發送。
 - KEV 推播與每日摘要都在發送成功後才寫入 `notified.json` 與 `digest.json`。發送失敗、job 逾時或被取消時不寫入，下次重發：寧可重複，不漏發。
 - `sendMessage` 不是冪等，下列情況會重複發送：

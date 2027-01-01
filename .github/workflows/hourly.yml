@@ -44,7 +44,6 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.13.9"
-          python-version: "3.14"
           require-checksums: true
           enable-cache: false
       # 失敗通知依 site.locale 選用語言；讀不到時用繁中。

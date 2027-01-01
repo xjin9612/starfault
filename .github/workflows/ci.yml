@@ -21,7 +21,6 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.13.9"
-          python-version: "3.14"
           require-checksums: true
       # 建置 starfault 本身用的 setuptools 由 uv 另外下載，不在 uv.lock 的 hash 驗證範圍內。
       - name: 安裝相依套件（依 uv.lock 驗證 hash）
@@ -47,7 +46,6 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.13.9"
-          python-version: "3.14"
           require-checksums: true
       # 建置 starfault 本身用的 setuptools 由 uv 另外下載，不在 uv.lock 的 hash 驗證範圍內。
       - name: 安裝相依套件（依 uv.lock 驗證 hash）
