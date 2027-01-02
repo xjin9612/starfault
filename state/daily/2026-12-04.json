@@ -377,7 +377,7 @@
     ["CVE-2026-144675",7.1,"high",null,null,7.1],
     ["CVE-2026-144676",5.3,"medium",null,null,5.3],
     ["CVE-2026-144677",8.3,"high",null,null,8.3],
-    ["CVE-2026-144678",5.3,"medium",null,null,5.3],
+    ["CVE-2026-144678",5.3,"medium",null,"2027-01-02T13:41:52.509000Z",5.3],
     ["CVE-2026-144679",8.3,"high",null,null,8.3],
     ["CVE-2026-144680",5.3,"medium",null,null,5.3],
     ["CVE-2026-144681",5.3,"medium",null,null,5.3],

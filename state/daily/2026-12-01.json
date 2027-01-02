@@ -334,7 +334,7 @@
     ["CVE-2026-140103",5.4,"medium",null,null,5.4],
     ["CVE-2026-140121",6.8,"medium",null,null,6.8],
     ["CVE-2026-140122",6.9,"medium",null,null,6.9],
-    ["CVE-2026-140123",6.3,"medium",null,null,6.3],
+    ["CVE-2026-140123",6.3,"medium",null,"2027-01-02T13:41:49.529000Z",6.3],
     ["CVE-2026-140124",6.5,"medium",null,null,6.5],
     ["CVE-2026-140127",5.3,"medium",null,null,5.3],
     ["CVE-2026-140128",6.9,"medium",null,null,6.9],

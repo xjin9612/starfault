@@ -509,7 +509,7 @@
     ["CVE-2026-142324",5.1,"medium",null,null,5.1],
     ["CVE-2026-142325",5.3,"medium",null,null,5.3],
     ["CVE-2026-142326",2.3,"low",null,null,2.3],
-    ["CVE-2026-142327",9.1,"critical",null,null,9.1],
+    ["CVE-2026-142327",9.1,"critical",null,"2027-01-02T13:41:51.013000Z",9.1],
     ["CVE-2026-142328",5.3,"medium",null,null,5.3],
     ["CVE-2026-142329",5.1,"medium",null,null,5.1],
     ["CVE-2026-142330",2.3,"low",null,null,2.3],
