@@ -568,6 +568,7 @@
 {"key": "1343ac6de92868ea", "lang": "zh-TW", "text": "389-ds-base: 389-ds-base: 動態憑證後端允許未經身份驗證的使用者修改 nss 憑證信任存放區"}
 {"key": "134ecb0fc542a5be", "lang": "zh-TW", "text": "Apache Answer 存在伺服器端請求偽造 (SSRF) 漏洞。此問題影響 Apache Answer 2.0.3（含）之前的版本。經過身份驗證的使用者可以設定官方通知整合，將伺服器端請求傳送到非預期的目的地。建議使用者升級至 2.0.4 版本以修正此問題。"}
 {"key": "1350ebbc703efb50", "lang": "zh-TW", "text": "Trend Micro Apex One 與 Worry-Free Business Security 遠端程式碼執行漏洞"}
+{"key": "1351eae9c3e8a451", "lang": "zh-TW", "text": "TRENDnet TEW-752DRU cgibin 發生超出範圍寫入 (out-of-bounds write)"}
 {"key": "135e9e172ed96ebb", "lang": "zh-TW", "text": "此問題已透過改進檢查機制來處理。此問題已在 macOS Sonoma 14 中修正。處理網頁內容可能會導致任意程式碼執行。Apple 意識到有報告指出此問題可能已針對 iOS 16.7 之前的 iOS 版本遭到積極利用。"}
 {"key": "1362ea2c59738023", "lang": "zh-TW", "text": "QNAP NAS File Station 跨網站指令碼漏洞"}
 {"key": "136524d259985aea", "lang": "zh-TW", "text": "InduSoft Web Studio 路徑穿越漏洞"}
@@ -1208,6 +1209,7 @@
 {"key": "290088c29b2bc4cf", "lang": "zh-TW", "text": "Linux Kernel 不當擁有權管理漏洞"}
 {"key": "2903715c3b29d120", "lang": "zh-TW", "text": "Adobe ColdFusion 不受信資料的反序列化任意程式碼執行漏洞"}
 {"key": "290876bc4fad9dd0", "lang": "zh-TW", "text": "TRENDnet TEW-632BRP HNAP httpd httpd_main 授權"}
+{"key": "29160324a9e1b8ad", "lang": "zh-TW", "text": "TRENDnet TEW-752DRU 1.03B01 中發現了一個漏洞。此問題影響檔案 /htdocs/cgibin 的某些未知處理程序。這種竄改會導致超越邊界寫入（out-of-bounds write）。此攻擊有可能遠端發起。該漏洞利用程式已經公開並可能會被利用。"}
 {"key": "291908528d1a4408", "lang": "zh-TW", "text": "WordPress Ultimate Member 外掛 <= 2.14.1 - PHP 物件植入漏洞"}
 {"key": "291c8fd53638370f", "lang": "zh-TW", "text": "Tenda AC6 libCfm.so GetUrlValue 基於堆疊的緩衝區溢位"}
 {"key": "29217072b4a3f737", "lang": "zh-TW", "text": "Microsoft Defender 中的堆積基礎緩衝區滿溢允許未授權的攻擊者透過網路執行程式碼。"}
@@ -1466,6 +1468,7 @@
 {"key": "30cae12bc5ed4760", "lang": "zh-TW", "text": "Citrix ADC 與 Citrix Gateway 13.0-58.30、12.1-57.18、12.0-63.21、11.1-64.14 以及 10.5-70.18 以前的版本，以及 Citrix SDWAN WAN-OP 11.1.1a、11.0.3d 與 10.2.7 以前的版本中存在不當存取控制，允許未經身份驗證的使用者存取特定的 URL 端點。"}
 {"key": "30d60a7ed1ed2bd6", "lang": "zh-TW", "text": "Oracle Fusion Middleware 的 Oracle Forms 產品（元件：Forms Services, C/S, Charmode）存在漏洞。"}
 {"key": "30da19fcced9c95f", "lang": "zh-TW", "text": "Apache OpenOffice 4.1.16 與先前版本中的 HSQLDB 模組存在程式設定控制缺失，允許經過特製的資料庫檔案建立具有任意內容的任意檔案。建議使用者升級至 4.1.17 版本以修復此問題。"}
+{"key": "30e42e6d8422739a", "lang": "zh-TW", "text": "在 TRENDnet TEW-752DRU 1.03B01 中發現了一個弱點。受此問題影響的是 SEAMA Firmware Upload Handler 元件的 /htdocs/cgibin 檔案的某些未知功能。執行操控可能導致檔案包含漏洞。此攻擊可以遠端執行。該漏洞利用程式已公開，可用於攻擊。"}
 {"key": "30e9476c78c82b29", "lang": "zh-TW", "text": "Node.js 所內含的 JavaScript 引擎 V8，其 JSON 解析器存在使用後釋放（use-after-free）漏洞，可讓畸形輸入損壞處理程序記憶體。當 JSON.parse() 拒絕某些深層巢狀的畸形文件時，JsonParser::ParseJsonValue() 中的迭代解析器會從多個語法錯誤路徑提前返回，而未解開其接續堆疊（continuation stack），導致各層級的 HandleScopes 順序錯亂關閉，進而釋放仍在使用中的控制代碼區塊（handle block）並在後續遭重複使用。該呼叫如預期般拋出 SyntaxError，且捕捉該錯誤也無濟於事，但處理程序會帶著已損壞的記憶體繼續執行。遠端未經身份驗證的攻擊者若能將 JSON 傳送至應用程式（例如透過使用 JSON.parse() 解析的請求主體或框架 JSON 主體解析器），將可使處理程序崩潰，且如專案驗證所示，可執行任意程式碼。此漏洞影響 Node.js 26.x。"}
 {"key": "30faa44456abd5d4", "lang": "zh-TW", "text": "Adobe Flash Player 整數下溢漏洞"}
 {"key": "30fb7a5e4eb76a6d", "lang": "zh-TW", "text": "HPE Networking Management Software（Airwave）的網頁管理介面存在驗證繞過漏洞。成功利用此漏洞，未經驗證的遠端攻擊者可取得受影響系統未經授權的管理員存取權，影響 AirWave 的機密性與完整性。"}
@@ -2531,6 +2534,7 @@
 {"key": "539706ac1d47b6bc", "lang": "zh-TW", "text": "Accellion FTA 9_12_370 與較早版本存在 SQL 注入漏洞，攻擊者可透過向 document_root.html 發送帶有惡意構造的 Host 標頭來利用此漏洞。已修正版本為 FTA_9_12_380 與後續版本。"}
 {"key": "539b4c832a8e7968", "lang": "zh-TW", "text": "LiteLLM：Proxy API 金鑰驗證中的 SQL 隱碼攻擊"}
 {"key": "539f4ddf7512f38d", "lang": "zh-TW", "text": "SonicWall SonicOS 緩衝區溢位漏洞"}
+{"key": "53a51628e1004efb", "lang": "zh-TW", "text": "TRENDnet TEW-752DRU WAN 作業系統指令注入"}
 {"key": "53a9cfe5d0ca7f1d", "lang": "zh-TW", "text": "Joomla 擴充功能 fabrikar.com - Fabrik 1.0.0-4.7.10 與 5.0.0-5.6.0 的列表篩選器中存在未經驗證的 SQL 隱碼攻擊 - 提交的列表篩選器值在 SQL 查詢中未進行充分的跳脫字元處理，允許未經驗證的使用者在其可存取的列表上注入 SQL。針對 CVE-2026-76571 的修復並不完全。此問題已在版本 4.7.11 與 5.6.1 中修復。"}
 {"key": "53ae01fffe6ae364", "lang": "zh-TW", "text": "Perl 的 Mojo::Message::Request 9.56 之前的版本會保留請求路徑的百分比編碼（percent-encoded），從而允許繞過對該路徑的存取檢查。Mojo::Message::Request 代表一個 HTTP 請求。請求 URL 的路徑是客戶端傳送時的字串，而路由器會在進行匹配前对其進行解碼。對 \"/%61dmin\" 的請求會被分派到 /admin 的路由，但其路徑與 \"/admin\" 不相等。遠端客戶端可以繞過在 hook 或 under callback 中比對請求路徑的存取檢查。"}
 {"key": "53b2a3c4c779741c", "lang": "zh-TW", "text": "針對 Perl 的 Lemonldap::NG::Portal 2.0.4 版本起至 2.16.11 版本以前、2.17.0 版本起至 2.21.7 版本以前，以及 2.22.0 版本起至 2.24.0 版本以前，允許透過權杖請求中的重複 code_verifier 參數來繞過 PKCE。"}
@@ -4403,6 +4407,7 @@
 {"key": "91498401cb04e1a3", "lang": "zh-TW", "text": "Microsoft Windows 核心堆疊基礎緩衝區溢位漏洞"}
 {"key": "914c2873ee8dc1ea", "lang": "zh-TW", "text": "Citrix ADC 與 Citrix Gateway 13.0-58.30、12.1-57.18、12.0-63.21、11.1-64.14 與 10.5-70.18 以前的版本，以及 Citrix SDWAN WAN-OP 11.1.1a、11.0.3d 與 10.2.7 以前的版本存在不當存取控制漏洞，會導致低權限使用者洩漏有限的資訊。"}
 {"key": "914d950a4e2378ea", "lang": "zh-TW", "text": "Jira Server 與 Data Center 的 ContactAdministrators 和 SendBulkMail 動作中存在伺服器端範本隱碼攻擊（Server-Side Template Injection）弱點。攻擊者可以在執行受影響版本 Jira Server 或 Data Center 的系統上遠端執行程式碼。所有從 4.4.0 到 7.6.14 以前、從 7.7.0 到 7.13.5 以前、從 8.0.0 到 8.0.3 以前、從 8.1.0 到 8.1.2 以前，以及從 8.2.0 到 8.2.3 以前的 Jira Server 與 Data Center 版本皆受此弱點影響。"}
+{"key": "9157b2116af7ce59", "lang": "zh-TW", "text": "TRENDnet TEW-752DRU SEAMA 韌體上傳 cgibin 檔案包含漏洞"}
 {"key": "9164b637a57e60d3", "lang": "zh-TW", "text": "XStream 存在遠端指令執行攻擊漏洞"}
 {"key": "9179a334b9882fa6", "lang": "zh-TW", "text": "Fortinet FortiMail 路徑穿越漏洞"}
 {"key": "918d6748aebc8cae", "lang": "zh-TW", "text": "Microsoft .NET Framework 3.0 SP2、3.5、3.5.1、4、4.5、4.5.1 與 4.5.2；Office 2007 SP3 與 2010 SP2；Live Meeting 2007 Console；Lync 2010；Lync 2010 Attendee；Lync 2013 SP1；Lync Basic 2013 SP1；5.1.40416.00 之前的 Silverlight 5；以及 5.1.40416.00 之前的 Silverlight 5 Developer Runtime 中所使用的 Windows DirectWrite 函式庫，允許遠端攻擊者透過精心製作的 TrueType 字型執行任意程式碼，也就是所謂的「TrueType 字型解析弱點」。"}
@@ -6554,6 +6559,7 @@
 {"key": "d82582540933057b", "lang": "zh-TW", "text": "3.4.4 版以前以及 3.5.5 版以前的 Meteor 在 accounts-passwordless 的 requestLoginTokenForUser DDP 方法中包含一個 NoSQL 資料隱碼漏洞，允許未通過驗證的攻擊者透過物件型態的 selector.id 注入 MongoDB 查詢。攻擊者可以針對私密帳戶欄位提交 $expr 判定式，並利用不同的 500 與 403 錯誤回應作為布林神諭（Boolean oracle），來復原密碼重設權杖與 TOTP 金鑰，進而接管帳戶。"}
 {"key": "d8285de9037d22fc", "lang": "zh-TW", "text": "LiteSpeed cPanel Plugin 權限提升漏洞"}
 {"key": "d83747623c9271cd", "lang": "zh-TW", "text": "Kargo：透過通用資源建立 API 端點進行權限提升"}
+{"key": "d8432eaecded18bf", "lang": "zh-TW", "text": "在 TRENDnet TEW-752DRU 1.03B01 中偵測到安全漏洞。這會影響組件 WAN Handler 的未知部分。進行操控會導致作業系統指令注入。此攻擊可能可以遠端執行。該漏洞已被公開披露並可能遭到利用。"}
 {"key": "d84af2b278c3f40d", "lang": "zh-TW", "text": "Authlib joserfc 1.7.7 至 1.8.0 之前的版本透過作為 oct 金鑰的前綴公開金鑰進行簽章偽造"}
 {"key": "d85f5ebdb084dfaf", "lang": "zh-TW", "text": "針對 SPIP 4.3.7 以前版本以及 5.1.0 開發版本的 ACS (Agence Composants SPIP) 外掛程式，在 action/wrap.php 的 wrap 動作處理常式中包含 PHP 檔案包含漏洞。這允許未經驗證的遠端攻擊者讀取任意檔案或執行任意程式碼。攻擊者可以傳送 GET 請求至 spip.php?action=wrap，並將 cadre 參數設定為本機檔案路徑（例如包含資料庫憑證的 config/connect.php），或是設定為 php://filter 鏈結。該處理常式會直接將其傳遞給 include()，且未經過 securiser_action()、autoriser() 或路徑驗證，從而導致以網頁伺服器使用者身分執行程式碼。"}
 {"key": "d8755ba017f6ba15", "lang": "zh-TW", "text": "Malcolm 包含一個影響多個 NGINX 重新導向位置的身份驗證繞過漏洞。受影響的位置已新增身份驗證檢查，但由於 NGINX 的請求處理順序，重新導向指令會在評估身份驗證機制之前執行。因此，無論是否提供有效的憑證，請求都會被重新導向，這允許未經身份驗證的使用者存取本應受到身份驗證控制保護的功能。此問題影響多個儀表板與樞紐連結（pivot-link）位置，並已在 Malcolm v26.11.0 中透過將重新導向處理移至身份驗證後處理階段來修復。"}
