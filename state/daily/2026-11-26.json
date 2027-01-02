@@ -588,9 +588,9 @@
     ["CVE-2026-99806",null,"none",null,null,-1.0],
     ["CVE-2026-99807",null,"none",null,null,-1.0],
     ["CVE-2026-99808",null,"none",null,null,-1.0],
-    ["CVE-2026-99809",null,"none",null,null,-1.0],
-    ["CVE-2026-99810",null,"none",null,null,-1.0],
-    ["CVE-2026-99811",null,"none",null,null,-1.0]
+    ["CVE-2026-99809",null,"none",null,"2027-01-02T15:29:22.806000Z",-1.0],
+    ["CVE-2026-99810",null,"none",null,"2027-01-02T15:29:23.732000Z",-1.0],
+    ["CVE-2026-99811",null,"none",null,"2027-01-02T15:29:24.662000Z",-1.0]
   ],
   "rescored": []
 }
